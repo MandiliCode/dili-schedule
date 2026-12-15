@@ -25,6 +25,8 @@
 ## Features
 
 - 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, and a live red line marks the current time.
+- 🔔 **Reminders before class.** A notification or a ringing alarm, as early as you like, with snooze. Set it per course, or pause it for a day.
+- 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
 - ⏱️ **Now and next.** The class you're in and what comes after, a countdown to the next one, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
 - ✏️ **Edit right in the app.** Add and change courses, hold a class to move it to another day or time, double-click an empty spot to add one, and undo anything.
@@ -45,7 +47,7 @@
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
-Coming next: reminders before class, an exam calendar, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
+Coming next: an exam calendar with reminders, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
 
 ## Download
 
@@ -66,6 +68,8 @@ Works on Windows 10 (1809) and newer, 64-bit. Designed for Windows 11.
 On first launch, a short tour asks for your language, look and study week. You can start with a sample schedule to try things out.
 
 **Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Hold a class for a second to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
+
+**Reminders:** on by default, 10 minutes before each class. In **Settings → Reminders** choose how early, notification or alarm, the sound and the snooze length. Each course can have its own reminder times (or none) in the course editor. Reminders arrive while Dili Schedule is running: closing the window keeps it in the tray, and **Settings → Windows → Start with Windows** starts it quietly when you sign in. Right-click the tray icon to pause reminders for today or quit.
 
 **Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 
@@ -89,6 +93,7 @@ cargo test --workspace         # run the tests
 | [`crates/core`](crates/core) | Courses, times and the rules: what's on now, what's next, which classes clash. No UI or OS code, fully unit-tested. |
 | [`crates/storage`](crates/storage) | Versioned settings and schedule files, safe saving, portable mode. |
 | [`crates/i18n`](crates/i18n) | Languages, dates, 12/24-hour times, Arabic-Indic digits. |
+| [`crates/platform`](crates/platform) | Windows integration: notifications, start with Windows, single instance. Does nothing on other systems. |
 | [`app/src`](app/src) | Connects the UI to the rest. |
 | [`app/ui`](app/ui) | The interface, one Slint file per part. |
 | [`app/translations`](app/translations) | Arabic and Indonesian text. |

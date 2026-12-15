@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
 
 jobs:
   check:
@@ -135,6 +135,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Don't overwrite a published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = "false" ]; then
+            echo "::error title=Release::v$VERSION is already published. Raise the version in Cargo.toml (and move the Unreleased notes in CHANGELOG.md under it) before releasing again."
+            exit 1
+          fi
       - uses: actions/download-artifact@v8
         with:
           name: dili-schedule-windows-x64

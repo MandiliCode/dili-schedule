@@ -1,7 +1,8 @@
 ; Inno Setup script for the Dili Schedule installer.
 ; Built in CI: iscc /DAppVersion=0.1.0 installer\dili-schedule.iss
 ; Installs per-user (no admin prompt) into %LOCALAPPDATA%\Programs\Dili Schedule.
-; Uninstalling keeps the user's schedule and settings in %APPDATA%\Dili Schedule.
+; Uninstalling keeps the user's schedule and settings in %APPDATA%\Dili Schedule,
+; but removes the app's registry entries (start with Windows, notification identity).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -39,6 +40,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; The app keeps running in the tray; setup asks to quit it first (the app holds this mutex).
+AppMutex=MandiliCode.DiliSchedule.Running
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -53,6 +56,12 @@ Source: "..\target\release\dili-schedule.exe"; DestDir: "{app}"; DestName: "{#Ap
 ; The AppUserModelID lets Windows show the app's own name and icon on notifications (v0.2).
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "MandiliCode.DiliSchedule"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "MandiliCode.DiliSchedule"; Tasks: desktopicon
+
+[Registry]
+; The app writes these itself (start with Windows, notification name and icon).
+; They're removed on uninstall; installing or updating leaves them alone.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Dili Schedule"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\MandiliCode.DiliSchedule"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

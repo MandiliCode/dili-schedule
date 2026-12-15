@@ -42,10 +42,13 @@ python3 scripts/check_translations.py
 - Rules about the schedule (times, clashes, what's next): `crates/core`, with unit tests.
 - Reading and writing files: `crates/storage`.
 - Formatting times, dates and numbers per language: `crates/i18n`.
+- Anything that talks to Windows (notifications, registry, tray behaviour): `crates/platform`. Keep `unsafe` there, small and commented; the Windows CI job is the only place it's compiled.
 - Screens and visuals: `app/ui`. Colors and sizes come from `theme.slint`; don't hard-code them elsewhere.
 - Glue between the UI and the rest: `app/src/controller.rs` and `app/src/view.rs`.
 
-Keep the library crates free of `unsafe` code (they `#![forbid(unsafe_code)]`).
+Keep `core`, `storage` and `i18n` free of `unsafe` code (they `#![forbid(unsafe_code)]`).
+
+When the Windows CI job fails, its compiler errors are copied into the run's annotations (readable on the run's summary page).
 
 ### Pull requests
 
@@ -55,7 +58,7 @@ Keep the library crates free of `unsafe` code (they `#![forbid(unsafe_code)]`).
 
 ## Releasing (maintainers)
 
-1. Move the **Unreleased** notes in `CHANGELOG.md` under a new version heading.
+1. Move the **Unreleased** notes in `CHANGELOG.md` under a new version heading. Every release needs a new version: the release button refuses to overwrite a published one.
 2. Set the same version in `Cargo.toml` (`[workspace.package] version`).
 3. Commit and push to `main`.
 4. On GitHub: **Actions → CI → Run workflow**, tick **Draft a release**, and run it.

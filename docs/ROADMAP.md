@@ -31,21 +31,22 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 - [x] Undo (button and Ctrl+Z)
 - [x] Several semesters + switcher; file format v2 with automatic upgrade
 
-## M3 — v0.3: Notifications and alarms
+## M3 — v0.3: Notifications and alarms ✅
 
-- [ ] New `platform` crate (Windows code behind a trait, no-op elsewhere)
-- [ ] Tray icon (tooltip = next class), close to tray, start with Windows
-- [ ] Windows notifications with buttons; app identity (AUMID `MandiliCode.DiliSchedule`, already set on the installer's shortcuts), including the portable version
-- [ ] Default lead time + per-course override, several alerts per class (e.g. 30 and 5 min)
-- [ ] Style: Notification or Alarm (looping sound until dismissed), sound picker, snooze 5/10 min, quiet days
-- [ ] Try Windows scheduled notifications (fire while the app is closed), fall back to the tray app
+- [x] New `platform` crate (Windows code in one place, quiet stand-ins elsewhere)
+- [x] Tray icon (tooltip = current/next class), close to tray, start with Windows, single instance
+- [x] Windows notifications with buttons; app identity (AUMID `MandiliCode.DiliSchedule`) registered at startup, so the portable version works too
+- [x] Default lead times + per-course override, several reminders per class
+- [x] Style: Notification or Alarm (looping sound until dismissed), 8 sounds, snooze 5/10/15 min, pause for today
+- [x] Notification-blocked warning, test button
+- [ ] Later: reminders while the app is fully closed (Windows scheduled notifications). With the tray and start-with-Windows, the app is normally running anyway.
 
 ## M4 — v0.4: Calendar and exams
 
 - [ ] Month and week calendar views
 - [ ] Events: Quiz, Midterm, Final, Assignment, Holiday, Personal, linked to courses
 - [ ] Several reminders per event (1 week, 1 day, 2 hours, custom); countdown chips on the main screen
-- [ ] Holidays silence class alarms
+- [ ] Holidays silence class reminders
 - [ ] New `import` crate: `.ics` import/export (Google Calendar, Outlook)
 
 ## M5 — v0.5: Attendance and "Can I skip?"

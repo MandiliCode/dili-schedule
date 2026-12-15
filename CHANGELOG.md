@@ -5,8 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+Reminders before class, and a home in the tray.
+
 ### Added
-- The status card now tells the whole story of the day: what's after the current class, a countdown to the next one, and a friendly "that's it for today" or "day off" with the next class's time.
+- Reminders before each class, as a Windows notification or as an alarm that stays on screen and rings until you snooze or dismiss it.
+- Choose how early (one or more of 5, 10, 15, 30, 60 minutes), the sound (eight Windows sounds), and the snooze length.
+- Per-course reminders in the course editor: the default, custom times (e.g. `30, 10`), or off.
+- Pause reminders for today, from Settings or the tray.
+- "Send a test" button, and a warning with a shortcut when Windows is blocking the app's notifications.
+- Tray icon: shows the current or next class when you hover it; left-click opens the app; right-click to pause reminders or quit.
+- Closing the window keeps Dili Schedule running in the tray (can be turned off). A one-time tip explains this.
+- Start with Windows (starts quietly in the tray).
+- Starting the app a second time brings the running copy forward instead of opening another.
+- The status card tells the whole story of the day: what's after the current class, a countdown to the next one, and a friendly "that's it for today" or "day off" with the next class's time.
 - Messages come in several phrasings, so the app doesn't repeat itself (in all three languages).
 - Toasts when a course is added or saved.
 - Tooltip on class blocks: "Tap for details · hold to move".
@@ -16,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Moving a class is now deliberate: hold it for a second (a ring appears and fills) before it can be dragged. A quick tap still opens its details.
 - Toasts and tooltips share one look: rounded like the class blocks, purple in light mode and bright gray in dark mode.
 - The header no longer says "done for today"; the status card does, more visibly.
+- The installer asks to quit a running Dili Schedule before updating, and removes the app's registry entries when uninstalled.
 
 ## [0.2.0] - 2026-12-15
 
@@ -53,6 +67,7 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MandiliCode/dili-schedule/releases/tag/v0.1.0
