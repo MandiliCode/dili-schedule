@@ -73,9 +73,16 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Lints (Windows-only code)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee clippy.log \
+            || { python scripts/ci_annotate.py clippy.log clippy; exit 1; }
       - name: Tests
-        run: cargo test --workspace
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --workspace 2>&1 | tee test.log || { python scripts/ci_annotate.py test.log tests; exit 1; }
       - name: Read version
         id: version
         shell: pwsh
@@ -87,7 +94,10 @@ jobs:
             throw "Tag $env:GITHUB_REF_NAME does not match the app version $version in Cargo.toml"
           }
       - name: Build release
-        run: cargo build --release -p dili-schedule
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release -p dili-schedule 2>&1 | tee build.log || { python scripts/ci_annotate.py build.log build; exit 1; }
       - name: Portable zip
         shell: pwsh
         run: |

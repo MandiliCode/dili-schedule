@@ -23,6 +23,7 @@ dev-screenshot = ["dep:png"]
 [dependencies]
 dili-core.workspace = true
 dili-i18n.workspace = true
+dili-platform.workspace = true
 dili-storage.workspace = true
 jiff.workspace = true
 opener = "0.9"

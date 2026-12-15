@@ -6,19 +6,30 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
 use dili_core::{Schedule, Semester, Semesters, TimeOfDay, Weekday, hour_range};
 use dili_i18n::Format;
-use dili_storage::{Settings, Store, ThemeMode, TimeFormat};
-use slint::{ComponentHandle, Model, SharedString, VecModel};
+use dili_platform::{Action, Toast};
+use dili_storage::{ReminderSound, ReminderStyle, Settings, Store, ThemeMode, TimeFormat};
+use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel};
 
 use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
+use crate::reminders::{Engine, Fire};
 use crate::{
-    App, AppWindow, Editor, EditorProblem, LanguageView, NameDialog, SemesterView, Theme, ThemeChoice, ToastKind,
-    system, view,
+    App, AppTray, AppWindow, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView,
+    StatusKind, StatusView, Theme, ThemeChoice, ToastKind, system, view,
 };
+
+/// The "how early" choices offered in Settings (minutes before class).
+const LEAD_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
+
+thread_local! {
+    /// The controller, for notification clicks that arrive from Windows on another thread.
+    static CURRENT: RefCell<std::rc::Weak<Controller>> = const { RefCell::new(std::rc::Weak::new()) };
+}
 
 /// How many steps Undo can go back.
 const UNDO_LIMIT: usize = 50;
@@ -80,6 +91,9 @@ pub struct Controller {
     toast_timer: slint::Timer,
     /// Counts toasts, so each one can use a different phrasing.
     toast_count: Cell<i32>,
+    reminders: RefCell<Engine>,
+    reminder_count: Cell<i32>,
+    tray: RefCell<Option<slint::Weak<AppTray>>>,
 }
 
 impl Controller {
@@ -93,7 +107,11 @@ impl Controller {
             draft_rows: Rc::new(VecModel::default()),
             toast_timer: slint::Timer::default(),
             toast_count: Cell::new(0),
+            reminders: RefCell::default(),
+            reminder_count: Cell::new(0),
+            tray: RefCell::new(None),
         });
+        CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
 
         let app = ui.global::<App>();
@@ -156,6 +174,48 @@ impl Controller {
         on!(app.on_dismiss_warning, |c| {
             c.state.borrow_mut().warning.clear();
             c.refresh_warning();
+        });
+
+        // Reminders and Windows
+        on!(app.on_set_reminders_enabled, |c, on| c.update_settings(|s| s.reminders.enabled = on));
+        on!(app.on_toggle_reminder_lead, |c, minutes| c.update_settings(|s| {
+            let minutes = minutes.clamp(1, 1440) as u16;
+            let before = &mut s.reminders.before;
+            if let Some(i) = before.iter().position(|m| *m == minutes) {
+                if before.len() > 1 {
+                    before.remove(i); // keep at least one
+                }
+            } else {
+                before.push(minutes);
+                before.sort_unstable_by(|a, b| b.cmp(a));
+            }
+        }));
+        on!(app.on_set_reminder_style, |c, i| c.update_settings(|s| {
+            s.reminders.style = if i == 1 { ReminderStyle::Alarm } else { ReminderStyle::Notification };
+            s.reminders.sound = if i == 1 { ReminderSound::ALARM[0] } else { ReminderSound::NOTIFICATION[0] };
+        }));
+        on!(app.on_set_reminder_sound, |c, i| c.update_settings(|s| {
+            let set = if s.reminders.style == ReminderStyle::Alarm {
+                ReminderSound::ALARM
+            } else {
+                ReminderSound::NOTIFICATION
+            };
+            s.reminders.sound = set[(i as usize).min(set.len() - 1)];
+        }));
+        on!(app.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
+        on!(app.on_toggle_pause, |c| c.toggle_pause());
+        on!(app.on_send_test_reminder, |c| c.send_test_reminder());
+        on!(app.on_open_notification_settings, |c| {
+            c.report(
+                opener::open("ms-settings:notifications")
+                    .err()
+                    .map(|e| format!("Could not open Windows settings: {e}")),
+            );
+        });
+        on!(app.on_set_close_to_tray, |c, on| c.update_settings(|s| s.close_to_tray = on));
+        on!(app.on_set_start_with_windows, |c, on| {
+            c.report(dili_platform::set_start_with_windows(on).err());
+            c.refresh_all();
         });
 
         // Editing the schedule
@@ -416,6 +476,8 @@ impl Controller {
             e.set_section(fields.section.into());
             e.set_units(fields.units.into());
             e.set_instructor(fields.instructor.into());
+            e.set_reminder_mode(fields.reminder_mode);
+            e.set_reminder_custom(fields.reminder_custom.into());
             e.set_show_problem(false);
             e.set_problem(EditorProblem::None);
             e.set_open(true);
@@ -439,6 +501,8 @@ impl Controller {
             section: e.get_section().into(),
             units: e.get_units().into(),
             instructor: e.get_instructor().into(),
+            reminder_mode: e.get_reminder_mode(),
+            reminder_custom: e.get_reminder_custom().into(),
         }
     }
 
@@ -637,6 +701,34 @@ impl Controller {
                 TimeFormat::H24 => 2,
             });
             app.set_arabic_digits(settings.arabic_digits);
+            let r = &settings.reminders;
+            app.set_reminders_enabled(r.enabled);
+            let mut leads: Vec<u16> = LEAD_PRESETS.iter().chain(&r.before).copied().collect();
+            leads.sort_unstable();
+            leads.dedup();
+            app.set_reminder_leads(view::model(
+                leads
+                    .into_iter()
+                    .map(|m| LeadView {
+                        minutes: m.into(),
+                        label: fmt.number(m.into()).into(),
+                        on: r.before.contains(&m),
+                    })
+                    .collect(),
+            ));
+            app.set_default_reminder_text(
+                r.before.iter().map(|m| fmt.number((*m).into())).collect::<Vec<_>>().join(", ").into(),
+            );
+            let alarm = r.style == ReminderStyle::Alarm;
+            app.set_reminder_style(alarm.into());
+            let set = if alarm { ReminderSound::ALARM } else { ReminderSound::NOTIFICATION };
+            app.set_reminder_sound(set.iter().position(|s| *s == r.sound).unwrap_or(0) as i32);
+            app.set_snooze_minutes(r.snooze.into());
+            app.set_on_windows(cfg!(windows));
+            app.set_close_to_tray(settings.close_to_tray);
+            app.set_start_with_windows(dili_platform::starts_with_windows());
+            app.set_notifications_blocked(dili_platform::notifications_blocked());
+
             let example = |h24| SharedString::from(Format { h24, ..fmt }.time(13 * 60 + 30));
             app.set_example_12h(example(false));
             app.set_example_24h(example(true));
@@ -715,8 +807,181 @@ impl Controller {
             app.set_today_free(today.last_end.map(|t| fmt.time(t.minutes().into())).unwrap_or_default().into());
             app.set_today_column(column);
             app.set_now_minutes(now.time.minutes().into());
-            app.set_status(status);
+            app.set_status(status.clone());
         });
+        let code = schedule.courses.get(status.course as usize).map(|c| c.code.clone()).unwrap_or_default();
+        let paused = self.paused_today(&st.settings, now.date);
+        drop(st);
+        self.refresh_tray(&status, &code, paused);
+        self.check_reminders(&now);
+    }
+
+    // ----- Reminders -----
+
+    fn paused_today(&self, settings: &Settings, date: jiff::civil::Date) -> bool {
+        settings.reminders.paused_on.as_deref() == Some(date.to_string().as_str())
+    }
+
+    fn toggle_pause(&self) {
+        let today = self.state.borrow().clock.now().date.to_string();
+        self.update_settings(|s| {
+            s.reminders.paused_on = match s.reminders.paused_on.as_deref() {
+                Some(d) if d == today => None,
+                _ => Some(today),
+            }
+        });
+    }
+
+    fn check_reminders(&self, now: &Now) {
+        let fires = {
+            let st = self.state.borrow();
+            let r = &st.settings.reminders;
+            if !r.enabled || self.paused_today(&st.settings, now.date) {
+                return;
+            }
+            self.reminders.borrow_mut().check(now.date, now.day, now.time, st.schedule(), &r.before)
+        };
+        for fire in fires {
+            self.send_reminder(&fire);
+        }
+    }
+
+    fn send_reminder(&self, fire: &Fire) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let fmt = self.format();
+        let lang = self.language();
+        let st = self.state.borrow();
+        let Some(course) = st.schedule().courses.get(fire.course) else { return };
+        let room = course.meetings.get(fire.meeting).and_then(|m| m.room.clone()).unwrap_or_default();
+        let messages = ui.global::<Messages>();
+        let variant = self.reminder_count.get();
+        self.reminder_count.set(variant.wrapping_add(1));
+
+        let title = messages.invoke_reminder_title(
+            course.code.as_str().into(),
+            fire.minutes_to_start,
+            fmt.number(fire.minutes_to_start.into()).into(),
+            variant,
+        );
+        let mut body = vec![course.name.get(lang).to_owned(), fmt.time(fire.start.minutes().into())];
+        if !room.is_empty() {
+            body.push(room);
+        }
+        let r = &st.settings.reminders;
+        let mut actions = vec![Action {
+            label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
+            argument: Some(format!("snooze|{}|{}", fire.start.minutes(), course.code)),
+        }];
+        if r.style == ReminderStyle::Alarm {
+            actions.push(Action { label: String::new(), argument: None });
+        }
+        let toast = Toast {
+            tag: format!("{}-{}", fire.start.minutes(), course.code).chars().take(60).collect(),
+            title: title.into(),
+            body: body.join("  ·  "),
+            launch: "open".into(),
+            alarm: r.style == ReminderStyle::Alarm,
+            sound: system::sound_uri(r.sound),
+            actions,
+        };
+        drop(st);
+        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+    }
+
+    fn send_test_reminder(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let messages = ui.global::<Messages>();
+        let r = self.state.borrow().settings.reminders.clone();
+        let alarm = r.style == ReminderStyle::Alarm;
+        let toast = Toast {
+            tag: "test".into(),
+            title: messages.invoke_test_title().into(),
+            body: messages.invoke_test_body().into(),
+            launch: "open".into(),
+            alarm,
+            sound: system::sound_uri(r.sound),
+            actions: if alarm { vec![Action { label: String::new(), argument: None }] } else { Vec::new() },
+        };
+        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+        ui.global::<App>().set_notifications_blocked(dili_platform::notifications_blocked());
+    }
+
+    /// A click on one of our notifications (already back on the UI thread).
+    fn notification_clicked(&self, argument: &str) {
+        let mut parts = argument.splitn(3, '|');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some("snooze"), Some(start), Some(code)) => {
+                let Some(start) = start.parse().ok().and_then(TimeOfDay::from_minutes) else { return };
+                let (now, minutes) = {
+                    let st = self.state.borrow();
+                    (st.clock.now(), st.settings.reminders.snooze)
+                };
+                self.reminders.borrow_mut().snooze(now.date, now.time, minutes, code, start);
+            }
+            _ => self.show_window(),
+        }
+    }
+
+    // ----- Window and tray -----
+
+    pub fn attach_tray(self: &Rc<Self>, tray: &AppTray) {
+        let c = Rc::clone(self);
+        tray.on_open_app(move || c.show_window());
+        let c = Rc::clone(self);
+        tray.on_toggle_pause(move || c.toggle_pause());
+        tray.on_quit_app(|| {
+            let _ = slint::quit_event_loop();
+        });
+        *self.tray.borrow_mut() = Some(tray.as_weak());
+        self.tick();
+    }
+
+    fn refresh_tray(&self, status: &StatusView, code: &str, paused: bool) {
+        let Some(tray) = self.tray.borrow().as_ref().and_then(|t| t.upgrade()) else { return };
+        let Some(ui) = self.ui.upgrade() else { return };
+        let line = if status.kind == StatusKind::Empty {
+            SharedString::default()
+        } else {
+            ui.global::<Messages>().invoke_tray_status(status.clone(), code.into())
+        };
+        tray.set_status_line(line);
+        tray.set_paused(paused);
+        tray.set_reminders_on(self.state.borrow().settings.reminders.enabled);
+    }
+
+    pub fn show_window(&self) {
+        self.with_ui(|ui| {
+            let _ = ui.show();
+            ui.window().set_minimized(false);
+            system::bring_to_front(ui.window());
+        });
+    }
+
+    /// The window's close button: hide to the tray (so reminders keep coming), or quit.
+    pub fn close_requested(&self) -> CloseRequestResponse {
+        let to_tray = self.state.borrow().settings.close_to_tray && self.tray.borrow().is_some();
+        if !to_tray {
+            let _ = slint::quit_event_loop();
+            return CloseRequestResponse::HideWindow;
+        }
+        let first_time = !self.state.borrow().settings.tray_tip_shown;
+        if first_time {
+            if let Some(ui) = self.ui.upgrade() {
+                let m = ui.global::<Messages>();
+                let toast = Toast {
+                    tag: "tray-tip".into(),
+                    title: m.invoke_tray_tip_title().into(),
+                    body: m.invoke_tray_tip_body().into(),
+                    launch: "open".into(),
+                    alarm: false,
+                    sound: None,
+                    actions: Vec::new(),
+                };
+                let _ = dili_platform::show_toast(&toast, Arc::new(on_notification_click));
+            }
+            self.update_settings(|s| s.tray_tip_shown = true);
+        }
+        CloseRequestResponse::HideWindow
     }
 
     /// Re-applies things that need the real window to exist (Windows title bar color).
@@ -734,6 +999,22 @@ impl Controller {
     pub fn open_editor_for(&self, course: Option<usize>) {
         self.open_editor(course, None);
     }
+}
+
+/// Shows the window of the running app (a second copy of the app asked for it).
+pub fn show_current_window() {
+    if let Some(c) = CURRENT.with(|current| current.borrow().upgrade()) {
+        c.show_window();
+    }
+}
+
+/// Called by Windows (on a background thread) when a notification or its button is clicked.
+fn on_notification_click(argument: String) {
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(c) = CURRENT.with(|current| current.borrow().upgrade()) {
+            c.notification_clicked(&argument);
+        }
+    });
 }
 
 fn theme_mode(choice: ThemeChoice) -> ThemeMode {

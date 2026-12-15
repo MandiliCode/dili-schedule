@@ -5,16 +5,18 @@ import "fonts/IBMPlexSansArabic-Medium.ttf";
 import "fonts/IBMPlexSansArabic-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind } from "state.slint";
+import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind } from "state.slint";
 import { Header, WarningBanner, StatusCard, EmptyState } from "parts.slint";
 import { CoursePopup } from "popup.slint";
+import { AppTray } from "tray.slint";
 import { CourseEditor, NameDialogView, Toast, Editor, NameDialog, MeetingDraft, EditorProblem } from "editor.slint";
 import { Timetable } from "timetable.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
 
 // Exported so the Rust side can use them.
-export { App, Days, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, Editor, NameDialog, MeetingDraft, EditorProblem }
+export { AppTray }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, Editor, NameDialog, MeetingDraft, EditorProblem }
 
 export component AppWindow inherits Window {
     title: "Dili Schedule";

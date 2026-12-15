@@ -75,6 +75,9 @@ pub struct DraftFields {
     pub section: String,
     pub units: String,
     pub instructor: String,
+    /// 0 = the app's default, 1 = custom (`reminder_custom`), 2 = off.
+    pub reminder_mode: i32,
+    pub reminder_custom: String,
 }
 
 /// Everything the editor is working on.
@@ -115,6 +118,19 @@ impl Draft {
             section: course.section.clone().unwrap_or_default(),
             units: course.units.map(|u| fmt.number(u.into())).unwrap_or_default(),
             instructor: course.instructor.clone().unwrap_or_default(),
+            reminder_mode: match &course.reminders {
+                None => 0,
+                Some(leads) if leads.is_empty() => 2,
+                Some(_) => 1,
+            },
+            reminder_custom: course
+                .reminders
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|m| fmt.number((*m).into()))
+                .collect::<Vec<_>>()
+                .join(", "),
         };
         (draft, fields)
     }
@@ -140,6 +156,11 @@ impl Draft {
             }
             None => LocalizedText::from(f.name.trim()),
         };
+        let reminders = match f.reminder_mode {
+            1 => Some(parse_minutes(&f.reminder_custom).ok_or(EditorProblem::BadReminders)?),
+            2 => Some(Vec::new()),
+            _ => None,
+        };
         let optional = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
         let mut course = Course {
             code: f.code.trim().to_owned(),
@@ -149,7 +170,7 @@ impl Draft {
             section: optional(&f.section),
             units,
             instructor: optional(&f.instructor),
-            reminders: None,
+            reminders,
             meetings,
         };
         course.tidy(week);
@@ -204,6 +225,20 @@ pub fn unused_color(schedule: &Schedule) -> usize {
         .skip(1) // gray is the fallback, not a first pick
         .position(|c| !used.contains(c))
         .map_or(1 + schedule.courses.len() % (CourseColor::ALL.len() - 1), |i| i + 1)
+}
+
+/// "30, 10" → [30, 10] (largest first, no repeats). Accepts Arabic digits and commas.
+/// `None` if empty or anything isn't a number from 1 to 1440 (a day).
+pub fn parse_minutes(text: &str) -> Option<Vec<u16>> {
+    let text = digits_to_ascii(text);
+    let mut out: Vec<u16> = text
+        .split([',', '،', ' ', ';'])
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| p.trim().parse::<u16>().ok().filter(|m| (1..=1440).contains(m)))
+        .collect::<Option<_>>()?;
+    out.sort_unstable_by(|a, b| b.cmp(a));
+    out.dedup();
+    (!out.is_empty()).then_some(out)
 }
 
 fn digits_to_ascii(s: &str) -> String {
@@ -287,6 +322,33 @@ mod tests {
         d.meetings[0].start = "17:00".into();
         d.meetings[0].end = "18:00".into();
         assert!(d.clashes(&schedule).is_none());
+    }
+
+    #[test]
+    fn reads_reminder_minutes() {
+        assert_eq!(parse_minutes("10, 30"), Some(vec![30, 10]));
+        assert_eq!(parse_minutes("١٥ ، ٥"), Some(vec![15, 5]));
+        assert_eq!(parse_minutes("5 5"), Some(vec![5]));
+        assert_eq!(parse_minutes(""), None);
+        assert_eq!(parse_minutes("0"), None);
+        assert_eq!(parse_minutes("ten"), None);
+    }
+
+    #[test]
+    fn reminder_choice_round_trips() {
+        let d = Draft::new_course(Some(Sun), Some(TimeOfDay::new(9, 0).unwrap()), &fmt());
+        let mut f = fields("A", "B");
+        assert_eq!(d.build(&f, "en", &week()).unwrap().reminders, None);
+        f.reminder_mode = 2;
+        assert_eq!(d.build(&f, "en", &week()).unwrap().reminders, Some(vec![]));
+        f.reminder_mode = 1;
+        f.reminder_custom = "5, 20".into();
+        let c = d.build(&f, "en", &week()).unwrap();
+        assert_eq!(c.reminders, Some(vec![20, 5]));
+        let (_, back) = Draft::edit_course(0, &c, &fmt());
+        assert_eq!((back.reminder_mode, back.reminder_custom.as_str()), (1, "20, 5"));
+        f.reminder_custom = "soon".into();
+        assert_eq!(d.build(&f, "en", &week()).unwrap_err(), EditorProblem::BadReminders);
     }
 
     #[test]

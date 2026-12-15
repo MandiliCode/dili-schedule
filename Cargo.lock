@@ -964,6 +964,7 @@ version = "0.2.0"
 dependencies = [
  "dili-core",
  "dili-i18n",
+ "dili-platform",
  "dili-storage",
  "jiff",
  "opener",

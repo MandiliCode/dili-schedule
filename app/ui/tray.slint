@@ -1,0 +1,34 @@
+// The icon in the Windows notification area (system tray), with its menu.
+// Left-click opens the app; right-click shows the menu.
+
+export component AppTray inherits SystemTrayIcon {
+    in property <string> status-line;    // "Next: CS 201 · Tomorrow at 8:00 AM"
+    in property <bool> reminders-on;
+    in property <bool> paused;
+    callback open-app();
+    callback toggle-pause();
+    callback quit-app();
+
+    icon: @image-url("../../assets/tray.png");
+    title: "Dili Schedule";
+    tooltip: root.status-line == "" ? "Dili Schedule" : "Dili Schedule\n" + root.status-line;
+    clicked => { root.open-app(); }
+
+    Menu {
+        MenuItem {
+            title: @tr("Open Dili Schedule");
+            activated => { root.open-app(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: root.paused ? @tr("Resume reminders") : @tr("Pause reminders for today");
+            enabled: root.reminders-on;
+            activated => { root.toggle-pause(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: @tr("Quit");
+            activated => { root.quit-app(); }
+        }
+    }
+}

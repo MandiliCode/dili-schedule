@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, ToastKind } from "state.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented } from "widgets.slint";
 
 export struct MeetingDraft {
     days: [bool],     // indexed by weekday, 0 = Sunday
@@ -14,7 +14,7 @@ export struct MeetingDraft {
     order-ok: bool,   // ends after it starts
 }
 
-export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units }
+export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units, bad-reminders }
 
 export global Editor {
     in-out property <bool> open;
@@ -27,6 +27,8 @@ export global Editor {
     in-out property <string> instructor;
     in-out property <int> color;
     in property <[MeetingDraft]> meetings;
+    in-out property <int> reminder-mode;       // 0 = the app's default, 1 = custom, 2 = off
+    in-out property <string> reminder-custom;  // "30, 10" 
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -366,6 +368,28 @@ export component CourseEditor inherits Dialog {
                 }
             }
 
+            Field {
+                label: @tr("Reminders");
+                VerticalLayout {
+                    spacing: 8px;
+                    Segmented {
+                        options: [@tr("Default ({} min)", App.default-reminder-text), @tr("Custom"), @tr("Off")];
+                        selected: Editor.reminder-mode;
+                        picked(i) => {
+                            Editor.reminder-mode = i;
+                            Editor.field-changed();
+                        }
+                    }
+                    if Editor.reminder-mode == 1: TextField {
+                        text <=> Editor.reminder-custom;
+                        placeholder: @tr("Minutes before class, e.g. 30, 10");
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-reminders;
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                }
+            }
+
             Rectangle { height: 1px; background: Theme.line; }
 
             // Optional details
@@ -423,6 +447,7 @@ export component CourseEditor inherits Dialog {
                 : Editor.problem == EditorProblem.no-days ? @tr("Pick at least one day for each class time.")
                 : Editor.problem == EditorProblem.bad-time ? @tr("Check the times. Write them like 8:00, 13:30 or 1:30 PM.")
                 : Editor.problem == EditorProblem.end-before-start ? @tr("A class has to end after it starts.")
+                : Editor.problem == EditorProblem.bad-reminders ? @tr("Write reminder times as minutes, like 30, 10.")
                 : @tr("Units must be a whole number.");
         }
     }

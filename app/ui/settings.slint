@@ -4,7 +4,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, SemesterView } from "state.slint";
 import { NameDialog } from "editor.slint";
-import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label } from "widgets.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, DayToggle } from "widgets.slint";
 
 component Section inherits VerticalLayout {
     in property <string> title;
@@ -19,6 +19,25 @@ component Section inherits VerticalLayout {
         if Theme.rtl: Icon { commands: root.icon; color: Theme.muted; width: 16px; height: 16px; }
     }
     @children
+}
+
+// A label with a switch at the end of the line.
+component ToggleRow inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: 12px;
+    opacity: enabled ? 1 : 0.45;
+    if Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.checked; toggled(on) => { if root.enabled { root.toggled(on); } } } }
+    Label { text: root.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+    if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.checked; toggled(on) => { if root.enabled { root.toggled(on); } } } }
+}
+
+component Caption inherits Label {
+    color: Theme.muted;
+    font-size: 12px;
+    wrap: word-wrap;
 }
 
 component Radio inherits VerticalLayout {
@@ -148,6 +167,104 @@ export component SettingsSheet inherits Rectangle {
                     }
 
                     Section {
+                        title: @tr("REMINDERS");
+                        icon: Icons.bell;
+                        ToggleRow {
+                            text: @tr("Remind me before class");
+                            checked: App.reminders-enabled;
+                            toggled(on) => { App.set-reminders-enabled(on); }
+                        }
+                        if App.reminders-enabled: VerticalLayout {
+                            spacing: 12px;
+
+                            Caption { text: @tr("How early (pick one or more)"); }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: Theme.rtl ? end : start;
+                                for lead in App.reminder-leads: DayToggle {
+                                    text: @tr("{} min", lead.label);
+                                    on: lead.on;
+                                    course-color: 1;
+                                    toggled => { App.toggle-reminder-lead(lead.minutes); }
+                                }
+                            }
+
+                            Caption { text: @tr("Style"); }
+                            Segmented {
+                                options: [@tr("Notification"), @tr("Alarm")];
+                                selected: App.reminder-style;
+                                picked(i) => { App.set-reminder-style(i); }
+                            }
+                            Caption {
+                                text: App.reminder-style == 0
+                                    ? @tr("A pop-up with a short sound.")
+                                    : @tr("Stays on screen and rings until you snooze or dismiss it.");
+                            }
+
+                            Caption { text: @tr("Sound"); }
+                            Segmented {
+                                font-size: 12.5px;
+                                options: App.reminder-style == 0
+                                    ? [@tr("Default"), @tr("Reminder"), @tr("Chime"), @tr("Silent")]
+                                    : [@tr("Alarm"), @tr("Beacon"), @tr("Pulse"), @tr("Ring")];
+                                selected: App.reminder-sound;
+                                picked(i) => { App.set-reminder-sound(i); }
+                            }
+
+                            Caption { text: @tr("Snooze for"); }
+                            Segmented {
+                                options: [@tr("{} min", 5), @tr("{} min", 10), @tr("{} min", 15)];
+                                selected: App.snooze-minutes == 15 ? 2 : App.snooze-minutes == 10 ? 1 : 0;
+                                picked(i) => { App.set-snooze(i == 2 ? 15 : i == 1 ? 10 : 5); }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: Theme.rtl ? end : start;
+                                if Theme.rtl: Button {
+                                    text: App.reminders-paused ? @tr("Resume reminders") : @tr("Pause for today");
+                                    clicked => { App.toggle-pause(); }
+                                }
+                                Button {
+                                    icon: Icons.bell;
+                                    text: @tr("Send a test");
+                                    clicked => { App.send-test-reminder(); }
+                                }
+                                if !Theme.rtl: Button {
+                                    text: App.reminders-paused ? @tr("Resume reminders") : @tr("Pause for today");
+                                    clicked => { App.toggle-pause(); }
+                                }
+                            }
+                            if App.reminders-paused: Caption { text: @tr("Reminders are paused until tomorrow."); color: Theme.accent; }
+
+                            if App.notifications-blocked: Rectangle {
+                                border-radius: 10px;
+                                background: Theme.warn-fill;
+                                min-height: blocked.preferred-height;
+                                blocked := VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 8px;
+                                    Label {
+                                        text: @tr("Windows is blocking notifications from Dili Schedule, so reminders can't appear.");
+                                        color: Theme.warn-ink;
+                                        font-size: 13px;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: Theme.rtl ? end : start;
+                                        Button {
+                                            text: @tr("Open Windows notification settings");
+                                            font-size: 13px;
+                                            height: 34px;
+                                            clicked => { App.open-notification-settings(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Section {
                         title: @tr("TIME FORMAT");
                         icon: Icons.clock;
                         Segmented {
@@ -220,6 +337,22 @@ export component SettingsSheet inherits Rectangle {
                             selected: App.week-preset;
                             picked(i) => { App.set-week-preset(i); }
                         }
+                    }
+
+                    if App.on-windows: Section {
+                        title: @tr("WINDOWS");
+                        icon: Icons.window;
+                        ToggleRow {
+                            text: @tr("Start with Windows");
+                            checked: App.start-with-windows;
+                            toggled(on) => { App.set-start-with-windows(on); }
+                        }
+                        ToggleRow {
+                            text: @tr("Keep running in the tray when closed");
+                            checked: App.close-to-tray;
+                            toggled(on) => { App.set-close-to-tray(on); }
+                        }
+                        Caption { text: @tr("Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."); }
                     }
 
                     Section {

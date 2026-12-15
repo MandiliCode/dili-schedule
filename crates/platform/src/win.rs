@@ -5,7 +5,7 @@
 
 use std::{cell::RefCell, io, path::Path};
 
-use ::windows::{
+use windows::{
     Data::Xml::Dom::XmlDocument,
     Foundation::TypedEventHandler,
     UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager},

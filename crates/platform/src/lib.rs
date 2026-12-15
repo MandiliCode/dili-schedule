@@ -6,7 +6,7 @@
 
 mod toast_xml;
 #[cfg(windows)]
-mod windows;
+mod win;
 
 use std::{path::Path, sync::Arc};
 
@@ -49,7 +49,7 @@ mod fallback;
 #[cfg(not(windows))]
 use fallback as imp;
 #[cfg(windows)]
-use windows as imp;
+use win as imp;
 
 /// Registers the app's name and icon for notifications. Call once at startup.
 pub fn register_identity(icon_png: &Path) -> Result<(), String> {

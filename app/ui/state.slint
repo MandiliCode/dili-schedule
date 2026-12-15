@@ -55,6 +55,12 @@ export struct StatusView {
     variant: int,         // picks one of several friendly phrasings (changes daily)
 }
 
+export struct LeadView {
+    minutes: int,
+    label: string,    // "10 min"
+    on: bool,
+}
+
 export struct SemesterView {
     name: string,
     courses: int,
@@ -124,6 +130,19 @@ export global App {
     in-out property <bool> block-pressed;  // a class block is being dragged (stops the grid from scrolling)
     in property <int> demo-block: -1;    // screenshots: show the hold ring and tooltip on this block
 
+    // ----- Reminders and Windows -----
+    in property <bool> reminders-enabled;
+    in property <[LeadView]> reminder-leads; // the "how early" chips
+    in property <int> reminder-style;        // 0 = notification, 1 = alarm
+    in property <int> reminder-sound;        // 0–3 within the style's sounds
+    in property <int> snooze-minutes;
+    in property <bool> reminders-paused;     // paused for today (from the tray)
+    in property <bool> notifications-blocked;
+    in property <bool> on-windows;
+    in property <bool> close-to-tray;
+    in property <bool> start-with-windows;
+    in property <string> default-reminder-text;  // "10 min" — shown in the course editor
+
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
@@ -168,6 +187,18 @@ export global App {
     callback undo();
     pure callback format-time(int) -> string;
 
+    // Reminders and Windows
+    callback set-reminders-enabled(bool);
+    callback toggle-reminder-lead(int);
+    callback set-reminder-style(int);
+    callback set-reminder-sound(int);
+    callback set-snooze(int);
+    callback toggle-pause();
+    callback send-test-reminder();
+    callback open-notification-settings();
+    callback set-close-to-tray(bool);
+    callback set-start-with-windows(bool);
+
     // Semesters
     callback switch-semester(int);
     callback delete-semester(int);
@@ -209,5 +240,60 @@ export global Words {
         let section = c.section == "" ? "" : @tr("Section {}", c.section);
         let units = c.units == "" ? "" : @tr("{} units", c.units);
         return join(join(join(crn, section), units), c.instructor);
+    }
+}
+
+// Texts the Rust side asks for (notifications, tray), so they're translated like the rest.
+export global Messages {
+    public pure function when(days-ahead: int, weekday: int) -> string {
+        if days-ahead == 0 { return @tr("Today"); }
+        if days-ahead == 1 { return @tr("Tomorrow"); }
+        return Days.long(weekday);
+    }
+
+    /// The notification's title. `minutes` < 0 means the class already started (after a snooze).
+    public pure function reminder-title(code: string, minutes: int, minutes-text: string, variant: int) -> string {
+        if minutes < 0 {
+            return @tr("{} has already started", code);
+        }
+        if minutes == 0 {
+            return [@tr("{} starts now", code), @tr("{} is starting. Go go go!", code)][Math.mod(variant, 2)];
+        }
+        return [
+            @tr("{} starts in {} min", code, minutes-text),
+            @tr("Heads up: {} in {} min", code, minutes-text),
+            @tr("{} in {} min. Time to get going!", code, minutes-text)
+        ][Math.mod(variant, 3)];
+    }
+
+    public pure function snooze-label(minutes-text: string) -> string {
+        return @tr("Snooze {} min", minutes-text);
+    }
+
+    public pure function test-title() -> string {
+        return @tr("This is how your reminders will look");
+    }
+
+    public pure function test-body() -> string {
+        return @tr("Dili Schedule will remind you before each class.");
+    }
+
+    public pure function tray-tip-title() -> string {
+        return @tr("Dili Schedule is still running");
+    }
+
+    public pure function tray-tip-body() -> string {
+        return @tr("It's in the tray, so your reminders keep coming. Right-click the icon to quit.");
+    }
+
+    /// One line for the tray icon's tooltip.
+    public pure function tray-status(st: StatusView, code: string) -> string {
+        if st.kind == StatusKind.empty {
+            return "";
+        }
+        if st.kind == StatusKind.now {
+            return @tr("Now: {} · ends at {}", code, st.end);
+        }
+        return @tr("Next: {} · {} at {}", code, when(st.days-ahead, st.weekday), st.start);
     }
 }

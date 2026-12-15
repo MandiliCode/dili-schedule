@@ -16,6 +16,7 @@ publish = false
 dili-core = { path = "crates/core" }
 dili-storage = { path = "crates/storage" }
 dili-i18n = { path = "crates/i18n" }
+dili-platform = { path = "crates/platform" }
 
 directories = "6"
 jiff = "1"

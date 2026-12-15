@@ -3,6 +3,7 @@
 
 mod controller;
 mod editor;
+mod reminders;
 mod system;
 mod view;
 
@@ -23,6 +24,8 @@ struct Options {
     /// Save a PNG of the window and quit (needs the `dev-screenshot` feature).
     screenshot: Option<PathBuf>,
     open_settings: bool,
+    /// Start hidden in the tray (used when starting with Windows).
+    background: bool,
     /// Open the popup for this course (by position in the schedule).
     open_course: Option<i32>,
     /// Open the editor: `Some(None)` for a new course, `Some(Some(i))` to edit course i.
@@ -43,6 +46,7 @@ fn parse_options() -> Result<Options, String> {
             "--data-dir" => o.data_dir = Some(value()?.into()),
             "--screenshot" => o.screenshot = Some(value()?.into()),
             "--settings" => o.open_settings = true,
+            "--background" => o.background = true,
             "--open-course" => o.open_course = Some(value()?.parse().map_err(|_| "bad --open-course")?),
             "--edit-course" => o.editor = Some(Some(value()?.parse().map_err(|_| "bad --edit-course")?)),
             "--new-course" => o.editor = Some(None),
@@ -66,10 +70,30 @@ fn parse_options() -> Result<Options, String> {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let options = parse_options()?;
+
+    // One copy at a time: starting the app again brings the running copy forward.
+    // (Screenshots and tests with their own data folder run alongside freely.)
+    let instance = if options.data_dir.is_none() && options.screenshot.is_none() {
+        match dili_platform::SingleInstance::acquire() {
+            Some(instance) => Some(instance),
+            None => return Ok(()),
+        }
+    } else {
+        None
+    };
     let store = match options.data_dir.clone() {
         Some(dir) => Store::at(dir),
         None => Store::locate()?,
     };
+
+    // Give Windows the app's name and icon for its notifications.
+    let icon_path = store.dir().join("icon.png");
+    if std::fs::create_dir_all(store.dir()).is_ok()
+        && std::fs::write(&icon_path, include_bytes!("../../assets/icon.png")).is_ok()
+        && let Err(e) = dili_platform::register_identity(&icon_path)
+    {
+        eprintln!("could not register the app with Windows: {e}");
+    }
 
     let settings = store.load_settings();
     let semesters = store.load_semesters();
@@ -139,17 +163,44 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     #[cfg(feature = "dev-screenshot")]
-    let _shot = options.screenshot.map(|path| screenshot::after_delay(&ui, path));
+    let _shot = options.screenshot.clone().map(|path| screenshot::after_delay(&ui, path));
     #[cfg(not(feature = "dev-screenshot"))]
     if options.screenshot.is_some() {
         return Err("--screenshot needs the dev-screenshot feature".into());
     }
 
+    // The tray icon keeps the app reachable (and reminders coming) while the window is closed.
+    let tray = if options.screenshot.is_none() {
+        match AppTray::new() {
+            Ok(tray) => {
+                controller.attach_tray(&tray);
+                Some(tray)
+            }
+            Err(e) => {
+                eprintln!("no tray icon: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    ui.window().on_close_requested({
+        let c = controller.clone();
+        move || c.close_requested()
+    });
+    if let Some(instance) = &instance {
+        instance.on_show_requested(|| {
+            let _ = slint::invoke_from_event_loop(controller::show_current_window);
+        });
+    }
+
     ui.window().set_size(slint::LogicalSize::new(1180.0, 820.0));
-    ui.show()?;
-    controller.after_show();
-    slint::run_event_loop()?;
-    ui.hide()?;
+    if !options.background || tray.is_none() {
+        ui.show()?;
+        controller.after_show();
+    }
+    slint::run_event_loop_until_quit()?;
+    drop(tray);
     Ok(())
 }
 
