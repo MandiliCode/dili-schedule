@@ -4,6 +4,79 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ScheduleError, TimeOfDay, Weekday};
 
+/// Every semester the student keeps, and which one is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Semesters {
+    #[serde(default)]
+    pub active: usize,
+    pub semesters: Vec<Semester>,
+}
+
+impl Default for Semesters {
+    fn default() -> Self {
+        Semesters { active: 0, semesters: vec![Semester::default()] }
+    }
+}
+
+impl Semesters {
+    /// One semester holding `schedule` (used when upgrading old single-schedule files).
+    pub fn single(schedule: Schedule) -> Semesters {
+        Semesters { active: 0, semesters: vec![Semester { name: Semester::default().name, schedule }] }
+    }
+
+    /// The semester being shown. There is always at least one.
+    pub fn current(&self) -> &Semester {
+        &self.semesters[self.active.min(self.semesters.len() - 1)]
+    }
+
+    pub fn current_mut(&mut self) -> &mut Semester {
+        if self.semesters.is_empty() {
+            self.semesters.push(Semester::default());
+        }
+        self.active = self.active.min(self.semesters.len() - 1);
+        &mut self.semesters[self.active]
+    }
+
+    /// Adds a semester and switches to it.
+    pub fn add(&mut self, semester: Semester) {
+        self.semesters.push(semester);
+        self.active = self.semesters.len() - 1;
+    }
+
+    /// Removes a semester, unless it's the last one. Returns whether it was removed.
+    pub fn remove(&mut self, index: usize) -> bool {
+        if self.semesters.len() <= 1 || index >= self.semesters.len() {
+            return false;
+        }
+        self.semesters.remove(index);
+        if self.active > index || self.active >= self.semesters.len() {
+            self.active = self.active.saturating_sub(1);
+        }
+        true
+    }
+
+    /// Fixes up anything a hand-edited file could get wrong.
+    pub fn repair(&mut self) {
+        if self.semesters.is_empty() {
+            self.semesters.push(Semester::default());
+        }
+        self.active = self.active.min(self.semesters.len() - 1);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Semester {
+    pub name: String,
+    #[serde(flatten)]
+    pub schedule: Schedule,
+}
+
+impl Default for Semester {
+    fn default() -> Self {
+        Semester { name: "Semester 1".into(), schedule: Schedule::default() }
+    }
+}
+
 /// The whole weekly timetable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
@@ -95,6 +168,18 @@ impl LocalizedText {
     }
 }
 
+impl LocalizedText {
+    /// Sets the text for `lang`. A single text stays single; per-language texts keep the other languages.
+    pub fn set(&mut self, lang: &str, text: &str) {
+        match self {
+            LocalizedText::Plain(s) => *s = text.to_owned(),
+            LocalizedText::PerLanguage(map) => {
+                map.insert(lang.to_owned(), text.to_owned());
+            }
+        }
+    }
+}
+
 impl From<&str> for LocalizedText {
     fn from(s: &str) -> Self {
         LocalizedText::Plain(s.to_owned())
@@ -149,6 +234,27 @@ mod tests {
         assert_eq!(t.get("ar"), "قواعد البيانات");
         assert_eq!(t.get("id"), "Databases");
         assert_eq!(LocalizedText::from("Physics").get("ar"), "Physics");
+    }
+
+    #[test]
+    fn setting_a_name_keeps_other_languages() {
+        let mut t =
+            LocalizedText::PerLanguage(BTreeMap::from([("en".into(), "DB".into()), ("ar".into(), "قواعد".into())]));
+        t.set("en", "Databases");
+        assert_eq!((t.get("en"), t.get("ar")), ("Databases", "قواعد"));
+        let mut p = LocalizedText::from("Physics");
+        p.set("ar", "فيزياء");
+        assert_eq!(p, LocalizedText::from("فيزياء"));
+    }
+
+    #[test]
+    fn semesters_always_keep_one() {
+        let mut s = Semesters::default();
+        assert!(!s.remove(0));
+        s.add(Semester { name: "Spring".into(), schedule: Schedule::default() });
+        assert_eq!(s.active, 1);
+        assert!(s.remove(1));
+        assert_eq!((s.active, s.semesters.len()), (0, 1));
     }
 
     #[test]

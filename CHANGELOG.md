@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+Edit your schedule right in the app.
+
+### Added
+- Course editor: add, edit and delete courses, with code, name, color, class times, rooms, CRN, section, units and instructor.
+- Times can be typed the way you like: `8:30`, `830`, `1:30 PM`, `13:30`, or in Arabic (`١:٣٠ م`).
+- Live warning in the editor when a course would overlap another one.
+- Drag a class to another day or time, or drag its bottom edge to change when it ends (snaps to 5 minutes).
+- Double-click an empty spot in the timetable to add a course at that day and time.
+- Undo for every change (Undo button and Ctrl+Z); Ctrl+N adds a course.
+- Semesters: keep several, switch between them, create (empty or copied), rename and delete them in Settings.
+- "Add course" button in the header.
+
+### Changed
+- The schedule file now holds several semesters (format version 2). Older files are upgraded automatically, and the original is kept as `schedule.v1-backup.toml`.
+- Course chips and day toggles follow the reading direction in Arabic.
+
 ## [0.1.0] - 2026-12-15
 
 The first release: your week at a glance.
@@ -23,5 +41,6 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MandiliCode/dili-schedule/releases/tag/v0.1.0

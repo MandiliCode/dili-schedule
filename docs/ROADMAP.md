@@ -1,6 +1,6 @@
 # Dili Schedule roadmap
 
-Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. Each one lists what to try on a real Windows 11 PC, because tray, notifications and Mica can't be tested in CI.
+Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. (The course editor moved ahead of notifications, so it became v0.2.) Each one lists what to try on a real Windows 11 PC, because tray, notifications and Mica can't be tested in CI.
 
 ## M0 — Project setup ✅
 
@@ -23,20 +23,22 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 
 **Try on Windows:** first launch shows the tour; switch to Arabic and check the layout flips; switch dark/light and check the title bar follows; Settings → Open opens `schedule.toml` in Notepad; edit and Reload.
 
-## M2 — v0.2: Notifications and alarms
+## M2 — v0.2: Course editor ✅
+
+- [x] Add / edit / delete courses in the app, color picker, room and instructor
+- [x] Forgiving time input (`830`, `1:30 PM`, Arabic digits)
+- [x] Drag to move or resize class blocks; double-click to add; live clash warnings while editing
+- [x] Undo (button and Ctrl+Z)
+- [x] Several semesters + switcher; file format v2 with automatic upgrade
+
+## M3 — v0.3: Notifications and alarms
 
 - [ ] New `platform` crate (Windows code behind a trait, no-op elsewhere)
 - [ ] Tray icon (tooltip = next class), close to tray, start with Windows
-- [ ] Windows notifications with buttons; app identity (AUMID) registration, including the portable version
+- [ ] Windows notifications with buttons; app identity (AUMID `MandiliCode.DiliSchedule`, already set on the installer's shortcuts), including the portable version
 - [ ] Default lead time + per-course override, several alerts per class (e.g. 30 and 5 min)
 - [ ] Style: Notification or Alarm (looping sound until dismissed), sound picker, snooze 5/10 min, quiet days
 - [ ] Try Windows scheduled notifications (fire while the app is closed), fall back to the tray app
-
-## M3 — v0.3: Course editor
-
-- [ ] Add / edit / delete courses in the app, color picker, room and instructor
-- [ ] Drag to move or resize class blocks, clash warnings while editing
-- [ ] Several semesters + switcher
 
 ## M4 — v0.4: Calendar and exams
 
@@ -66,5 +68,5 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 - [ ] Gap finder, compact always-on-top mini window, global show/hide hotkey, keyboard navigation
 - [ ] Export the week as a PNG wallpaper, print to PDF, Hijri date option
 - [ ] Code signing (e.g. SignPath's free program for open-source projects), so SmartScreen stops warning
-- [ ] In-app update check (optional, off by default)
+- [ ] In-app updates: check GitHub Releases (asked once, can be turned off), download the installer, verify its checksum, install and restart
 - [ ] Full check on Windows 11, then release

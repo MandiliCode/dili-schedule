@@ -55,6 +55,48 @@ impl TimeOfDay {
         (minutes < 24 * 60).then_some(TimeOfDay(minutes))
     }
 
+    /// Reads what people actually type: "8", "8:30", "8.30", "830", "13:30",
+    /// "1:30 pm", "1:30PM", Arabic "١:٣٠ م" / "1:30 ص".
+    pub fn parse_flexible(text: &str) -> Option<TimeOfDay> {
+        let mut s: String = text
+            .trim()
+            .chars()
+            .map(|c| match c {
+                '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+                _ => c.to_ascii_lowercase(),
+            })
+            .collect();
+
+        let mut half = None; // Some(false) = AM, Some(true) = PM
+        for (suffix, pm) in [("a.m.", false), ("p.m.", true), ("am", false), ("pm", true), ("ص", false), ("م", true)]
+        {
+            if let Some(rest) = s.strip_suffix(suffix) {
+                half = Some(pm);
+                s = rest.trim().to_owned();
+                break;
+            }
+        }
+
+        let (h, m): (u16, u16) = match s.split_once([':', '.']) {
+            Some((h, m)) if !h.is_empty() && m.len() == 2 => (h.parse().ok()?, m.parse().ok()?),
+            Some(_) => return None,
+            None if s.chars().all(|c| c.is_ascii_digit()) => match s.len() {
+                1 | 2 => (s.parse().ok()?, 0),
+                3 | 4 => (s[..s.len() - 2].parse().ok()?, s[s.len() - 2..].parse().ok()?),
+                _ => return None,
+            },
+            None => return None,
+        };
+
+        let h = match half {
+            None => h,
+            Some(_) if !(1..=12).contains(&h) => return None,
+            Some(false) => h % 12,
+            Some(true) => h % 12 + 12,
+        };
+        TimeOfDay::new(h, m)
+    }
+
     pub fn minutes(self) -> u16 {
         self.0
     }
@@ -113,6 +155,24 @@ mod tests {
         assert!("24:00".parse::<TimeOfDay>().is_err());
         assert!("12:5".parse::<TimeOfDay>().is_err());
         assert!("noon".parse::<TimeOfDay>().is_err());
+    }
+
+    #[test]
+    fn parses_what_people_type() {
+        let t = |s: &str| TimeOfDay::parse_flexible(s).map(|t| t.to_string());
+        assert_eq!(t("8"), Some("08:00".into()));
+        assert_eq!(t(" 8:30 "), Some("08:30".into()));
+        assert_eq!(t("8.30"), Some("08:30".into()));
+        assert_eq!(t("830"), Some("08:30".into()));
+        assert_eq!(t("1330"), Some("13:30".into()));
+        assert_eq!(t("1:30 PM"), Some("13:30".into()));
+        assert_eq!(t("12am"), Some("00:00".into()));
+        assert_eq!(t("12:15 pm"), Some("12:15".into()));
+        assert_eq!(t("١:٣٠ م"), Some("13:30".into()));
+        assert_eq!(t("9:05 ص"), Some("09:05".into()));
+        for bad in ["", "25:00", "8:5", "13pm", "abc", "12345", ":30"] {
+            assert_eq!(t(bad), None, "{bad}");
+        }
     }
 
     #[test]

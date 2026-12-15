@@ -5,11 +5,13 @@
 
 #![forbid(unsafe_code)]
 
+mod edit;
 mod model;
 mod schedule;
 mod time;
 
-pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule};
+pub use edit::CourseProblem;
+pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule, Semester, Semesters};
 pub use schedule::{Block, Clash, Status, clashes, hour_range, status};
 pub use time::{TimeOfDay, Weekday};
 

@@ -3,7 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView } from "state.slint";
-import { IconButton, Icons } from "widgets.slint";
+import { IconButton, Icons, Button } from "widgets.slint";
 
 component DayPill inherits Rectangle {
     in property <int> day;
@@ -127,6 +127,15 @@ export component CoursePopup inherits Rectangle {
                     font-size: 13px;
                     horizontal-alignment: Theme.rtl ? right : left;
                 }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 4px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); height: 34px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                Button { icon: Icons.edit; text: @tr("Edit"); height: 34px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
+                if !Theme.rtl: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); height: 34px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
             }
         }
     }

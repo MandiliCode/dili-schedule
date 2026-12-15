@@ -30,6 +30,8 @@ component TodayInfo inherits VerticalLayout {
 
     alignment: center;
     spacing: 2px;
+    horizontal-stretch: 0;
+    min-width: info.preferred-width;
 
     Text {
         text: Days.long(App.today-weekday);
@@ -38,8 +40,9 @@ component TodayInfo inherits VerticalLayout {
         font-weight: 700;
         horizontal-alignment: Theme.rtl ? right : left;
     }
-    Text {
-        text: App.today-date + (App.courses.length > 0 ? "  ·  " + root.summary : "");
+    info := Text {
+        text: (App.semesters.length > 1 ? App.semesters[App.active-semester].name + "  ·  " : "")
+            + App.today-date + (App.courses.length > 0 ? "  ·  " + root.summary : "");
         color: Theme.muted;
         font-size: 12.5px;
         horizontal-alignment: Theme.rtl ? right : left;
@@ -85,6 +88,36 @@ component CourseChip inherits Rectangle {
     }
 }
 
+// "+ Add course", always visible next to Settings.
+component AddChip inherits Rectangle {
+    height: 34px;
+    width: row.preferred-width;
+    border-radius: 17px;
+    background: ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent;
+    animate background, border-color { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: @tr("Add course");
+
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 5px;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.plus; color: Theme.on-accent; width: 15px; height: 15px; } }
+        Text {
+            text: @tr("Add course");
+            color: Theme.on-accent;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.plus; color: Theme.on-accent; width: 15px; height: 15px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.new-course(); }
+    }
+}
+
 // All course chips; scrolls sideways if they don't fit. Sits next to the settings button.
 component CourseChips inherits Rectangle {
     flick := Flickable {
@@ -121,7 +154,9 @@ export component Header inherits HorizontalLayout {
 
     if !Theme.rtl: TodayInfo { }
     if Theme.rtl: SettingsButton { }
+    if Theme.rtl && App.courses.length > 0: VerticalLayout { alignment: center; AddChip { } }
     CourseChips { horizontal-stretch: 1; }
+    if !Theme.rtl && App.courses.length > 0: VerticalLayout { alignment: center; AddChip { } }
     if !Theme.rtl: SettingsButton { }
     if Theme.rtl: TodayInfo { }
 }
@@ -279,7 +314,7 @@ export component EmptyState inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Text {
-                text: @tr("Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3.");
+                text: @tr("Add your first course, or try the sample schedule to see how everything works.");
                 color: Theme.text-2;
                 font-size: 13.5px;
                 wrap: word-wrap;
@@ -291,20 +326,20 @@ export component EmptyState inherits Rectangle {
             alignment: center;
             spacing: 10px;
             if Theme.rtl: Button {
-                icon: Icons.file;
-                text: @tr("Open schedule file");
-                clicked => { App.open-schedule-file(); }
+                icon: Icons.sparkles;
+                text: @tr("Try the sample");
+                clicked => { App.load-sample(); }
             }
             Button {
                 primary: true;
-                icon: Icons.sparkles;
-                text: @tr("Load sample schedule");
-                clicked => { App.load-sample(); }
+                icon: Icons.plus;
+                text: @tr("Add a course");
+                clicked => { App.new-course(); }
             }
             if !Theme.rtl: Button {
-                icon: Icons.file;
-                text: @tr("Open schedule file");
-                clicked => { App.open-schedule-file(); }
+                icon: Icons.sparkles;
+                text: @tr("Try the sample");
+                clicked => { App.load-sample(); }
             }
         }
     }

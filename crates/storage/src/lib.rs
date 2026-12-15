@@ -7,6 +7,12 @@
 //! Every file carries a `version` number so later releases can upgrade old files.
 //! A file that can't be read is never overwritten: it is renamed to
 //! `*.broken-N.toml` and the app starts with defaults, showing a warning.
+//!
+//! Schedule file versions:
+//! * 1 (v0.1): one schedule — `week` and `[[courses]]` at the top level.
+//! * 2 (v0.2): several semesters — `active` and `[[semesters]]`, each with a
+//!   `name`, `week` and `[[semesters.courses]]`. Version 1 files are upgraded
+//!   when loaded, and the original is kept as `schedule.v1-backup.toml`.
 
 #![forbid(unsafe_code)]
 
@@ -17,13 +23,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use dili_core::Schedule;
+use dili_core::{Schedule, Semesters};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use settings::{Settings, ThemeMode, TimeFormat};
 
-/// File format version written by this build.
-pub const FILE_VERSION: u32 = 1;
+/// Format version of `schedule.toml` written by this build.
+pub const SCHEDULE_VERSION: u32 = 2;
+/// Format version of `settings.toml` written by this build.
+pub const SETTINGS_VERSION: u32 = 1;
 
 const APP_DIR_NAME: &str = "Dili Schedule";
 const SCHEDULE_FILE: &str = "schedule.toml";
@@ -87,21 +95,47 @@ impl Store {
     }
 
     pub fn load_settings(&self) -> Loaded<Settings> {
-        self.load(&self.settings_path())
+        self.load(&self.settings_path(), SETTINGS_VERSION, parse::<Settings>)
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<(), StorageError> {
-        self.save(&self.settings_path(), settings)
+        self.save(&self.settings_path(), SETTINGS_VERSION, settings)
     }
 
-    /// Loads the schedule. Problems inside it (like a class ending before it starts)
-    /// are reported in `warning`; such classes are still loaded so nothing is lost.
-    pub fn load_schedule(&self) -> Loaded<Schedule> {
-        let mut loaded: Loaded<Schedule> = self.load(&self.schedule_path());
-        let problems = loaded.value.validate();
+    /// Loads every semester, upgrading an old single-schedule file if needed.
+    /// Problems inside (like a class ending before it starts) are reported in
+    /// `warning`; such classes are still loaded so nothing is lost.
+    pub fn load_semesters(&self) -> Loaded<Semesters> {
+        let path = self.schedule_path();
+        let mut upgraded = false;
+        let mut loaded = self.load(&path, SCHEDULE_VERSION, |text| {
+            let (semesters, version) = parse_semesters(text)?;
+            upgraded = version < 2;
+            Ok((semesters, version))
+        });
+        if upgraded {
+            // Keep the original next to the upgraded file, in case anything looks wrong.
+            let backup = path.with_file_name("schedule.v1-backup.toml");
+            if !backup.exists() {
+                let _ = fs::copy(&path, backup);
+            }
+        }
+        loaded.value.repair();
+
+        let several = loaded.value.semesters.len() > 1;
+        let problems: Vec<String> = loaded
+            .value
+            .semesters
+            .iter()
+            .flat_map(|sem| {
+                sem.schedule
+                    .validate()
+                    .into_iter()
+                    .map(move |p| if several { format!("{}: {p}", sem.name) } else { p.to_string() })
+            })
+            .collect();
         if !problems.is_empty() {
-            let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
-            let text = format!("Problems in {SCHEDULE_FILE}:\n• {}", list.join("\n• "));
+            let text = format!("Problems in {SCHEDULE_FILE}:\n• {}", problems.join("\n• "));
             loaded.warning = Some(match loaded.warning.take() {
                 Some(w) => format!("{w}\n{text}"),
                 None => text,
@@ -110,8 +144,8 @@ impl Store {
         loaded
     }
 
-    pub fn save_schedule(&self, schedule: &Schedule) -> Result<(), StorageError> {
-        self.save(&self.schedule_path(), schedule)
+    pub fn save_semesters(&self, semesters: &Semesters) -> Result<(), StorageError> {
+        self.save(&self.schedule_path(), SCHEDULE_VERSION, semesters)
     }
 
     /// Whether a schedule file has ever been saved.
@@ -119,7 +153,12 @@ impl Store {
         self.schedule_path().is_file()
     }
 
-    fn load<T: DeserializeOwned + Default>(&self, path: &Path) -> Loaded<T> {
+    fn load<T: Default>(
+        &self,
+        path: &Path,
+        current_version: u32,
+        parse: impl FnOnce(&str) -> Result<(T, u32), toml::de::Error>,
+    ) -> Loaded<T> {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -132,10 +171,10 @@ impl Store {
                 };
             }
         };
-        match parse::<T>(&text) {
+        match parse(&text) {
             Ok((value, version)) => Loaded {
                 value,
-                warning: (version > FILE_VERSION).then(|| {
+                warning: (version > current_version).then(|| {
                     format!("{} was saved by a newer Dili Schedule; some details may be missing.", path.display())
                 }),
             },
@@ -153,8 +192,8 @@ impl Store {
         }
     }
 
-    fn save<T: Serialize>(&self, path: &Path, value: &T) -> Result<(), StorageError> {
-        let text = toml::to_string_pretty(&Versioned { version: FILE_VERSION, inner: value })?;
+    fn save<T: Serialize>(&self, path: &Path, version: u32, value: &T) -> Result<(), StorageError> {
+        let text = toml::to_string(&Versioned { version, inner: value })?;
         let io_err = |source| StorageError::Io { path: path.to_owned(), source };
         fs::create_dir_all(&self.dir).map_err(io_err)?;
         // Write a temporary file, then swap it in, so a crash never leaves half a file.
@@ -183,9 +222,24 @@ fn first_version() -> u32 {
 }
 
 fn parse<T: DeserializeOwned>(text: &str) -> Result<(T, u32), toml::de::Error> {
-    // Upgrades of older file versions go here, before decoding into `T`.
     let v: Versioned<T> = toml::from_str(text)?;
     Ok((v.inner, v.version))
+}
+
+/// Reads a schedule file of any version into semesters.
+fn parse_semesters(text: &str) -> Result<(Semesters, u32), toml::de::Error> {
+    #[derive(Deserialize)]
+    struct VersionOnly {
+        #[serde(default = "first_version")]
+        version: u32,
+    }
+    let version = toml::from_str::<VersionOnly>(text)?.version;
+    if version < 2 {
+        let (schedule, _) = parse::<Schedule>(text)?;
+        Ok((Semesters::single(schedule), version))
+    } else {
+        parse::<Semesters>(text)
+    }
 }
 
 fn keep_broken_file(path: &Path) -> Option<PathBuf> {
@@ -216,7 +270,7 @@ mod tests {
         let s = store.load_settings();
         assert!(s.warning.is_none());
         assert!(!s.value.onboarded);
-        assert!(store.load_schedule().value.courses.is_empty());
+        assert!(store.load_semesters().value.current().schedule.courses.is_empty());
     }
 
     #[test]
@@ -239,10 +293,32 @@ mod tests {
             "#,
         )
         .unwrap();
-        store.save_schedule(&schedule).unwrap();
+        let semesters = Semesters::single(schedule);
+        store.save_semesters(&semesters).unwrap();
         let text = fs::read_to_string(store.schedule_path()).unwrap();
-        assert!(text.starts_with("version = 1"), "{text}");
-        assert_eq!(store.load_schedule().value, schedule);
+        assert!(text.starts_with("version = 2"), "{text}");
+        assert_eq!(store.load_semesters().value, semesters);
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
+    fn upgrades_version_1_files_and_keeps_a_backup() {
+        let store = temp_store("upgrade");
+        fs::create_dir_all(store.dir()).unwrap();
+        let v1 = "version = 1\nweek = [\"Sun\", \"Mon\"]\n\n[[courses]]\ncode = \"A 1\"\nname = \"Alpha\"\n\n[[courses.meetings]]\ndays = [\"Sun\"]\nstart = \"08:00\"\nend = \"09:00\"\n";
+        fs::write(store.schedule_path(), v1).unwrap();
+
+        let loaded = store.load_semesters();
+        assert!(loaded.warning.is_none(), "{:?}", loaded.warning);
+        let sem = loaded.value.current();
+        assert_eq!(sem.schedule.courses[0].code, "A 1");
+        assert_eq!(sem.schedule.week.len(), 2);
+        assert_eq!(fs::read_to_string(store.dir().join("schedule.v1-backup.toml")).unwrap(), v1);
+
+        store.save_semesters(&loaded.value).unwrap();
+        let text = fs::read_to_string(store.schedule_path()).unwrap();
+        assert!(text.contains("[[semesters]]") && text.contains("[[semesters.courses]]"), "{text}");
+        assert_eq!(store.load_semesters().value, loaded.value);
         fs::remove_dir_all(store.dir()).unwrap();
     }
 
@@ -251,8 +327,8 @@ mod tests {
         let store = temp_store("broken");
         fs::create_dir_all(store.dir()).unwrap();
         fs::write(store.schedule_path(), "week = [oops").unwrap();
-        let loaded = store.load_schedule();
-        assert!(loaded.value.courses.is_empty());
+        let loaded = store.load_semesters();
+        assert!(loaded.value.current().schedule.courses.is_empty());
         assert!(loaded.warning.unwrap().contains("schedule.broken-1.toml"));
         assert!(store.dir().join("schedule.broken-1.toml").is_file());
         assert!(!store.schedule_path().exists());

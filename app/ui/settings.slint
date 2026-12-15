@@ -2,7 +2,8 @@
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
-import { App } from "state.slint";
+import { App, SemesterView } from "state.slint";
+import { NameDialog } from "editor.slint";
 import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label } from "widgets.slint";
 
 component Section inherits VerticalLayout {
@@ -19,6 +20,57 @@ component Section inherits VerticalLayout {
     }
     @children
 }
+
+component Radio inherits VerticalLayout {
+    in property <bool> on;
+    alignment: center;
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        border-width: root.on ? 5px : 1.5px;
+        border-color: root.on ? Theme.accent : Theme.line-strong;
+        background: Theme.surface;
+        animate border-width { duration: Theme.fast; }
+    }
+}
+
+component SemesterRow inherits Rectangle {
+    in property <SemesterView> semester;
+    in property <bool> active;
+    callback clicked;
+
+    height: 46px;
+    border-radius: 10px;
+    background: active ? Theme.accent-fill : ta.has-hover ? Theme.line : transparent;
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.line;
+    animate background, border-color { duration: Theme.fast; }
+    accessible-role: radio-button;
+    accessible-checked: active;
+    accessible-label: semester.name;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        if !Theme.rtl: Radio { on: root.active; }
+        Label { text: root.semester.name; font-size: 14px; font-weight: root.active ? 600 : 400; horizontal-stretch: 1; overflow: elide; }
+        Text {
+            text: @tr("{n} course" | "{n} courses" % root.semester.courses);
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: Radio { on: root.active; }
+    }
+}
+
 
 export component SettingsSheet inherits Rectangle {
     property <float> open: App.settings-open ? 1 : 0;
@@ -106,6 +158,61 @@ export component SettingsSheet inherits Rectangle {
                     }
 
                     Section {
+                        title: @tr("SEMESTERS");
+                        icon: Icons.calendar;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for sem[i] in App.semesters: SemesterRow {
+                                semester: sem;
+                                active: i == App.active-semester;
+                                clicked => { App.switch-semester(i); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: Theme.rtl ? end : start;
+                            if Theme.rtl: Button {
+                                danger: true;
+                                text: @tr("Delete");
+                                enabled: App.semesters.length > 1;
+                                clicked => { App.delete-semester(App.active-semester); }
+                            }
+                            if Theme.rtl: Button {
+                                text: @tr("Rename");
+                                clicked => {
+                                    NameDialog.renaming = true;
+                                    NameDialog.name = App.semesters[App.active-semester].name;
+                                    NameDialog.open = true;
+                                }
+                            }
+                            Button {
+                                icon: Icons.plus;
+                                text: @tr("New");
+                                clicked => {
+                                    NameDialog.renaming = false;
+                                    NameDialog.name = "";
+                                    NameDialog.copy-courses = false;
+                                    NameDialog.open = true;
+                                }
+                            }
+                            if !Theme.rtl: Button {
+                                text: @tr("Rename");
+                                clicked => {
+                                    NameDialog.renaming = true;
+                                    NameDialog.name = App.semesters[App.active-semester].name;
+                                    NameDialog.open = true;
+                                }
+                            }
+                            if !Theme.rtl: Button {
+                                danger: true;
+                                text: @tr("Delete");
+                                enabled: App.semesters.length > 1;
+                                clicked => { App.delete-semester(App.active-semester); }
+                            }
+                        }
+                    }
+
+                    Section {
                         title: @tr("STUDY WEEK");
                         icon: Icons.calendar;
                         Segmented {
@@ -119,7 +226,7 @@ export component SettingsSheet inherits Rectangle {
                         title: @tr("SCHEDULE FILE");
                         icon: Icons.file;
                         Label {
-                            text: @tr("Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload.");
+                            text: @tr("Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload.");
                             color: Theme.text-2;
                             font-size: 12.5px;
                             wrap: word-wrap;

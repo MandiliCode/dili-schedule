@@ -6,6 +6,123 @@ msgstr ""
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
+msgid "Undo"
+msgstr "تراجع"
+
+msgid "Room (optional)"
+msgstr "القاعة (اختياري)"
+
+msgid "Remove this class time"
+msgstr "احذف هذا الموعد"
+
+msgid "Close"
+msgstr "إغلاق"
+
+msgid "New course"
+msgstr "مادة جديدة"
+
+msgid "Edit course"
+msgstr "تعديل المادة"
+
+msgid "Code"
+msgstr "الرمز"
+
+msgid "Course name"
+msgstr "اسم المادة"
+
+msgid "e.g. Data Structures"
+msgstr "مثلًا: هياكل البيانات"
+
+msgid "Color"
+msgstr "اللون"
+
+msgid "Class times"
+msgstr "مواعيد المحاضرات"
+
+msgid "Add a class time"
+msgstr "أضف موعد ثاني"
+
+msgid "CRN"
+msgstr "الرقم المرجعي"
+
+msgid "Optional"
+msgstr "اختياري"
+
+msgid "Section"
+msgstr "الشعبة"
+
+msgid "Units"
+msgstr "الوحدات"
+
+msgid "Instructor"
+msgstr "الدكتور"
+
+msgid "Overlaps with {} on {} at {}"
+msgstr "تتعارض مع {} يوم {} الساعة {}"
+
+msgid "(and {} more)"
+msgstr "(و{} غيرها)"
+
+msgid "Give the course a code, like CS 201."
+msgstr "اكتب رمز المادة، مثل CS 201."
+
+msgid "Give the course a name."
+msgstr "اكتب اسم المادة."
+
+msgid "Pick at least one day for each class time."
+msgstr "اختر يوم واحد على الأقل لكل موعد."
+
+msgid "Check the times. Write them like 8:00, 13:30 or 1:30 PM."
+msgstr "تأكد من الأوقات. اكتبها مثل 8:00 أو 13:30 أو 1:30 م."
+
+msgid "A class has to end after it starts."
+msgstr "لازم المحاضرة تخلص بعد ما تبدأ."
+
+msgid "Units must be a whole number."
+msgstr "الوحدات لازم تكون رقم صحيح."
+
+msgid "Save"
+msgstr "حفظ"
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Rename semester"
+msgstr "تغيير اسم الفصل"
+
+msgid "New semester"
+msgstr "فصل جديد"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "e.g. Spring 2027"
+msgstr "مثلًا: الفصل الثاني 2027"
+
+msgid "Start empty"
+msgstr "ابدأ فاضي"
+
+msgid "Copy my courses"
+msgstr "انسخ موادي"
+
+msgid "Create"
+msgstr "إنشاء"
+
+msgid "Deleted {}"
+msgstr "تم حذف {}"
+
+msgid "Moved {}"
+msgstr "تم نقل {}"
+
+msgid "Sample schedule loaded"
+msgstr "تم تحميل الجدول التجريبي"
+
+msgid "Schedule cleared"
+msgstr "تم مسح الجدول"
+
 msgid "No classes today"
 msgstr "ما عندك محاضرات اليوم"
 
@@ -23,6 +140,9 @@ msgstr[5] "باقي لك {n} محاضرة اليوم"
 
 msgid "free after {}"
 msgstr "فاضي بعد الساعة {}"
+
+msgid "Add course"
+msgstr "أضف مادة"
 
 msgid "Settings"
 msgstr "الإعدادات"
@@ -54,17 +174,26 @@ msgstr "{} الساعة {}"
 msgid "Your week is empty"
 msgstr "جدولك فاضي"
 
-msgid "Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3."
-msgstr "جرّب الجدول التجريبي وشوف كيف يشتغل كل شي، أو أضف موادك في ملف schedule.toml. محرر المواد داخل التطبيق جاي في الإصدار 0.3."
+msgid "Add your first course, or try the sample schedule to see how everything works."
+msgstr "أضف أول مادة لك، أو جرّب الجدول التجريبي وشوف كيف يشتغل كل شي."
 
-msgid "Open schedule file"
-msgstr "افتح ملف الجدول"
-
-msgid "Load sample schedule"
+msgid "Try the sample"
 msgstr "جرّب الجدول التجريبي"
 
-msgid "Close"
-msgstr "إغلاق"
+msgid "Add a course"
+msgstr "أضف مادة"
+
+msgid "Edit"
+msgstr "تعديل"
+
+msgid "{n} course"
+msgid_plural "{n} courses"
+msgstr[0] "ما فيه مواد"
+msgstr[1] "مادة وحدة"
+msgstr[2] "مادتين"
+msgstr[3] "{n} مواد"
+msgstr[4] "{n} مادة"
+msgstr[5] "{n} مادة"
 
 msgid "LANGUAGE"
 msgstr "اللغة"
@@ -93,6 +222,15 @@ msgstr "صيغة الوقت"
 msgid "Auto"
 msgstr "تلقائي"
 
+msgid "SEMESTERS"
+msgstr "الفصول الدراسية"
+
+msgid "Rename"
+msgstr "تغيير الاسم"
+
+msgid "New"
+msgstr "جديد"
+
 msgid "STUDY WEEK"
 msgstr "أيام الدراسة"
 
@@ -108,8 +246,8 @@ msgstr "الاثنين – السبت"
 msgid "SCHEDULE FILE"
 msgstr "ملف الجدول"
 
-msgid "Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload."
-msgstr "لين يوصل محرر المواد (الإصدار 0.3)، عدّل ملف schedule.toml بأي محرر نصوص واضغط «تحديث»."
+msgid "Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload."
+msgstr "كل شي ينحفظ تلقائيًا. وإذا تبي، تقدر تعدّل ملف schedule.toml بأي محرر نصوص وبعدها اضغط «تحديث»."
 
 msgid "Folder"
 msgstr "المجلد"
@@ -249,14 +387,14 @@ msgstr "بضيف موادي بنفسي"
 msgid "You're all set!"
 msgstr "كل شي جاهز!"
 
-msgid "Tap any class, or a course at the top, to see its details."
-msgstr "اضغط على أي محاضرة، أو على المادة فوق، عشان تشوف تفاصيلها."
+msgid "Tap any class, or a course at the top, to see its details and edit it."
+msgstr "اضغط على أي محاضرة، أو على المادة فوق، عشان تشوف تفاصيلها وتعدّلها."
 
-msgid "The red line shows the current time."
-msgstr "الخط الأحمر يوريك الوقت الحين."
+msgid "Drag a class to move it, or drag its bottom edge to change when it ends."
+msgstr "اسحب المحاضرة عشان تنقلها، أو اسحب طرفها السفلي عشان تغيّر وقت نهايتها."
 
-msgid "Change language, theme and more in Settings."
-msgstr "تقدر تغيّر اللغة والشكل وغيرها من الإعدادات."
+msgid "Double-click an empty spot to add a course at that time."
+msgstr "اضغط مرتين على أي مكان فاضي عشان تضيف مادة في هذا الوقت."
 
-msgid "Coming next: reminders before class, an exam calendar and themes."
-msgstr "قريب: تنبيهات قبل المحاضرة، وتقويم للاختبارات، وثيمات جديدة."
+msgid "Made a mistake? Press Undo, or Ctrl+Z."
+msgstr "غلطت؟ اضغط «تراجع» أو Ctrl+Z."

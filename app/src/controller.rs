@@ -1,13 +1,23 @@
 //! Connects the UI's actions to the app's state, and pushes state back to the UI.
+//!
+//! Every change to the schedule goes through [`Controller::commit`], which keeps
+//! an undo snapshot, saves the file and refreshes the screen.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use dili_core::{Schedule, TimeOfDay, Weekday, hour_range};
+use dili_core::{Schedule, Semester, Semesters, TimeOfDay, Weekday, hour_range};
 use dili_i18n::Format;
 use dili_storage::{Settings, Store, ThemeMode, TimeFormat};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString, VecModel};
 
-use crate::{App, AppWindow, LanguageView, Theme, ThemeChoice, system, view};
+use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
+use crate::{
+    App, AppWindow, Editor, EditorProblem, LanguageView, NameDialog, SemesterView, Theme, ThemeChoice, ToastKind,
+    system, view,
+};
+
+/// How many steps Undo can go back.
+const UNDO_LIMIT: usize = 50;
 
 /// Where "now" comes from: the real clock, or a fixed moment (screenshots, demos).
 #[derive(Debug, Clone, Copy)]
@@ -46,20 +56,37 @@ impl Clock {
 pub struct State {
     pub store: Store,
     pub settings: Settings,
-    pub schedule: Schedule,
+    pub semesters: Semesters,
     pub warning: String,
     pub clock: Clock,
+}
+
+impl State {
+    fn schedule(&self) -> &Schedule {
+        &self.semesters.current().schedule
+    }
 }
 
 pub struct Controller {
     ui: slint::Weak<AppWindow>,
     state: RefCell<State>,
+    undo: RefCell<Vec<Semesters>>,
+    draft: RefCell<Option<Draft>>,
+    draft_rows: Rc<VecModel<crate::MeetingDraft>>,
+    toast_timer: slint::Timer,
 }
 
 impl Controller {
     pub fn new(ui: &AppWindow, state: State) -> Rc<Controller> {
         let show_welcome = !state.settings.onboarded;
-        let c = Rc::new(Controller { ui: ui.as_weak(), state: RefCell::new(state) });
+        let c = Rc::new(Controller {
+            ui: ui.as_weak(),
+            state: RefCell::new(state),
+            undo: RefCell::default(),
+            draft: RefCell::default(),
+            draft_rows: Rc::new(VecModel::default()),
+            toast_timer: slint::Timer::default(),
+        });
         c.connect(ui);
 
         let app = ui.global::<App>();
@@ -71,6 +98,7 @@ impl Controller {
                 .collect(),
         ));
         app.set_show_welcome(show_welcome);
+        ui.global::<Editor>().set_meetings(slint::ModelRc::from(c.draft_rows.clone()));
         c.refresh_all();
         c
     }
@@ -78,46 +106,407 @@ impl Controller {
     /// Wires every UI action to a method.
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let app = ui.global::<App>();
+        let editor = ui.global::<Editor>();
+        let names = ui.global::<NameDialog>();
         macro_rules! on {
-            ($setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
+            ($global:ident . $setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
                 let $c = Rc::clone(self);
-                app.$setter(move |$($arg),*| $body);
+                $global.$setter(move |$($arg),*| $body);
             }};
         }
-        on!(on_set_language, |c, code| c.update_settings(|s| s.language = Some(code.to_string())));
-        on!(on_set_theme, |c, choice| c.update_settings(|s| s.theme = theme_mode(choice)));
-        on!(on_set_time_format, |c, i| c.update_settings(|s| {
+
+        // Settings
+        on!(app.on_set_language, |c, code| c.update_settings(|s| s.language = Some(code.to_string())));
+        on!(app.on_set_theme, |c, choice| c.update_settings(|s| s.theme = theme_mode(choice)));
+        on!(app.on_set_time_format, |c, i| c.update_settings(|s| {
             s.time_format = match i {
                 1 => TimeFormat::H12,
                 2 => TimeFormat::H24,
                 _ => TimeFormat::Auto,
             }
         }));
-        on!(on_set_arabic_digits, |c, on| c.update_settings(|s| s.arabic_digits = on));
-        on!(on_set_week_preset, |c, i| {
+        on!(app.on_set_arabic_digits, |c, on| c.update_settings(|s| s.arabic_digits = on));
+        on!(app.on_set_week_preset, |c, i| {
             if let Some(week) = view::WEEK_PRESETS.get(i as usize) {
-                c.update_schedule(|s| s.week = week.to_vec());
+                c.commit(|s| {
+                    s.current_mut().schedule.week = week.to_vec();
+                    true
+                });
             }
         });
-        on!(on_finish_welcome, |c, start| c.finish_welcome(start));
-        on!(on_load_sample, |c| c.load_sample());
-        on!(on_open_schedule_file, |c| c.open_schedule_file());
-        on!(on_open_data_folder, |c| {
+        on!(app.on_finish_welcome, |c, start| c.finish_welcome(start));
+        on!(app.on_load_sample, |c| c.load_sample());
+        on!(app.on_open_schedule_file, |c| c.open_schedule_file());
+        on!(app.on_open_data_folder, |c| {
             let dir = c.state.borrow().store.dir().to_owned();
             let _ = std::fs::create_dir_all(&dir);
             c.report(system::open_folder(&dir).err().map(|e| format!("Could not open the folder: {e}")));
         });
-        on!(on_reload_schedule, |c| c.reload_schedule());
-        on!(on_open_url, |c, url| {
+        on!(app.on_reload_schedule, |c| c.reload_schedule());
+        on!(app.on_open_url, |c, url| {
             c.report(opener::open_browser(url.as_str()).err().map(|e| format!("Could not open {url}: {e}")));
         });
-        on!(on_dismiss_warning, |c| {
+        on!(app.on_dismiss_warning, |c| {
             c.state.borrow_mut().warning.clear();
             c.refresh_warning();
         });
+
+        // Editing the schedule
+        on!(app.on_new_course, |c| c.open_editor(None, None));
+        on!(app.on_new_course_at, |c, column, minutes| {
+            let day = c.state.borrow().schedule().week.get(column as usize).copied();
+            c.open_editor(None, day.map(|d| (d, TimeOfDay::from_minutes(minutes as u16))));
+        });
+        on!(app.on_edit_course, |c, i| c.open_editor(Some(i as usize), None));
+        on!(app.on_delete_course, |c, i| c.delete_course(i as usize));
+        on!(app.on_move_class, |c, course, meeting, from, to, start, end| {
+            c.move_class(course as usize, meeting as usize, from as usize, to as usize, start, end)
+        });
+        on!(app.on_undo, |c| c.undo());
+        on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 24 * 60 - 1) as u32).into());
+
+        // Semesters
+        on!(app.on_switch_semester, |c, i| {
+            let error = {
+                let mut st = c.state.borrow_mut();
+                st.semesters.active = (i as usize).min(st.semesters.semesters.len() - 1);
+                st.store.save_semesters(&st.semesters).err()
+            };
+            c.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+            c.with_ui(|ui| ui.global::<App>().set_picked(-1));
+            c.refresh_schedule();
+        });
+        on!(app.on_delete_semester, |c, i| {
+            let name = c.state.borrow().semesters.semesters.get(i as usize).map(|s| s.name.clone()).unwrap_or_default();
+            c.commit_with_toast(|s| s.remove(i as usize), ToastKind::SemesterDeleted, &name);
+        });
+        on!(names.on_confirm, |c| c.confirm_name_dialog());
+
+        // The course editor
+        on!(editor.on_field_changed, |c| c.check_draft());
+        on!(editor.on_set_day, |c, row, day, on| c.edit_row(row, |m| m.days[(day as usize).min(6)] = on));
+        on!(editor.on_set_start, |c, row, text| c.edit_row(row, |m| m.start = text.to_string()));
+        on!(editor.on_set_end, |c, row, text| c.edit_row(row, |m| m.end = text.to_string()));
+        on!(editor.on_set_room, |c, row, text| c.edit_row(row, |m| m.room = text.to_string()));
+        on!(editor.on_add_meeting, |c| {
+            // Start the new row with the same days and times as the last one; usually only the day changes.
+            let copy = c.draft.borrow().as_ref().and_then(|d| d.meetings.last().cloned());
+            let row = DraftMeeting { days: [false; 7], room: String::new(), ..copy.unwrap_or_default() };
+            if let Some(d) = c.draft.borrow_mut().as_mut() {
+                d.meetings.push(row.clone());
+            }
+            c.draft_rows.push(row.view());
+            c.check_draft();
+        });
+        on!(editor.on_remove_meeting, |c, row| {
+            let row = row as usize;
+            let removed = match c.draft.borrow_mut().as_mut() {
+                Some(d) if d.meetings.len() > 1 && row < d.meetings.len() => {
+                    d.meetings.remove(row);
+                    true
+                }
+                _ => false,
+            };
+            if removed {
+                c.draft_rows.remove(row);
+                c.check_draft();
+            }
+        });
+        on!(editor.on_save, |c| c.save_draft());
+        on!(editor.on_cancel, |c| c.close_editor());
+        on!(editor.on_delete, |c| {
+            let index = c.draft.borrow().as_ref().and_then(|d| d.index);
+            c.close_editor();
+            if let Some(i) = index {
+                c.delete_course(i);
+            }
+        });
     }
 
-    // ----- Actions -----
+    // ----- Changing the schedule -----
+
+    /// Applies a change to the semesters with an undo snapshot, then saves and refreshes.
+    /// `change` returns false when it didn't change anything.
+    fn commit(&self, change: impl FnOnce(&mut Semesters) -> bool) -> bool {
+        let snapshot = self.state.borrow().semesters.clone();
+        let (changed, error) = {
+            let mut st = self.state.borrow_mut();
+            if !change(&mut st.semesters) {
+                return false;
+            }
+            st.semesters.repair();
+            (true, st.store.save_semesters(&st.semesters).err())
+        };
+        let mut undo = self.undo.borrow_mut();
+        undo.push(snapshot);
+        if undo.len() > UNDO_LIMIT {
+            undo.remove(0);
+        }
+        drop(undo);
+        self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.refresh_schedule();
+        changed
+    }
+
+    fn commit_with_toast(&self, change: impl FnOnce(&mut Semesters) -> bool, toast: ToastKind, subject: &str) {
+        if self.commit(change) {
+            self.show_toast(toast, subject, true);
+        }
+    }
+
+    fn undo(&self) {
+        let Some(previous) = self.undo.borrow_mut().pop() else { return };
+        let error = {
+            let mut st = self.state.borrow_mut();
+            st.semesters = previous;
+            st.store.save_semesters(&st.semesters).err()
+        };
+        self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+        self.hide_toast();
+        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.refresh_schedule();
+    }
+
+    fn delete_course(&self, index: usize) {
+        let code = self.state.borrow().schedule().courses.get(index).map(|c| c.code.clone()).unwrap_or_default();
+        self.commit_with_toast(
+            |s| {
+                let courses = &mut s.current_mut().schedule.courses;
+                (index < courses.len()).then(|| courses.remove(index)).is_some()
+            },
+            ToastKind::Deleted,
+            &code,
+        );
+    }
+
+    fn move_class(&self, course: usize, meeting: usize, from: usize, to: usize, start: i32, end: i32) {
+        let (week, code) = {
+            let st = self.state.borrow();
+            (st.schedule().week.clone(), st.schedule().courses.get(course).map(|c| c.code.clone()).unwrap_or_default())
+        };
+        let (Some(&from), Some(&to)) = (week.get(from), week.get(to)) else { return };
+        let (Some(start), Some(end)) = (TimeOfDay::from_minutes(start as u16), TimeOfDay::from_minutes(end as u16))
+        else {
+            return;
+        };
+        self.commit_with_toast(
+            |s| s.current_mut().schedule.move_class(course, meeting, from, to, start, end),
+            ToastKind::Moved,
+            &code,
+        );
+    }
+
+    fn load_sample(&self) {
+        self.commit_with_toast(
+            |s| {
+                let schedule = &mut s.current_mut().schedule;
+                *schedule = view::sample_for_week(&schedule.week);
+                true
+            },
+            ToastKind::SampleLoaded,
+            "",
+        );
+    }
+
+    /// `start`: 0 = keep the current schedule, 1 = sample, 2 = empty.
+    fn finish_welcome(&self, start: i32) {
+        match start {
+            1 => self.load_sample(),
+            2 => {
+                let has_courses = !self.state.borrow().schedule().courses.is_empty();
+                if has_courses {
+                    self.commit_with_toast(
+                        |s| {
+                            s.current_mut().schedule.courses.clear();
+                            true
+                        },
+                        ToastKind::Cleared,
+                        "",
+                    );
+                }
+            }
+            _ => {}
+        }
+        // Give the first semester a name in the chosen language.
+        let lang = self.language();
+        {
+            let mut st = self.state.borrow_mut();
+            if st.semesters.semesters.len() == 1 && st.semesters.semesters[0].name == Semester::default().name {
+                st.semesters.semesters[0].name = dili_i18n::language(lang).semester_name(1);
+                let _ = st.store.save_semesters(&st.semesters);
+            }
+        }
+        self.update_settings(|s| s.onboarded = true);
+        self.with_ui(|ui| ui.global::<App>().set_show_welcome(false));
+    }
+
+    fn confirm_name_dialog(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let dialog = ui.global::<NameDialog>();
+        let typed = dialog.get_name().trim().to_owned();
+        if dialog.get_renaming() {
+            if !typed.is_empty() {
+                self.commit(|s| {
+                    s.current_mut().name = typed;
+                    true
+                });
+            }
+        } else {
+            let copy = dialog.get_copy_courses();
+            let lang = self.language();
+            self.commit(|s| {
+                let name = if typed.is_empty() {
+                    dili_i18n::language(lang).semester_name(s.semesters.len() + 1)
+                } else {
+                    typed
+                };
+                let current = &s.current().schedule;
+                let schedule = Schedule {
+                    week: current.week.clone(),
+                    courses: if copy { current.courses.clone() } else { Vec::new() },
+                };
+                s.add(Semester { name, schedule });
+                true
+            });
+        }
+        dialog.set_open(false);
+    }
+
+    // ----- The course editor -----
+
+    /// Opens the editor for course `index`, or for a new course (optionally at a day and time).
+    fn open_editor(&self, index: Option<usize>, at: Option<(Weekday, Option<TimeOfDay>)>) {
+        let fmt = self.format();
+        let lang = self.language();
+        let (draft, fields) = {
+            let st = self.state.borrow();
+            let schedule = st.schedule();
+            match index.and_then(|i| schedule.courses.get(i).map(|c| (i, c))) {
+                Some((i, course)) => {
+                    let (draft, mut fields) = Draft::edit_course(i, course, &fmt);
+                    fields.name = course.name.get(lang).to_owned();
+                    (draft, fields)
+                }
+                None => {
+                    let (day, start) = at.map_or((None, None), |(d, t)| (Some(d), t));
+                    let fields = DraftFields { color: unused_color(schedule), ..Default::default() };
+                    (Draft::new_course(day, start, &fmt), fields)
+                }
+            }
+        };
+        let is_new = draft.index.is_none();
+        self.draft_rows.set_vec(draft.meetings.iter().map(DraftMeeting::view).collect::<Vec<_>>());
+        *self.draft.borrow_mut() = Some(draft);
+        self.with_ui(|ui| {
+            ui.global::<App>().set_picked(-1);
+            let e = ui.global::<Editor>();
+            e.set_is_new(is_new);
+            e.set_code(fields.code.into());
+            e.set_name(fields.name.into());
+            e.set_color(fields.color as i32);
+            e.set_crn(fields.crn.into());
+            e.set_section(fields.section.into());
+            e.set_units(fields.units.into());
+            e.set_instructor(fields.instructor.into());
+            e.set_show_problem(false);
+            e.set_problem(EditorProblem::None);
+            e.set_open(true);
+        });
+        self.check_draft();
+    }
+
+    fn close_editor(&self) {
+        *self.draft.borrow_mut() = None;
+        self.with_ui(|ui| ui.global::<Editor>().set_open(false));
+    }
+
+    fn fields(&self) -> DraftFields {
+        let Some(ui) = self.ui.upgrade() else { return DraftFields::default() };
+        let e = ui.global::<Editor>();
+        DraftFields {
+            code: e.get_code().into(),
+            name: e.get_name().into(),
+            color: e.get_color().max(0) as usize,
+            crn: e.get_crn().into(),
+            section: e.get_section().into(),
+            units: e.get_units().into(),
+            instructor: e.get_instructor().into(),
+        }
+    }
+
+    fn edit_row(&self, row: i32, change: impl FnOnce(&mut DraftMeeting)) {
+        let row = row as usize;
+        let view = {
+            let mut draft = self.draft.borrow_mut();
+            let Some(m) = draft.as_mut().and_then(|d| d.meetings.get_mut(row)) else { return };
+            change(m);
+            m.view()
+        };
+        if row < self.draft_rows.row_count() {
+            self.draft_rows.set_row_data(row, view);
+        }
+        self.check_draft();
+    }
+
+    /// Live checks while typing: overlaps with other courses, and (after a failed Save) what's still missing.
+    fn check_draft(&self) {
+        let fields = self.fields();
+        let lang = self.language();
+        let fmt = self.format();
+        let st = self.state.borrow();
+        let draft = self.draft.borrow();
+        let Some(draft) = draft.as_ref() else { return };
+        let schedule = st.schedule();
+        let clash = draft.clashes(schedule);
+        let problem = draft.build(&fields, lang, &schedule.week).err();
+        self.with_ui(|ui| {
+            let e = ui.global::<Editor>();
+            match clash {
+                Some((other, day, start, count)) => {
+                    e.set_clash_count(count as i32);
+                    e.set_clash_code(schedule.courses[other].code.as_str().into());
+                    e.set_clash_day(day.index() as i32);
+                    e.set_clash_time(fmt.time(start.minutes().into()).into());
+                }
+                None => e.set_clash_count(0),
+            }
+            if e.get_show_problem() {
+                e.set_problem(problem.unwrap_or(EditorProblem::None));
+            }
+        });
+    }
+
+    fn save_draft(&self) {
+        let fields = self.fields();
+        let lang = self.language();
+        let result = {
+            let st = self.state.borrow();
+            let draft = self.draft.borrow();
+            let Some(draft) = draft.as_ref() else { return };
+            draft.build(&fields, lang, &st.schedule().week).map(|course| (draft.index, course))
+        };
+        match result {
+            Err(problem) => self.with_ui(|ui| {
+                let e = ui.global::<Editor>();
+                e.set_problem(problem);
+                e.set_show_problem(true);
+            }),
+            Ok((index, course)) => {
+                self.commit(|s| {
+                    let courses = &mut s.current_mut().schedule.courses;
+                    match index {
+                        Some(i) if i < courses.len() => courses[i] = course,
+                        _ => courses.push(course),
+                    }
+                    true
+                });
+                self.close_editor();
+            }
+        }
+    }
+
+    // ----- Settings and files -----
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) {
         let error = {
@@ -129,37 +518,11 @@ impl Controller {
         self.refresh_all();
     }
 
-    fn update_schedule(&self, change: impl FnOnce(&mut Schedule)) {
-        let error = {
-            let mut st = self.state.borrow_mut();
-            change(&mut st.schedule);
-            st.store.save_schedule(&st.schedule).err()
-        };
-        self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
-        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
-        self.refresh_schedule();
-    }
-
-    fn load_sample(&self) {
-        self.update_schedule(|s| *s = view::sample_for_week(&s.week));
-    }
-
-    /// `start`: 0 = keep the current schedule, 1 = sample, 2 = empty.
-    fn finish_welcome(&self, start: i32) {
-        match start {
-            1 => self.load_sample(),
-            2 => self.update_schedule(|s| s.courses.clear()),
-            _ => {}
-        }
-        self.update_settings(|s| s.onboarded = true);
-        self.with_ui(|ui| ui.global::<App>().set_show_welcome(false));
-    }
-
     fn open_schedule_file(&self) {
         let (path, error) = {
             let st = self.state.borrow();
             // Create the file first so there's something to open.
-            let error = (!st.store.has_schedule()).then(|| st.store.save_schedule(&st.schedule).err()).flatten();
+            let error = (!st.store.has_schedule()).then(|| st.store.save_semesters(&st.semesters).err()).flatten();
             (st.store.schedule_path(), error)
         };
         self.report(error.map(|e| e.to_string()));
@@ -167,12 +530,13 @@ impl Controller {
     }
 
     fn reload_schedule(&self) {
-        let loaded = self.state.borrow().store.load_schedule();
+        let loaded = self.state.borrow().store.load_semesters();
         {
             let mut st = self.state.borrow_mut();
-            st.schedule = loaded.value;
+            st.semesters = loaded.value;
             st.warning = loaded.warning.unwrap_or_default();
         }
+        self.undo.borrow_mut().clear();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
         self.refresh_warning();
@@ -184,6 +548,26 @@ impl Controller {
             self.state.borrow_mut().warning = message;
             self.refresh_warning();
         }
+    }
+
+    fn show_toast(&self, kind: ToastKind, subject: &str, can_undo: bool) {
+        self.with_ui(|ui| {
+            let app = ui.global::<App>();
+            app.set_toast_subject(subject.into());
+            app.set_can_undo(can_undo);
+            app.set_toast(kind);
+        });
+        let ui = self.ui.clone();
+        self.toast_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(6), move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.global::<App>().set_toast(ToastKind::None);
+            }
+        });
+    }
+
+    fn hide_toast(&self) {
+        self.toast_timer.stop();
+        self.with_ui(|ui| ui.global::<App>().set_toast(ToastKind::None));
     }
 
     // ----- Pushing state to the UI -----
@@ -248,27 +632,44 @@ impl Controller {
     fn refresh_schedule(&self) {
         let lang = self.language();
         let fmt = self.format();
+        let rtl = fmt.language.right_to_left;
         let st = self.state.borrow();
-        let (first, last) = hour_range(&st.schedule);
-        let clash_count = dili_core::clashes(&st.schedule).len();
+        let schedule = st.schedule();
+        let (first, last) = hour_range(schedule);
+        let clash_count = dili_core::clashes(schedule).len();
+        let undo_available = !self.undo.borrow().is_empty();
         self.with_ui(|ui| {
             let app = ui.global::<App>();
-            let rtl = fmt.language.right_to_left;
-            app.set_courses(view::model(view::courses(&st.schedule, lang, &fmt, rtl)));
-            let mut order: Vec<i32> = (0..st.schedule.courses.len() as i32).collect();
+            app.set_courses(view::model(view::courses(schedule, lang, &fmt, rtl)));
+            app.set_blocks(view::model(view::blocks(schedule, &fmt)));
+            let week: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
+            let mut display = week.clone();
+            let mut order: Vec<i32> = (0..schedule.courses.len() as i32).collect();
             if rtl {
+                display.reverse();
                 order.reverse();
             }
+            app.set_week(view::model(week));
+            app.set_week_display(view::model(display));
             app.set_chip_order(view::model(order));
-            app.set_blocks(view::model(view::blocks(&st.schedule, &fmt)));
-            app.set_week(view::model(st.schedule.week.iter().map(|d| d.index() as i32).collect()));
-            app.set_week_preset(view::week_preset(&st.schedule.week));
+            app.set_week_preset(view::week_preset(&schedule.week));
             app.set_first_hour(first.into());
             app.set_last_hour(last.into());
             app.set_hour_labels(view::model(view::hour_labels(first, last, &fmt)));
             app.set_clash_count(clash_count as i32);
+            app.set_semesters(view::model(
+                st.semesters
+                    .semesters
+                    .iter()
+                    .map(|s| SemesterView { name: s.name.as_str().into(), courses: s.schedule.courses.len() as i32 })
+                    .collect(),
+            ));
+            app.set_active_semester(st.semesters.active as i32);
             app.set_data_dir(st.store.dir().display().to_string().into());
             app.set_portable(st.store.is_portable());
+            if !undo_available {
+                app.set_can_undo(false);
+            }
         });
         drop(st);
         self.tick();
@@ -283,10 +684,11 @@ impl Controller {
     pub fn tick(&self) {
         let fmt = self.format();
         let st = self.state.borrow();
+        let schedule = st.schedule();
         let now = st.clock.now();
-        let column = st.schedule.week.iter().position(|d| *d == now.day).map_or(-1, |c| c as i32);
-        let status = view::status(&st.schedule, now.day, now.time, &fmt);
-        let today = view::today(&st.schedule, now.day, now.time);
+        let column = schedule.week.iter().position(|d| *d == now.day).map_or(-1, |c| c as i32);
+        let status = view::status(schedule, now.day, now.time, &fmt);
+        let today = view::today(schedule, now.day, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         self.with_ui(|ui| {
             let app = ui.global::<App>();
@@ -305,6 +707,16 @@ impl Controller {
     pub fn after_show(&self) {
         let mode = self.state.borrow().settings.theme;
         self.with_ui(|ui| system::set_title_bar_theme(ui.window(), mode));
+    }
+
+    /// For screenshots and demos: delete a course straight away.
+    pub fn delete_course_now(&self, course: usize) {
+        self.delete_course(course);
+    }
+
+    /// For screenshots and demos: open the editor straight away.
+    pub fn open_editor_for(&self, course: Option<usize>) {
+        self.open_editor(course, None);
     }
 }
 

@@ -1,0 +1,540 @@
+// Course editor, the semester name dialog, and the undo toast.
+
+import { Theme } from "theme.slint";
+import { App, Days, ToastKind } from "state.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard } from "widgets.slint";
+
+export struct MeetingDraft {
+    days: [bool],     // indexed by weekday, 0 = Sunday
+    start: string,
+    end: string,
+    room: string,
+    start-ok: bool,
+    end-ok: bool,
+    order-ok: bool,   // ends after it starts
+}
+
+export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units }
+
+export global Editor {
+    in-out property <bool> open;
+    in property <bool> is-new;
+    in-out property <string> code;
+    in-out property <string> name;
+    in-out property <string> crn;
+    in-out property <string> section;
+    in-out property <string> units;
+    in-out property <string> instructor;
+    in-out property <int> color;
+    in property <[MeetingDraft]> meetings;
+
+    // Shown after pressing Save with something missing.
+    in property <EditorProblem> problem;
+    in property <bool> show-problem;
+
+    // Live warning when the course overlaps another one.
+    in property <int> clash-count;
+    in property <string> clash-code;
+    in property <int> clash-day;
+    in property <string> clash-time;
+
+    callback field-changed();
+    callback set-day(int /* meeting */, int /* weekday */, bool);
+    callback set-start(int, string);
+    callback set-end(int, string);
+    callback set-room(int, string);
+    callback add-meeting();
+    callback remove-meeting(int);
+    callback save();
+    callback cancel();
+    callback delete();
+}
+
+export global NameDialog {
+    in-out property <bool> open;
+    in-out property <bool> renaming;     // false = new semester
+    in-out property <string> name;
+    in-out property <bool> copy-courses;
+    callback confirm();
+}
+
+component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> warning;
+    border-radius: 10px;
+    background: warning ? Theme.warn-fill : Theme.now.with-alpha(0.12);
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if !Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.now; y: 10px; }
+        Text {
+            text: root.text;
+            color: root.warning ? Theme.warn-ink : Theme.now;
+            font-size: 13px;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.now; y: 10px; }
+    }
+}
+
+component UndoButton inherits VerticalLayout {
+    alignment: center;
+    Rectangle {
+        height: 34px;
+        width: lbl.preferred-width + 28px;
+        border-radius: 17px;
+        background: ta.has-hover ? Theme.accent.with-alpha(0.25) : transparent;
+        lbl := Text {
+            text: @tr("Undo");
+            color: Theme.dark ? #4a3aa7 : #b8adff;
+            font-size: 13.5px;
+            font-weight: 700;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.undo(); }
+        }
+    }
+}
+
+// One class time: day toggles, start – end, room, remove.
+component MeetingRow inherits VerticalLayout {
+    in property <int> index;
+    in property <MeetingDraft> m;
+    in property <bool> removable;
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: Theme.rtl ? end : start;
+        for d in App.week-display: DayToggle {
+            text: Days.short(d);
+            on: root.m.days[d];
+            course-color: Editor.color;
+            toggled(on) => { Editor.set-day(root.index, d, on); }
+        }
+    }
+
+    if !Theme.rtl: HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            width: 108px;
+            text: root.m.start;
+            placeholder: "08:00";
+            invalid: !root.m.start-ok || !root.m.order-ok;
+            edited(t) => { Editor.set-start(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        Text { text: "–"; color: Theme.muted; vertical-alignment: center; }
+        TextField {
+            width: 108px;
+            text: root.m.end;
+            placeholder: "08:50";
+            invalid: !root.m.end-ok || !root.m.order-ok;
+            edited(t) => { Editor.set-end(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        TextField {
+            horizontal-stretch: 1;
+            text: root.m.room;
+            placeholder: @tr("Room (optional)");
+            edited(t) => { Editor.set-room(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        IconButton {
+            icon: Icons.trash;
+            label: @tr("Remove this class time");
+            opacity: root.removable ? 1 : 0.3;
+            clicked => { if root.removable { Editor.remove-meeting(root.index); } }
+        }
+    }
+    if Theme.rtl: HorizontalLayout {
+        spacing: 8px;
+        IconButton {
+            icon: Icons.trash;
+            label: @tr("Remove this class time");
+            opacity: root.removable ? 1 : 0.3;
+            clicked => { if root.removable { Editor.remove-meeting(root.index); } }
+        }
+        TextField {
+            horizontal-stretch: 1;
+            text: root.m.room;
+            placeholder: @tr("Room (optional)");
+            edited(t) => { Editor.set-room(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        TextField {
+            width: 108px;
+            text: root.m.end;
+            placeholder: "08:50";
+            invalid: !root.m.end-ok || !root.m.order-ok;
+            edited(t) => { Editor.set-end(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        Text { text: "–"; color: Theme.muted; vertical-alignment: center; }
+        TextField {
+            width: 108px;
+            text: root.m.start;
+            placeholder: "08:00";
+            invalid: !root.m.start-ok || !root.m.order-ok;
+            edited(t) => { Editor.set-start(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+    }
+}
+
+component Dialog inherits Rectangle {
+    in property <bool> open;
+    in property <length> dialog-width: 560px;
+    callback dismissed();
+
+    property <float> shown: open ? 1 : 0;
+    animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    visible: shown > 0.01;
+
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.shown;
+        TouchArea { }  // a stray click outside shouldn't throw away what you typed
+    }
+
+    box := Rectangle {
+        width: min(root.dialog-width, root.width - 40px);
+        height: min(inner.preferred-height, root.height - 40px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.shown) * 16px;
+        opacity: root.shown;
+        border-radius: 18px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        TouchArea { }
+
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.dismissed();
+                    return accept;
+                }
+                reject
+            }
+            inner := VerticalLayout {
+                @children
+            }
+        }
+    }
+}
+
+component DialogHeader inherits HorizontalLayout {
+    in property <string> title;
+    callback close();
+    padding-top: 20px;
+    padding-bottom: 6px;
+    padding-left: Theme.rtl ? 14px : 22px;
+    padding-right: Theme.rtl ? 22px : 14px;
+    if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { root.close(); } }
+    Label {
+        text: root.title;
+        font-size: 20px;
+        font-weight: 700;
+        horizontal-stretch: 1;
+    }
+    if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { root.close(); } }
+}
+
+export component CourseEditor inherits Dialog {
+    open: Editor.open;
+    dialog-width: 620px;
+    dismissed => { Editor.cancel(); }
+
+    property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
+
+    DialogHeader {
+        title: Editor.is-new ? @tr("New course") : @tr("Edit course");
+        close => { Editor.cancel(); }
+    }
+
+    Flickable {
+        content-height: body.preferred-height;
+        interactive: body.preferred-height > self.height;
+        height: min(body.preferred-height, root.height - 40px - 160px);
+
+        body := VerticalLayout {
+            padding-left: 22px;
+            padding-right: 22px;
+            padding-top: 10px;
+            padding-bottom: 6px;
+            spacing: 16px;
+
+            // Code + name
+            if !Theme.rtl: HorizontalLayout {
+                spacing: 12px;
+                Field {
+                    label: @tr("Code");
+                    width: 150px;
+                    TextField {
+                        autofocus: Editor.open;
+                        text <=> Editor.code;
+                        placeholder: "CS 201";
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                }
+                Field {
+                    label: @tr("Course name");
+                    TextField {
+                        text <=> Editor.name;
+                        placeholder: @tr("e.g. Data Structures");
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                }
+            }
+            if Theme.rtl: HorizontalLayout {
+                spacing: 12px;
+                Field {
+                    label: @tr("Course name");
+                    TextField {
+                        text <=> Editor.name;
+                        placeholder: @tr("e.g. Data Structures");
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                }
+                Field {
+                    label: @tr("Code");
+                    width: 150px;
+                    TextField {
+                        autofocus: Editor.open;
+                        text <=> Editor.code;
+                        placeholder: "CS 201";
+                        align: left;
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                }
+            }
+
+            Field {
+                label: @tr("Color");
+                ColorPicker {
+                    selected: Editor.color;
+                    picked(i) => {
+                        Editor.color = i;
+                        Editor.field-changed();
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.line; }
+
+            Field {
+                label: @tr("Class times");
+                VerticalLayout {
+                    spacing: 14px;
+                    for m[i] in Editor.meetings: MeetingRow {
+                        index: i;
+                        m: m;
+                        removable: Editor.meetings.length > 1;
+                    }
+                    HorizontalLayout {
+                        alignment: Theme.rtl ? end : start;
+                        Button {
+                            icon: Icons.plus;
+                            text: @tr("Add a class time");
+                            font-size: 13px;
+                            height: 34px;
+                            clicked => { Editor.add-meeting(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.line; }
+
+            // Optional details
+            if !Theme.rtl: HorizontalLayout {
+                spacing: 12px;
+                Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+                Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+                Field {
+                    label: @tr("Units");
+                    TextField {
+                        text <=> Editor.units;
+                        placeholder: @tr("Optional");
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-units;
+                        edited => { Editor.field-changed(); }
+                    }
+                }
+            }
+            if Theme.rtl: HorizontalLayout {
+                spacing: 12px;
+                Field {
+                    label: @tr("Units");
+                    TextField {
+                        text <=> Editor.units;
+                        placeholder: @tr("Optional");
+                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-units;
+                        edited => { Editor.field-changed(); }
+                    }
+                }
+                Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+                Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+            }
+            Field {
+                label: @tr("Instructor");
+                TextField { text <=> Editor.instructor; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } }
+            }
+        }
+    }
+
+    // Warnings and problems
+    VerticalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 4px;
+        spacing: 8px;
+
+        if Editor.clash-count > 0: Notice {
+            warning: true;
+            text: @tr("Overlaps with {} on {} at {}", Editor.clash-code, Days.long(Editor.clash-day), Editor.clash-time)
+                + (Editor.clash-count > 1 ? "  " + @tr("(and {} more)", Editor.clash-count - 1) : "");
+        }
+        if root.problem-shown: Notice {
+            warning: false;
+            text: Editor.problem == EditorProblem.missing-code ? @tr("Give the course a code, like CS 201.")
+                : Editor.problem == EditorProblem.missing-name ? @tr("Give the course a name.")
+                : Editor.problem == EditorProblem.no-days ? @tr("Pick at least one day for each class time.")
+                : Editor.problem == EditorProblem.bad-time ? @tr("Check the times. Write them like 8:00, 13:30 or 1:30 PM.")
+                : Editor.problem == EditorProblem.end-before-start ? @tr("A class has to end after it starts.")
+                : @tr("Units must be a whole number.");
+        }
+    }
+
+    // Footer
+    HorizontalLayout {
+        padding: 22px;
+        padding-top: 14px;
+        spacing: 10px;
+
+        if Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { Editor.save(); } }
+        if Theme.rtl: Button { text: @tr("Cancel"); clicked => { Editor.cancel(); } }
+        if !Theme.rtl && !Editor.is-new: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); clicked => { Editor.delete(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Theme.rtl && !Editor.is-new: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); clicked => { Editor.delete(); } }
+        if !Theme.rtl: Button { text: @tr("Cancel"); clicked => { Editor.cancel(); } }
+        if !Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { Editor.save(); } }
+    }
+}
+
+// New semester / rename semester.
+export component NameDialogView inherits Dialog {
+    open: NameDialog.open;
+    dialog-width: 440px;
+    dismissed => { NameDialog.open = false; }
+
+    DialogHeader {
+        title: NameDialog.renaming ? @tr("Rename semester") : @tr("New semester");
+        close => { NameDialog.open = false; }
+    }
+    VerticalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 10px;
+        spacing: 14px;
+        Field {
+            label: @tr("Name");
+            TextField {
+                autofocus: NameDialog.open;
+                text <=> NameDialog.name;
+                placeholder: @tr("e.g. Spring 2027");
+                accepted => { NameDialog.confirm(); }
+            }
+        }
+        if !NameDialog.renaming: HorizontalLayout {
+            spacing: 10px;
+            height: 70px;
+            for kind in Theme.rtl ? [1, 0] : [0, 1]: ChoiceCard {
+                title: kind == 0 ? @tr("Start empty") : @tr("Copy my courses");
+                selected: NameDialog.copy-courses == (kind == 1);
+                clicked => { NameDialog.copy-courses = kind == 1; }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding: 22px;
+        spacing: 10px;
+        alignment: Theme.rtl ? start : end;
+        if Theme.rtl: Button { primary: true; text: NameDialog.renaming ? @tr("Save") : @tr("Create"); clicked => { NameDialog.confirm(); } }
+        Button { text: @tr("Cancel"); clicked => { NameDialog.open = false; } }
+        if !Theme.rtl: Button { primary: true; text: NameDialog.renaming ? @tr("Save") : @tr("Create"); clicked => { NameDialog.confirm(); } }
+    }
+}
+
+// "Deleted CS 201 · Undo" at the bottom of the window.
+export component Toast inherits Rectangle {
+    property <bool> active: App.toast != ToastKind.none;
+    property <float> shown: active ? 1 : 0;
+    animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    // Keep the last message while sliding out.
+    property <ToastKind> kind: ToastKind.none;
+    property <ToastKind> watched: App.toast;
+    changed watched => {
+        if watched != ToastKind.none {
+            kind = watched;
+        }
+    }
+    property <string> message: kind == ToastKind.deleted ? @tr("Deleted {}", App.toast-subject)
+        : kind == ToastKind.moved ? @tr("Moved {}", App.toast-subject)
+        : kind == ToastKind.semester-deleted ? @tr("Deleted {}", App.toast-subject)
+        : kind == ToastKind.sample-loaded ? @tr("Sample schedule loaded")
+        : kind == ToastKind.cleared ? @tr("Schedule cleared")
+        : "";
+
+    visible: shown > 0.01;
+
+    pill := Rectangle {
+        width: row.preferred-width;
+        height: 46px;
+        x: (root.width - self.width) / 2;
+        y: root.height - 24px - self.height + (1 - root.shown) * 40px;
+        opacity: root.shown;
+        border-radius: 23px;
+        background: Theme.dark ? #f0efec : #1c1c1b;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: Theme.shadow;
+
+        TouchArea { }
+
+        row := HorizontalLayout {
+            padding-left: 20px;
+            padding-right: App.can-undo ? 6px : 20px;
+            spacing: 14px;
+            if Theme.rtl && App.can-undo: UndoButton { }
+            Text {
+                text: root.message;
+                color: Theme.dark ? #1c1c1b : #f0efec;
+                font-size: 13.5px;
+                vertical-alignment: center;
+            }
+            if !Theme.rtl && App.can-undo: UndoButton { }
+        }
+    }
+}
+

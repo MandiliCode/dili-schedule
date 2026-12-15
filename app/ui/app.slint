@@ -5,15 +5,16 @@ import "fonts/IBMPlexSansArabic-Medium.ttf";
 import "fonts/IBMPlexSansArabic-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView } from "state.slint";
+import { App, Days, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind } from "state.slint";
 import { Header, WarningBanner, StatusCard, EmptyState } from "parts.slint";
 import { CoursePopup } from "popup.slint";
+import { CourseEditor, NameDialogView, Toast, Editor, NameDialog, MeetingDraft, EditorProblem } from "editor.slint";
 import { Timetable } from "timetable.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
 
 // Exported so the Rust side can use them.
-export { App, Days, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView }
+export { App, Days, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, Editor, NameDialog, MeetingDraft, EditorProblem }
 
 export component AppWindow inherits Window {
     title: "Dili Schedule";
@@ -31,10 +32,18 @@ export component AppWindow inherits Window {
         clicked => { App.picked = -1; }
     }
 
-    // Escape closes whatever is open on top.
+    // Keyboard: Escape closes whatever is open on top, Ctrl+Z undoes, Ctrl+N adds a course.
     keys := FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
+            if event.modifiers.control && (event.text == "z" || event.text == "Z") {
+                App.undo();
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "n" || event.text == "N") {
+                App.new-course();
+                return accept;
+            }
             if event.text == Key.Escape {
                 if App.picked >= 0 {
                     App.picked = -1;
@@ -67,9 +76,32 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
+    Toast {
+        width: root.width;
+        height: root.height;
+    }
+
     SettingsSheet {
         width: root.width;
         height: root.height;
+    }
+
+    CourseEditor {
+        width: root.width;
+        height: root.height;
+    }
+
+    NameDialogView {
+        width: root.width;
+        height: root.height;
+    }
+
+    // Give the keyboard back to the main window when a dialog closes.
+    property <bool> dialog-open: Editor.open || NameDialog.open;
+    changed dialog-open => {
+        if !dialog-open {
+            keys.focus();
+        }
     }
 
     Welcome {

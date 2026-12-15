@@ -936,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "dili-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -945,14 +945,14 @@ dependencies = [
 
 [[package]]
 name = "dili-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sys-locale",
 ]
 
 [[package]]
 name = "dili-schedule"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dili-core",
  "dili-i18n",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "dili-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dili-core",
  "directories",

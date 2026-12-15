@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod controller;
+mod editor;
 mod system;
 mod view;
 
@@ -24,6 +25,10 @@ struct Options {
     open_settings: bool,
     /// Open the popup for this course (by position in the schedule).
     open_course: Option<i32>,
+    /// Open the editor: `Some(None)` for a new course, `Some(Some(i))` to edit course i.
+    editor: Option<Option<usize>>,
+    /// Delete this course right away (to check the undo message).
+    delete_course: Option<usize>,
     welcome_step: Option<i32>,
 }
 
@@ -37,6 +42,9 @@ fn parse_options() -> Result<Options, String> {
             "--screenshot" => o.screenshot = Some(value()?.into()),
             "--settings" => o.open_settings = true,
             "--open-course" => o.open_course = Some(value()?.parse().map_err(|_| "bad --open-course")?),
+            "--edit-course" => o.editor = Some(Some(value()?.parse().map_err(|_| "bad --edit-course")?)),
+            "--new-course" => o.editor = Some(None),
+            "--delete-course" => o.delete_course = Some(value()?.parse().map_err(|_| "bad --delete-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--now" => {
                 let v = value()?;
@@ -61,8 +69,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let settings = store.load_settings();
-    let schedule = store.load_schedule();
-    let warning = [settings.warning, schedule.warning].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    let semesters = store.load_semesters();
+    let warning = [settings.warning, semesters.warning].into_iter().flatten().collect::<Vec<_>>().join("\n");
 
     let ui = AppWindow::new()?;
     let controller = Controller::new(
@@ -70,7 +78,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         State {
             store,
             settings: settings.value,
-            schedule: schedule.value,
+            semesters: semesters.value,
             warning,
             clock: options.now.unwrap_or(Clock::System),
         },
@@ -97,6 +105,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         });
         t
+    });
+
+    if let Some(course) = options.editor {
+        controller.open_editor_for(course);
+    }
+    if let Some(course) = options.delete_course {
+        controller.delete_course_now(course);
+    }
+
+    // Blocks pop in one by one when the app opens; after that, changes just fade in.
+    let intro_timer = slint::Timer::default();
+    intro_timer.start(slint::TimerMode::SingleShot, Duration::from_millis(1500), {
+        let ui = ui.as_weak();
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.global::<App>().set_intro(false);
+            }
+        }
     });
 
     // Keep the "now" line, countdown and next class up to date.

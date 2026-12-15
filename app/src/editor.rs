@@ -1,0 +1,296 @@
+//! The course editor's draft: what's in the form while the user types, and
+//! turning it into a `Course` (or saying what's missing).
+
+use dili_core::{Course, CourseColor, LocalizedText, Meeting, Schedule, TimeOfDay, Weekday, clashes};
+use dili_i18n::Format;
+
+use crate::{EditorProblem, MeetingDraft};
+
+/// One class time as typed in the form.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DraftMeeting {
+    pub days: [bool; 7],
+    pub start: String,
+    pub end: String,
+    pub room: String,
+}
+
+impl DraftMeeting {
+    pub fn from_meeting(m: &Meeting, fmt: &Format) -> DraftMeeting {
+        let mut days = [false; 7];
+        for d in &m.days {
+            days[d.index()] = true;
+        }
+        DraftMeeting {
+            days,
+            start: fmt.time(m.start.minutes().into()),
+            end: fmt.time(m.end.minutes().into()),
+            room: m.room.clone().unwrap_or_default(),
+        }
+    }
+
+    fn times(&self) -> (Option<TimeOfDay>, Option<TimeOfDay>) {
+        (TimeOfDay::parse_flexible(&self.start), TimeOfDay::parse_flexible(&self.end))
+    }
+
+    /// The row as the UI shows it, with red marks on times that can't be read.
+    pub fn view(&self) -> MeetingDraft {
+        let (start, end) = self.times();
+        MeetingDraft {
+            days: crate::view::model(self.days.to_vec()),
+            start: self.start.as_str().into(),
+            end: self.end.as_str().into(),
+            room: self.room.as_str().into(),
+            // An empty box isn't an error until Save is pressed.
+            start_ok: self.start.trim().is_empty() || start.is_some(),
+            end_ok: self.end.trim().is_empty() || end.is_some(),
+            order_ok: match (start, end) {
+                (Some(s), Some(e)) => e > s,
+                _ => true,
+            },
+        }
+    }
+
+    fn to_meeting(&self) -> Result<Meeting, EditorProblem> {
+        let days: Vec<Weekday> = Weekday::ALL.into_iter().filter(|d| self.days[d.index()]).collect();
+        if days.is_empty() {
+            return Err(EditorProblem::NoDays);
+        }
+        let (Some(start), Some(end)) = self.times() else { return Err(EditorProblem::BadTime) };
+        if end <= start {
+            return Err(EditorProblem::EndBeforeStart);
+        }
+        let room = Some(self.room.trim().to_owned()).filter(|r| !r.is_empty());
+        Ok(Meeting { days, start, end, room })
+    }
+}
+
+/// The text fields of the form.
+#[derive(Debug, Clone, Default)]
+pub struct DraftFields {
+    pub code: String,
+    pub name: String,
+    pub color: usize,
+    pub crn: String,
+    pub section: String,
+    pub units: String,
+    pub instructor: String,
+}
+
+/// Everything the editor is working on.
+#[derive(Debug, Clone)]
+pub struct Draft {
+    /// The course being edited, or `None` for a new one.
+    pub index: Option<usize>,
+    /// The original name, so other languages' names are kept when one is edited.
+    pub original_name: Option<LocalizedText>,
+    pub meetings: Vec<DraftMeeting>,
+}
+
+impl Draft {
+    pub fn new_course(day: Option<Weekday>, start: Option<TimeOfDay>, fmt: &Format) -> Draft {
+        let mut m = DraftMeeting::default();
+        if let Some(day) = day {
+            m.days[day.index()] = true;
+        }
+        if let Some(start) = start {
+            m.start = fmt.time(start.minutes().into());
+            let end = (start.minutes() + 50).min(23 * 60 + 59);
+            m.end = fmt.time(end.into());
+        }
+        Draft { index: None, original_name: None, meetings: vec![m] }
+    }
+
+    pub fn edit_course(index: usize, course: &Course, fmt: &Format) -> (Draft, DraftFields) {
+        let draft = Draft {
+            index: Some(index),
+            original_name: Some(course.name.clone()),
+            meetings: course.meetings.iter().map(|m| DraftMeeting::from_meeting(m, fmt)).collect(),
+        };
+        let fields = DraftFields {
+            code: course.code.clone(),
+            name: String::new(), // filled by the caller in the current language
+            color: course.color.index(),
+            crn: course.crn.clone().unwrap_or_default(),
+            section: course.section.clone().unwrap_or_default(),
+            units: course.units.map(|u| fmt.number(u.into())).unwrap_or_default(),
+            instructor: course.instructor.clone().unwrap_or_default(),
+        };
+        (draft, fields)
+    }
+
+    /// The finished course, or the first thing that needs fixing.
+    pub fn build(&self, f: &DraftFields, lang: &str, week: &[Weekday]) -> Result<Course, EditorProblem> {
+        if f.code.trim().is_empty() {
+            return Err(EditorProblem::MissingCode);
+        }
+        if f.name.trim().is_empty() {
+            return Err(EditorProblem::MissingName);
+        }
+        let meetings = self.meetings.iter().map(DraftMeeting::to_meeting).collect::<Result<Vec<_>, _>>()?;
+        let units = match digits_to_ascii(f.units.trim()).as_str() {
+            "" => None,
+            u => Some(u.parse::<u8>().map_err(|_| EditorProblem::BadUnits)?),
+        };
+        let name = match &self.original_name {
+            Some(original) => {
+                let mut name = original.clone();
+                name.set(lang, f.name.trim());
+                name
+            }
+            None => LocalizedText::from(f.name.trim()),
+        };
+        let optional = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+        let mut course = Course {
+            code: f.code.trim().to_owned(),
+            name,
+            color: CourseColor::ALL[f.color.min(CourseColor::ALL.len() - 1)],
+            crn: optional(&f.crn),
+            section: optional(&f.section),
+            units,
+            instructor: optional(&f.instructor),
+            meetings,
+        };
+        course.tidy(week);
+        Ok(course)
+    }
+
+    /// A best-effort course from an unfinished form (bad rows skipped), to check for clashes while typing.
+    fn partial(&self) -> Course {
+        Course {
+            code: String::new(),
+            name: LocalizedText::from(""),
+            color: CourseColor::Gray,
+            crn: None,
+            section: None,
+            units: None,
+            instructor: None,
+            meetings: self.meetings.iter().filter_map(|m| m.to_meeting().ok()).collect(),
+        }
+    }
+
+    /// Classes of other courses this draft would overlap: (other course, day, other class's start), and the count.
+    pub fn clashes(&self, schedule: &Schedule) -> Option<(usize, Weekday, TimeOfDay, usize)> {
+        let mut trial = schedule.clone();
+        let me = match self.index {
+            Some(i) if i < trial.courses.len() => {
+                trial.courses[i] = self.partial();
+                i
+            }
+            _ => {
+                trial.courses.push(self.partial());
+                trial.courses.len() - 1
+            }
+        };
+        let mine: Vec<_> = clashes(&trial)
+            .into_iter()
+            .filter_map(|c| match (c.a.course == me, c.b.course == me) {
+                (true, false) => Some(c.b),
+                (false, true) => Some(c.a),
+                _ => None,
+            })
+            .collect();
+        mine.first().map(|b| (b.course, b.day, b.start, mine.len()))
+    }
+}
+
+/// A color the schedule isn't using yet (so new courses look different), else the next in line.
+pub fn unused_color(schedule: &Schedule) -> usize {
+    let used: Vec<CourseColor> = schedule.courses.iter().map(|c| c.color).collect();
+    CourseColor::ALL
+        .iter()
+        .skip(1) // gray is the fallback, not a first pick
+        .position(|c| !used.contains(c))
+        .map_or(1 + schedule.courses.len() % (CourseColor::ALL.len() - 1), |i| i + 1)
+}
+
+fn digits_to_ascii(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            _ => c,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Weekday::*;
+
+    fn fmt() -> Format {
+        Format::new("en", None, false)
+    }
+
+    fn fields(code: &str, name: &str) -> DraftFields {
+        DraftFields { code: code.into(), name: name.into(), color: 2, ..Default::default() }
+    }
+
+    fn week() -> Vec<Weekday> {
+        vec![Sun, Mon, Tue, Wed, Thu]
+    }
+
+    #[test]
+    fn builds_a_new_course() {
+        let mut d = Draft::new_course(Some(Mon), Some(TimeOfDay::new(10, 0).unwrap()), &fmt());
+        assert_eq!((d.meetings[0].start.as_str(), d.meetings[0].end.as_str()), ("10:00 AM", "10:50 AM"));
+        d.meetings[0].room = " Lab 2 ".into();
+        let mut f = fields(" CS 1 ", "Intro");
+        f.units = "٣".into();
+        let c = d.build(&f, "en", &week()).unwrap();
+        assert_eq!(c.code, "CS 1");
+        assert_eq!(c.units, Some(3));
+        assert_eq!(c.color, CourseColor::Aqua);
+        assert_eq!(c.meetings[0].days, vec![Mon]);
+        assert_eq!(c.meetings[0].room.as_deref(), Some("Lab 2"));
+    }
+
+    #[test]
+    fn reports_the_first_problem() {
+        let d = Draft::new_course(None, None, &fmt());
+        assert_eq!(d.build(&fields("", "x"), "en", &week()).unwrap_err(), EditorProblem::MissingCode);
+        assert_eq!(d.build(&fields("A", " "), "en", &week()).unwrap_err(), EditorProblem::MissingName);
+        assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::NoDays);
+
+        let mut d = Draft::new_course(Some(Sun), None, &fmt());
+        d.meetings[0].start = "9".into();
+        d.meetings[0].end = "nine".into();
+        assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::BadTime);
+        d.meetings[0].end = "8:00".into();
+        assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::EndBeforeStart);
+        d.meetings[0].end = "10".into();
+        let mut f = fields("A", "B");
+        f.units = "three".into();
+        assert_eq!(d.build(&f, "en", &week()).unwrap_err(), EditorProblem::BadUnits);
+    }
+
+    #[test]
+    fn editing_keeps_other_languages_and_round_trips() {
+        let schedule = crate::view::sample_for_week(&week());
+        let (draft, mut f) = Draft::edit_course(0, &schedule.courses[0], &fmt());
+        f.name = "Data Structures I".into();
+        let c = draft.build(&f, "en", &week()).unwrap();
+        assert_eq!(c.name.get("en"), "Data Structures I");
+        assert_eq!(c.name.get("ar"), "هياكل البيانات");
+        assert_eq!(c.meetings, schedule.courses[0].meetings);
+        assert_eq!(c.instructor, schedule.courses[0].instructor);
+    }
+
+    #[test]
+    fn finds_clashes_while_typing() {
+        let schedule = crate::view::sample_for_week(&week());
+        let mut d = Draft::new_course(Some(Sun), Some(TimeOfDay::new(8, 30).unwrap()), &fmt());
+        let (other, day, _, count) = d.clashes(&schedule).unwrap();
+        assert_eq!((schedule.courses[other].code.as_str(), day, count), ("CS 201", Sun, 2)); // CS 201 and MATH 202
+        d.meetings[0].start = "17:00".into();
+        d.meetings[0].end = "18:00".into();
+        assert!(d.clashes(&schedule).is_none());
+    }
+
+    #[test]
+    fn picks_an_unused_color() {
+        let schedule = crate::view::sample_for_week(&week());
+        // The sample uses violet, blue, orange, aqua, magenta, green and yellow.
+        assert_eq!(CourseColor::ALL[unused_color(&schedule)], CourseColor::Red);
+    }
+}

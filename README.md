@@ -27,7 +27,9 @@
 - 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, and a live red line marks the current time.
 - ⏱️ **Now and next.** See the class you're in and the minutes left, or what's coming up and when.
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
+- ✏️ **Edit right in the app.** Add and change courses, drag classes to another day or time, double-click an empty spot to add one, and undo anything.
 - 🔎 **Course details on tap.** Tap a class or a course chip to see its CRN, section, instructor, rooms and times in a popup.
+- 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red.
 - 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable instantly.
 - 🌗 **Light, dark, or follow Windows,** with smooth animations throughout.
@@ -35,7 +37,11 @@
 - 🔒 **Private by design.** Works offline. No accounts, no tracking, no ads.
 
 <p align="center">
+  <img src="docs/screenshots/editor.png" width="49%" alt="Course editor">
   <img src="docs/screenshots/popup.png" width="49%" alt="Course details popup">
+</p>
+<p align="center">
+  <img src="docs/screenshots/editor-arabic.png" width="49%" alt="Course editor in Arabic">
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
@@ -59,31 +65,15 @@ Works on Windows 10 (1809) and newer, 64-bit. Designed for Windows 11.
 
 On first launch, a short tour asks for your language, look and study week. You can start with a sample schedule to try things out.
 
-**Adding your courses:** until the in-app editor arrives (v0.3), your courses live in a simple text file. Open it from **Settings → Schedule file → Open**, edit, save, then press **Reload**:
+**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Drag a class to move it, or drag its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z.
 
-```toml
-version = 1
-week = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+**Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 
-[[courses]]
-code = "CS 201"
-name = { en = "Data Structures", ar = "هياكل البيانات" }   # or simply: name = "Data Structures"
-color = "violet"        # gray, violet, aqua, orange, magenta, blue, yellow, green, red
-crn = "40112"           # optional
-section = "A1"          # optional
-units = 3               # optional
-instructor = "Dr. Sara Ahmed"   # optional
-
-[[courses.meetings]]
-days = ["Sun", "Tue", "Thu"]
-start = "08:00"         # 24-hour time
-end = "08:50"
-room = "B11-204"        # optional
-```
-
-If the file has a mistake, the app tells you what's wrong. If it can't be read at all, the app keeps the old file as `schedule.broken-1.toml` and starts fresh, so nothing is ever lost.
+Everything saves automatically to `schedule.toml`, a plain text file you can also edit by hand (Settings → Schedule file).
 
 **Where your data lives:** `%APPDATA%\Dili Schedule`, or the `data` folder next to the app in the portable version. Uninstalling keeps your data.
+
+**Updating:** download the new installer from Releases and run it. It replaces the old version and keeps your schedule and settings. For the portable version, replace `Dili Schedule.exe` and keep the `data` folder.
 
 ## For developers
 

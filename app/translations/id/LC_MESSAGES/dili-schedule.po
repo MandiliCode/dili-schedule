@@ -6,6 +6,123 @@ msgstr ""
 "Language: id\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Undo"
+msgstr "Urungkan"
+
+msgid "Room (optional)"
+msgstr "Ruang (opsional)"
+
+msgid "Remove this class time"
+msgstr "Hapus jadwal ini"
+
+msgid "Close"
+msgstr "Tutup"
+
+msgid "New course"
+msgstr "Mata kuliah baru"
+
+msgid "Edit course"
+msgstr "Ubah mata kuliah"
+
+msgid "Code"
+msgstr "Kode"
+
+msgid "Course name"
+msgstr "Nama mata kuliah"
+
+msgid "e.g. Data Structures"
+msgstr "mis. Struktur Data"
+
+msgid "Color"
+msgstr "Warna"
+
+msgid "Class times"
+msgstr "Jadwal kelas"
+
+msgid "Add a class time"
+msgstr "Tambah jadwal"
+
+msgid "CRN"
+msgstr "CRN"
+
+msgid "Optional"
+msgstr "Opsional"
+
+msgid "Section"
+msgstr "Kelas"
+
+msgid "Units"
+msgstr "SKS"
+
+msgid "Instructor"
+msgstr "Dosen"
+
+msgid "Overlaps with {} on {} at {}"
+msgstr "Bentrok dengan {} hari {} pukul {}"
+
+msgid "(and {} more)"
+msgstr "(dan {} lainnya)"
+
+msgid "Give the course a code, like CS 201."
+msgstr "Beri kode mata kuliah, misalnya CS 201."
+
+msgid "Give the course a name."
+msgstr "Beri nama mata kuliah."
+
+msgid "Pick at least one day for each class time."
+msgstr "Pilih minimal satu hari untuk setiap jadwal."
+
+msgid "Check the times. Write them like 8:00, 13:30 or 1:30 PM."
+msgstr "Periksa waktunya. Tulis seperti 8:00, 13:30, atau 1:30 PM."
+
+msgid "A class has to end after it starts."
+msgstr "Kelas harus selesai setelah dimulai."
+
+msgid "Units must be a whole number."
+msgstr "SKS harus berupa bilangan bulat."
+
+msgid "Save"
+msgstr "Simpan"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Rename semester"
+msgstr "Ganti nama semester"
+
+msgid "New semester"
+msgstr "Semester baru"
+
+msgid "Name"
+msgstr "Nama"
+
+msgid "e.g. Spring 2027"
+msgstr "mis. Genap 2027"
+
+msgid "Start empty"
+msgstr "Mulai kosong"
+
+msgid "Copy my courses"
+msgstr "Salin mata kuliahku"
+
+msgid "Create"
+msgstr "Buat"
+
+msgid "Deleted {}"
+msgstr "{} dihapus"
+
+msgid "Moved {}"
+msgstr "{} dipindahkan"
+
+msgid "Sample schedule loaded"
+msgstr "Jadwal contoh dimuat"
+
+msgid "Schedule cleared"
+msgstr "Jadwal dikosongkan"
+
 msgid "No classes today"
 msgstr "Tidak ada kelas hari ini"
 
@@ -18,6 +135,9 @@ msgstr[0] "{n} kelas lagi hari ini"
 
 msgid "free after {}"
 msgstr "bebas setelah {}"
+
+msgid "Add course"
+msgstr "Tambah mata kuliah"
 
 msgid "Settings"
 msgstr "Pengaturan"
@@ -49,17 +169,21 @@ msgstr "{} pukul {}"
 msgid "Your week is empty"
 msgstr "Minggumu masih kosong"
 
-msgid "Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3."
-msgstr "Coba jadwal contoh untuk melihat cara kerjanya, atau tambahkan mata kuliahmu ke schedule.toml. Editor mata kuliah di dalam aplikasi hadir di versi 0.3."
+msgid "Add your first course, or try the sample schedule to see how everything works."
+msgstr "Tambahkan mata kuliah pertamamu, atau coba jadwal contoh untuk melihat cara kerjanya."
 
-msgid "Open schedule file"
-msgstr "Buka file jadwal"
+msgid "Try the sample"
+msgstr "Coba contoh"
 
-msgid "Load sample schedule"
-msgstr "Muat jadwal contoh"
+msgid "Add a course"
+msgstr "Tambah mata kuliah"
 
-msgid "Close"
-msgstr "Tutup"
+msgid "Edit"
+msgstr "Ubah"
+
+msgid "{n} course"
+msgid_plural "{n} courses"
+msgstr[0] "{n} mata kuliah"
 
 msgid "LANGUAGE"
 msgstr "BAHASA"
@@ -88,6 +212,15 @@ msgstr "FORMAT WAKTU"
 msgid "Auto"
 msgstr "Otomatis"
 
+msgid "SEMESTERS"
+msgstr "SEMESTER"
+
+msgid "Rename"
+msgstr "Ganti nama"
+
+msgid "New"
+msgstr "Baru"
+
 msgid "STUDY WEEK"
 msgstr "MINGGU KULIAH"
 
@@ -103,8 +236,8 @@ msgstr "Sen – Sab"
 msgid "SCHEDULE FILE"
 msgstr "FILE JADWAL"
 
-msgid "Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload."
-msgstr "Sampai editor mata kuliah hadir (versi 0.3), ubah schedule.toml dengan editor teks apa saja, lalu tekan Muat ulang."
+msgid "Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload."
+msgstr "Semua tersimpan otomatis. Kalau mau, kamu juga bisa mengubah schedule.toml dengan editor teks, lalu tekan Muat ulang."
 
 msgid "Folder"
 msgstr "Folder"
@@ -244,14 +377,14 @@ msgstr "Tambah mata kuliah sendiri"
 msgid "You're all set!"
 msgstr "Semua siap!"
 
-msgid "Tap any class, or a course at the top, to see its details."
-msgstr "Ketuk kelas mana saja, atau mata kuliah di atas, untuk melihat detailnya."
+msgid "Tap any class, or a course at the top, to see its details and edit it."
+msgstr "Ketuk kelas mana saja, atau mata kuliah di atas, untuk melihat detail dan mengubahnya."
 
-msgid "The red line shows the current time."
-msgstr "Garis merah menunjukkan waktu sekarang."
+msgid "Drag a class to move it, or drag its bottom edge to change when it ends."
+msgstr "Seret kelas untuk memindahkannya, atau seret tepi bawahnya untuk mengubah jam selesai."
 
-msgid "Change language, theme and more in Settings."
-msgstr "Ubah bahasa, tema, dan lainnya di Pengaturan."
+msgid "Double-click an empty spot to add a course at that time."
+msgstr "Klik dua kali di tempat kosong untuk menambah mata kuliah pada jam itu."
 
-msgid "Coming next: reminders before class, an exam calendar and themes."
-msgstr "Selanjutnya: pengingat sebelum kelas, kalender ujian, dan tema."
+msgid "Made a mistake? Press Undo, or Ctrl+Z."
+msgstr "Salah? Tekan Urungkan, atau Ctrl+Z."

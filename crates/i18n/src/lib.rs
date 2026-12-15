@@ -93,6 +93,16 @@ pub const LANGUAGES: [Language; 3] = [
     },
 ];
 
+impl Language {
+    /// A default name for the n-th semester: "Semester 2", "الفصل 2", "Semester 2".
+    pub fn semester_name(&self, n: usize) -> String {
+        match self.code {
+            "ar" => format!("الفصل {n}"),
+            _ => format!("Semester {n}"),
+        }
+    }
+}
+
 /// The language with this code, or English.
 pub fn language(code: &str) -> &'static Language {
     LANGUAGES.iter().find(|l| l.code == code).unwrap_or(&LANGUAGES[0])

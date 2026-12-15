@@ -10,35 +10,71 @@ component ClassBlock inherits Rectangle {
     in property <int> index;
     in property <bool> dimmed;
     in property <bool> focused;
+    in property <length> col-w;
+    in property <length> hour-h;
+    in property <int> columns;
     callback clicked;
+    callback moved(int /* column */, int /* start */, int /* end */);
 
-    // Pop-in when first shown, staggered by index.
+    // Pop-in: staggered when the app opens, a quick fade after edits.
     property <bool> appeared;
     property <float> pop: appeared ? 1 : 0;
-    animate pop { duration: Theme.slow; delay: root.index * 20ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    animate pop {
+        duration: App.intro ? Theme.slow : 140ms;
+        delay: App.intro ? root.index * 20ms : 0ms;
+        easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
     init => { appeared = true; }
 
     property <float> dim: dimmed ? 0.22 : 1;
     animate dim { duration: Theme.medium; }
-    property <length> lift: ta.has-hover ? 2px : 0px;
+    property <length> lift: ta.has-hover && mode == 0 ? 2px : 0px;
     animate lift { duration: Theme.fast; easing: ease-out; }
 
+    // Dragging. mode: 0 = none, 1 = moving the block, 2 = resizing its end.
+    // Snaps to 5 minutes and whole day columns.
+    property <int> mode: 0;
+    property <length> dx;
+    property <length> dy;
+    property <int> length-min: block.end - block.start;
+    property <int> shift-min: round(dy / hour-h * 12) * 5;
+    property <int> col-shift: mode != 1 ? 0
+        : clamp(round(dx / col-w) * (Theme.rtl ? -1 : 1), -block.column, columns - 1 - block.column);
+    property <int> new-start: mode != 1 ? block.start : clamp(block.start + shift-min, 0, 24 * 60 - length-min);
+    property <int> new-end: mode == 1 ? new-start + length-min
+        : mode == 2 ? clamp(block.end + shift-min, block.start + 10, 24 * 60)
+        : block.end;
+
+    function finish() {
+        if mode != 0 && (new-start != block.start || new-end != block.end || col-shift != 0) {
+            root.moved(block.column + col-shift, new-start, new-end);
+        }
+        mode = 0;
+        dx = 0;
+        dy = 0;
+        App.block-pressed = false;
+    }
+
+    z: mode != 0 ? 10 : 0;
     opacity: pop * dim;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
     accessible-action-default => { root.clicked(); }
 
     card := Rectangle {
-        y: (1 - root.pop) * 10px - root.lift;
+        x: root.col-shift * root.col-w * (Theme.rtl ? -1 : 1);
+        y: (1 - root.pop) * 10px - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
         width: parent.width;
-        height: parent.height;
+        height: parent.height + ((root.new-end - root.new-start) - root.length-min) / 60 * root.hour-h;
         border-radius: 8px;
         background: Theme.fill(root.course.color);
-        border-width: root.block.clash ? 1.5px : 1px;
-        border-color: root.block.clash ? Theme.now : Theme.ink(root.course.color).transparentize(0.65);
-        drop-shadow-blur: ta.has-hover || root.focused ? 14px : 0px;
-        drop-shadow-offset-y: 5px;
-        drop-shadow-color: ta.has-hover || root.focused ? Theme.ink(root.course.color).transparentize(0.65) : transparent;
+        border-width: root.mode != 0 ? 2px : root.block.clash ? 1.5px : 1px;
+        border-color: root.mode != 0 ? Theme.ink(root.course.color)
+            : root.block.clash ? Theme.now : Theme.ink(root.course.color).transparentize(0.65);
+        drop-shadow-blur: root.mode != 0 ? 22px : ta.has-hover || root.focused ? 14px : 0px;
+        drop-shadow-offset-y: root.mode != 0 ? 10px : 5px;
+        drop-shadow-color: root.mode != 0 || ta.has-hover || root.focused
+            ? Theme.ink(root.course.color).transparentize(0.6) : transparent;
         clip: true;
         animate background, border-color, drop-shadow-blur, drop-shadow-color { duration: Theme.medium; }
 
@@ -58,14 +94,15 @@ component ClassBlock inherits Rectangle {
                 overflow: elide;
                 horizontal-alignment: Theme.rtl ? right : left;
             }
-            if root.height > 36px && root.width > 60px: Text {
-                text: root.block.time;
+            if card.height > 36px && root.width > 60px: Text {
+                text: root.mode != 0 ? App.format-time(root.new-start) + " – " + App.format-time(root.new-end) : root.block.time;
                 color: Theme.ink(root.course.color);
                 font-size: 11px;
+                font-weight: root.mode != 0 ? 700 : 400;
                 overflow: elide;
                 horizontal-alignment: Theme.rtl ? right : left;
             }
-            if root.height > 54px && root.block.room != "": Text {
+            if card.height > 54px && root.block.room != "": Text {
                 text: root.block.room;
                 color: Theme.ink(root.course.color);
                 opacity: 0.75;
@@ -76,7 +113,7 @@ component ClassBlock inherits Rectangle {
         }
 
         // Red dot in the corner when this class overlaps another.
-        if root.block.clash: Rectangle {
+        if root.block.clash && root.mode == 0: Rectangle {
             x: Theme.rtl ? 5px : parent.width - 13px;
             y: 5px;
             width: 8px;
@@ -84,11 +121,76 @@ component ClassBlock inherits Rectangle {
             border-radius: 4px;
             background: Theme.now;
         }
+
+        // Grip shown on the bottom edge while hovering: drag it to change the end time.
+        Rectangle {
+            y: parent.height - 7px;
+            x: (parent.width - self.width) / 2;
+            width: 22px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.ink(root.course.color);
+            opacity: (ta.has-hover || grip.has-hover || root.mode == 2) && root.height > 30px ? 0.5 : 0;
+            animate opacity { duration: Theme.fast; }
+        }
     }
 
+    // Tap: open details. Drag: move to another day or time.
     ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        mouse-cursor: root.mode == 1 ? move : pointer;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                App.block-pressed = true;
+            }
+            if e.kind == PointerEventKind.cancel {
+                root.mode = 0;
+                App.block-pressed = false;
+            }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                if root.mode == 0 {
+                    App.block-pressed = false;
+                    root.clicked();
+                } else {
+                    root.finish();
+                }
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.dx = self.mouse-x - self.pressed-x;
+                root.dy = self.mouse-y - self.pressed-y;
+                if root.mode == 0 && (abs(root.dx) > 6px || abs(root.dy) > 6px) {
+                    root.mode = 1;
+                    App.picked = -1;
+                }
+            }
+        }
+    }
+
+    // Bottom edge: drag to change when the class ends.
+    grip := TouchArea {
+        y: parent.height - 8px;
+        height: 8px;
+        mouse-cursor: ns-resize;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                App.block-pressed = true;
+                App.picked = -1;
+                root.mode = 2;
+            }
+            if e.kind == PointerEventKind.cancel {
+                root.mode = 0;
+                App.block-pressed = false;
+            }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                root.finish();
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.dy = self.mouse-y - self.pressed-y;
+            }
+        }
     }
 }
 
@@ -148,7 +250,21 @@ export component Timetable inherits Rectangle {
         y: root.header-h;
         height: parent.height - root.header-h;
         content-height: max(self.height, root.body-h);
-        interactive: root.body-h > self.height;
+        interactive: root.body-h > self.height && !App.block-pressed;
+
+        // Empty grid: a tap closes the popup, a double-click adds a course at that day and time.
+        TouchArea {
+            height: max(parent.content-height, root.body-h);
+            clicked => { App.picked = -1; }
+            double-clicked => {
+                let column = Theme.rtl
+                    ? (root.width - root.label-w - self.mouse-x) / root.col-w
+                    : (self.mouse-x - root.label-w) / root.col-w;
+                if column >= 0 && column < root.columns {
+                    App.new-course-at(floor(column), App.first-hour * 60 + max(0, floor((self.mouse-y - root.pad) / root.hour-h * 2)) * 30);
+                }
+            }
+        }
 
         // Today's column is tinted.
         if App.today-column >= 0: Rectangle {
@@ -193,9 +309,13 @@ export component Timetable inherits Rectangle {
             block: b;
             course: App.courses[b.course];
             index: i;
+            col-w: root.col-w;
+            hour-h: root.hour-h;
+            columns: root.columns;
             dimmed: App.picked >= 0 && App.picked != b.course;
             focused: App.picked == b.course;
             clicked => { App.show-course(b.course, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
+            moved(column, start, end) => { App.move-class(b.course, b.meeting, b.column, column, start, end); }
         }
 
         // The live "now" line in today's column.

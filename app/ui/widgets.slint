@@ -19,6 +19,10 @@ export global Icons {
     out property <string> globe: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M3 12H21 M12 3C9.5 6 9.5 18 12 21 M12 3C14.5 6 14.5 18 12 21";
     out property <string> info: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M12 11V16.5 M12 7.6V7.8";
     out property <string> github: "M9 19C4.5 20.5 4.5 16.5 2.5 16 M15 21V17.5C15 16.5 15.1 16.1 14.5 15.5C17.3 15.2 20 14.1 20 9.5A4.6 4.6 0 0 0 18.8 6.3A4.3 4.3 0 0 0 18.7 3.1S17.6 2.8 15 4.5A12.3 12.3 0 0 0 9 4.5C6.4 2.8 5.3 3.1 5.3 3.1A4.3 4.3 0 0 0 5.2 6.3A4.6 4.6 0 0 0 4 9.5C4 14.1 6.7 15.2 9.5 15.5C8.9 16.1 8.9 16.7 9 17.5V21";
+    out property <string> plus: "M12 5V19 M5 12H19";
+    out property <string> edit: "M4 20H8L18.5 9.5A2.1 2.1 0 0 0 15.5 6.5L5 17Z M14 8L17 11";
+    out property <string> trash: "M4 7H20 M10 11V17 M14 11V17 M6 7L7 19C7 20 7.8 20.5 8.5 20.5H15.5C16.2 20.5 17 20 17 19L18 7 M9 7V4.5C9 4 9.4 3.5 10 3.5H14C14.6 3.5 15 4 15 4.5V7";
+    out property <string> undo: "M9 14L4 9L9 4 M4 9H15C18 9 20.5 11.5 20.5 14.5C20.5 17.5 18 20 15 20H11";
     out property <string> clock: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M12 7V12L15 14";
 }
 
@@ -64,7 +68,9 @@ export component Button inherits Rectangle {
     in property <string> text;
     in property <string> icon;
     in property <bool> primary;
+    in property <bool> danger;
     in property <bool> enabled: true;
+    in property <length> font-size: 14px;
     callback clicked;
 
     height: 40px;
@@ -73,6 +79,7 @@ export component Button inherits Rectangle {
     opacity: enabled ? 1 : 0.45;
     background: primary
         ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
+        : danger ? (ta.has-hover ? Theme.now.with-alpha(0.14) : transparent)
         : (ta.pressed ? Theme.line-strong : ta.has-hover ? Theme.line : Theme.surface-2);
     animate background { duration: Theme.fast; }
     accessible-role: button;
@@ -87,18 +94,18 @@ export component Button inherits Rectangle {
 
         if root.icon != "" && !Theme.rtl: VerticalLayout {
             alignment: center;
-            Icon { commands: root.icon; color: root.primary ? Theme.on-accent : Theme.text; }
+            Icon { commands: root.icon; color: root.primary ? Theme.on-accent : root.danger ? Theme.now : Theme.text; }
         }
         Text {
             text: root.text;
-            color: root.primary ? Theme.on-accent : Theme.text;
-            font-size: 14px;
+            color: root.primary ? Theme.on-accent : root.danger ? Theme.now : Theme.text;
+            font-size: root.font-size;
             font-weight: 600;
             vertical-alignment: center;
         }
         if root.icon != "" && Theme.rtl: VerticalLayout {
             alignment: center;
-            Icon { commands: root.icon; color: root.primary ? Theme.on-accent : Theme.text; }
+            Icon { commands: root.icon; color: root.primary ? Theme.on-accent : root.danger ? Theme.now : Theme.text; }
         }
     }
 
@@ -250,4 +257,144 @@ export component Label inherits Text {
     color: Theme.text;
     horizontal-alignment: Theme.rtl ? right : left;
     vertical-alignment: center;
+}
+
+// Single-line text box in the app's own style (follows the app theme, mirrors for Arabic).
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> invalid;
+    in property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
+    out property <bool> has-focus: input.has-focus;
+    // Takes the keyboard focus whenever this turns true (e.g. bind it to "dialog is open").
+    in property <bool> autofocus;
+    changed autofocus => {
+        if autofocus {
+            focus-field();
+        }
+    }
+    callback edited(string);
+    callback accepted();
+    public function focus-field() {
+        input.focus();
+        input.select-all();
+    }
+
+    height: 38px;
+    min-width: 60px;
+    border-radius: 9px;
+    background: Theme.dark ? #ffffff0d : #ffffff;
+    border-width: input.has-focus || invalid ? 1.5px : 1px;
+    border-color: invalid ? Theme.now : input.has-focus ? Theme.accent : Theme.line-strong;
+    clip: true;
+    animate border-color { duration: Theme.fast; }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+
+    if input.text == "": Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: root.align;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        color: Theme.text;
+        font-size: 14px;
+        single-line: true;
+        vertical-alignment: center;
+        horizontal-alignment: root.align;
+        selection-background-color: Theme.accent.with-alpha(0.3);
+        selection-foreground-color: Theme.text;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+    }
+}
+
+// A small caption above a field.
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 5px;
+    Text {
+        text: root.label;
+        color: Theme.text-2;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: Theme.rtl ? right : left;
+    }
+    @children
+}
+
+// The nine course colors as round swatches.
+export component ColorPicker inherits HorizontalLayout {
+    in property <int> selected;
+    callback picked(int);
+    spacing: 8px;
+    alignment: Theme.rtl ? end : start;
+
+    for i in 9: Rectangle {
+        property <int> swatch: Theme.rtl ? 8 - i : i;
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: Theme.fill(swatch);
+        border-width: root.selected == swatch ? 3px : 1.5px;
+        border-color: Theme.ink(swatch);
+        accessible-role: button;
+        accessible-label: "color " + swatch;
+        accessible-action-default => { root.picked(swatch); }
+        animate border-width { duration: Theme.fast; }
+        if root.selected == swatch: Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.ink(parent.swatch);
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(parent.swatch); }
+        }
+    }
+}
+
+// A day you can switch on or off (class times in the editor).
+export component DayToggle inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <int> course-color;
+    callback toggled(bool);
+
+    height: 30px;
+    width: max(46px, label.preferred-width + 18px);
+    border-radius: 15px;
+    background: on ? Theme.fill(course-color) : ta.has-hover ? Theme.line : transparent;
+    border-width: 1px;
+    border-color: on ? Theme.ink(course-color) : Theme.line-strong;
+    animate background, border-color { duration: Theme.fast; }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-label: text;
+    accessible-action-default => { root.toggled(!root.on); }
+
+    label := Text {
+        text: root.text;
+        color: root.on ? Theme.ink(root.course-color) : Theme.text-2;
+        font-size: 12.5px;
+        font-weight: root.on ? 600 : 400;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
 }

@@ -74,6 +74,7 @@ pub fn blocks(schedule: &Schedule, fmt: &Format) -> Vec<BlockView> {
             let meeting = &schedule.courses[b.course].meetings[b.meeting];
             Some(BlockView {
                 course: b.course as i32,
+                meeting: b.meeting as i32,
                 column: column as i32,
                 start: b.start.minutes().into(),
                 end: b.end.minutes().into(),
