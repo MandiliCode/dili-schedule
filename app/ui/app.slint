@@ -1,0 +1,60 @@
+// Dili Schedule main window.
+
+import "fonts/IBMPlexSansArabic-Regular.ttf";
+import "fonts/IBMPlexSansArabic-Medium.ttf";
+import "fonts/IBMPlexSansArabic-SemiBold.ttf";
+
+import { Theme, ThemeChoice } from "theme.slint";
+import { App, Days, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView } from "state.slint";
+import { Header, WarningBanner, StatusCard, EmptyState, Legend } from "parts.slint";
+import { Timetable } from "timetable.slint";
+import { SettingsSheet } from "settings.slint";
+import { Welcome } from "welcome.slint";
+
+// Exported so the Rust side can use them.
+export { App, Days, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView }
+
+export component AppWindow inherits Window {
+    title: "Dili Schedule";
+    icon: @image-url("../../assets/icon.png");
+    preferred-width: 1180px;
+    preferred-height: 820px;
+    min-width: 780px;
+    min-height: 600px;
+    default-font-family: Theme.font-family;
+    background: Theme.bg;
+    animate background { duration: Theme.medium; }
+
+    // Tapping empty space clears the focused course.
+    TouchArea {
+        clicked => { App.picked = -1; }
+    }
+
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 14px;
+        spacing: 14px;
+
+        Header { }
+        if App.warning != "": WarningBanner { }
+        if App.courses.length > 0: StatusCard { }
+        if App.courses.length > 0: Timetable {
+            vertical-stretch: 1;
+            min-height: 280px;
+        }
+        if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
+        if App.courses.length > 0: Legend {
+            available-width: root.width - 40px;
+        }
+    }
+
+    SettingsSheet {
+        width: root.width;
+        height: root.height;
+    }
+
+    Welcome {
+        width: root.width;
+        height: root.height;
+    }
+}

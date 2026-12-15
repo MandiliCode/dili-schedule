@@ -1,0 +1,140 @@
+// The data the Rust side gives the UI, and the actions the UI asks Rust to do.
+// Times and numbers arrive already formatted (12/24-hour, Arabic digits),
+// sentences are translated here with @tr(...).
+
+import { ThemeChoice } from "theme.slint";
+
+export struct MeetingView {
+    days: [int],      // 0 = Sunday … 6 = Saturday
+    time: string,     // "9:00 AM – 9:50 AM"
+    room: string,
+}
+
+export struct CourseView {
+    code: string,
+    name: string,
+    color: int,       // index into Theme's course colors
+    crn: string,
+    section: string,
+    units: string,    // formatted number, "" if unknown
+    instructor: string,
+    meetings: [MeetingView],
+}
+
+export struct BlockView {
+    course: int,      // index into App.courses
+    column: int,      // index into App.week
+    start: int,       // minutes since midnight
+    end: int,
+    time: string,
+    room: string,
+    clash: bool,
+}
+
+export enum StatusKind { empty, now, next }
+
+export struct StatusView {
+    kind: StatusKind,
+    course: int,
+    minutes-left: string,
+    start: string,
+    end: string,
+    days-ahead: int,
+    weekday: int,
+}
+
+export struct LanguageView {
+    code: string,
+    name: string,
+}
+
+export global App {
+    // ----- Schedule -----
+    in property <[CourseView]> courses;
+    in property <[BlockView]> blocks;
+    in property <[int]> week: [0, 1, 2, 3, 4];
+    in property <int> first-hour: 8;
+    in property <int> last-hour: 16;
+    in property <[string]> hour-labels;
+    in property <int> clash-count;
+
+    // ----- Clock (updated every 30 s) -----
+    in property <int> today-column: -1;  // -1 when today isn't a study day
+    in property <int> today-weekday;     // 0 = Sunday
+    in property <int> now-minutes;
+    in property <StatusView> status;
+
+    // ----- Settings -----
+    in property <string> language: "en";
+    in property <[LanguageView]> languages;
+    in property <int> time-format;       // 0 = language default, 1 = 12-hour, 2 = 24-hour
+    in property <bool> arabic-digits;
+    in property <string> example-12h;    // "1:30 PM" in the current language
+    in property <string> example-24h;    // "13:30"
+    in property <int> week-preset;       // 0 Sun–Thu, 1 Mon–Fri, 2 Mon–Sat
+
+    // ----- App info -----
+    in property <string> version;
+    in property <string> data-dir;
+    in property <bool> portable;
+    in property <string> warning;
+
+    // ----- UI state -----
+    in-out property <bool> show-welcome;
+    in-out property <int> welcome-step;
+    in-out property <bool> settings-open;
+    in-out property <int> picked: -1;    // course shown in the status card; -1 = none
+
+    // ----- Actions (handled in Rust) -----
+    callback set-language(string);
+    callback set-theme(ThemeChoice);
+    callback set-time-format(int);
+    callback set-arabic-digits(bool);
+    callback set-week-preset(int);
+    /// start: 0 = keep current schedule, 1 = sample, 2 = empty
+    callback finish-welcome(int);
+    callback load-sample();
+    callback open-schedule-file();
+    callback open-data-folder();
+    callback reload-schedule();
+    callback dismiss-warning();
+}
+
+// Day names, translated.
+export global Days {
+    public pure function short(day: int) -> string {
+        if day == 0 { return @tr("Sun"); }
+        if day == 1 { return @tr("Mon"); }
+        if day == 2 { return @tr("Tue"); }
+        if day == 3 { return @tr("Wed"); }
+        if day == 4 { return @tr("Thu"); }
+        if day == 5 { return @tr("Fri"); }
+        return @tr("Sat");
+    }
+
+    public pure function long(day: int) -> string {
+        if day == 0 { return @tr("Sunday"); }
+        if day == 1 { return @tr("Monday"); }
+        if day == 2 { return @tr("Tuesday"); }
+        if day == 3 { return @tr("Wednesday"); }
+        if day == 4 { return @tr("Thursday"); }
+        if day == 5 { return @tr("Friday"); }
+        return @tr("Saturday");
+    }
+}
+
+// Joins two pieces of text with " · ", skipping empty ones.
+export global Words {
+    public pure function join(a: string, b: string) -> string {
+        if a == "" { return b; }
+        if b == "" { return a; }
+        return a + "  ·  " + b;
+    }
+
+    public pure function course-meta(c: CourseView) -> string {
+        let crn = c.crn == "" ? "" : @tr("CRN {}", c.crn);
+        let section = c.section == "" ? "" : @tr("Section {}", c.section);
+        let units = c.units == "" ? "" : @tr("{} units", c.units);
+        return join(join(join(crn, section), units), c.instructor);
+    }
+}

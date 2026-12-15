@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Renders the app's main screens to PNG files (Linux, needs xvfb-run).
+# Used by CI and for the README. Usage: scripts/screenshots.sh [output-dir]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${1:-$ROOT/screenshots-local}"
+BIN="$ROOT/target/debug/dili-schedule"
+mkdir -p "$OUT"
+
+cargo build -p dili-schedule --features dev-screenshot --manifest-path "$ROOT/Cargo.toml"
+
+# shot <name> <language> <theme> <sample|empty|first> <"Day HH:MM"> [extra args]
+shot() {
+    local name=$1 lang=$2 theme=$3 mode=$4 now=$5
+    shift 5
+    local data
+    data="$(mktemp -d)"
+    local onboarded=true
+    [ "$mode" = first ] && onboarded=false
+    printf 'version = 1\nlanguage = "%s"\ntheme = "%s"\nonboarded = %s\n' "$lang" "$theme" "$onboarded" > "$data/settings.toml"
+    [ "$mode" = sample ] && cp "$ROOT/app/assets/sample-schedule.toml" "$data/schedule.toml"
+    SLINT_BACKEND=winit-software xvfb-run -a -s "-screen 0 1400x1000x24" \
+        "$BIN" --data-dir "$data" --now "$now" --screenshot "$OUT/$name.png" "$@" 2>&1 | grep -v "xdg desktop" || true
+    rm -rf "$data"
+    [ -f "$OUT/$name.png" ] || { echo "screenshot $name failed" >&2; exit 1; }
+    echo "saved $OUT/$name.png"
+}
+
+shot main-light      en light sample "Tue 11:20"
+shot main-dark       en dark  sample "Sun 13:10"
+shot main-arabic     ar dark  sample "Mon 10:40"
+shot main-indonesian id light sample "Wed 16:30"
+shot welcome         en light first  "Sun 09:00" --welcome-step 0
+shot welcome-theme   en dark  first  "Sun 09:00" --welcome-step 1
+shot welcome-week-ar ar light first  "Sun 09:00" --welcome-step 2
+shot settings        en dark  sample "Tue 11:20" --settings
+shot empty           en light empty  "Tue 11:20"

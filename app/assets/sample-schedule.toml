@@ -1,0 +1,116 @@
+# Sample schedule offered on the welcome screen.
+# Days are written for a Sunday–Thursday week; the app moves them to the
+# week the student picks (1st day → 1st day, and so on).
+version = 1
+week = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+
+[[courses]]
+code = "CS 201"
+name = { en = "Data Structures", ar = "هياكل البيانات", id = "Struktur Data" }
+color = "violet"
+crn = "40112"
+section = "A1"
+units = 3
+instructor = "Dr. Sara Ahmed"
+
+[[courses.meetings]]
+days = ["Sun", "Tue", "Thu"]
+start = "08:00"
+end = "08:50"
+room = "B11-204"
+
+[[courses.meetings]]
+days = ["Mon"]
+start = "10:00"
+end = "11:40"
+room = "Lab 3"
+
+[[courses]]
+code = "MATH 202"
+name = { en = "Linear Algebra", ar = "الجبر الخطي", id = "Aljabar Linear" }
+color = "blue"
+crn = "40318"
+section = "B2"
+units = 3
+
+[[courses.meetings]]
+days = ["Sun", "Tue", "Thu"]
+start = "09:00"
+end = "09:50"
+room = "A2-110"
+
+[[courses]]
+code = "CS 230"
+name = { en = "Operating Systems", ar = "نظم التشغيل", id = "Sistem Operasi" }
+color = "orange"
+crn = "40455"
+section = "A1"
+units = 3
+
+[[courses.meetings]]
+days = ["Sun", "Tue"]
+start = "11:00"
+end = "12:15"
+room = "B11-101"
+
+[[courses.meetings]]
+days = ["Wed"]
+start = "14:00"
+end = "15:40"
+room = "Lab 1"
+
+[[courses]]
+code = "PHYS 110"
+name = { en = "General Physics", ar = "الفيزياء العامة", id = "Fisika Dasar" }
+color = "aqua"
+crn = "40590"
+section = "C1"
+units = 4
+
+[[courses.meetings]]
+days = ["Mon", "Wed"]
+start = "12:00"
+end = "13:15"
+room = "S3-020"
+
+[[courses]]
+code = "ENG 101"
+name = { en = "Academic Writing", ar = "الكتابة الأكاديمية", id = "Penulisan Akademik" }
+color = "magenta"
+crn = "40021"
+section = "E4"
+units = 2
+
+[[courses.meetings]]
+days = ["Mon", "Wed"]
+start = "08:00"
+end = "09:15"
+room = "L1-012"
+
+[[courses]]
+code = "STAT 210"
+name = { en = "Probability", ar = "الاحتمالات", id = "Probabilitas" }
+color = "green"
+crn = "40733"
+section = "A3"
+units = 3
+
+[[courses.meetings]]
+days = ["Sun", "Tue"]
+start = "13:00"
+end = "13:50"
+room = "A2-305"
+
+[[courses]]
+code = "ART 105"
+name = { en = "Digital Design", ar = "التصميم الرقمي", id = "Desain Digital" }
+color = "yellow"
+crn = "40864"
+section = "D1"
+units = 2
+
+[[courses.meetings]]
+days = ["Thu"]
+start = "13:00"
+end = "15:30"
+room = "Studio 2"

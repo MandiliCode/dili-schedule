@@ -1,0 +1,66 @@
+# Dili Schedule roadmap
+
+Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. Each one lists what to try on a real Windows 11 PC, because tray, notifications and Mica can't be tested in CI.
+
+## M0 — Project setup ✅
+
+- [x] Public repo, MIT license, README, this roadmap
+- [x] Cargo workspace: `core`, `storage`, `i18n`, `app`
+- [x] CI on every push: formatting, lints, tests, translation check, dependency audit (cargo-deny), screenshots, Windows `.exe` + portable zip
+
+## M1 — v0.1: The timetable ✅
+
+- [x] `core`: courses, meetings, times; now/next; clash detection; tests
+- [x] `storage`: versioned `schedule.toml` / `settings.toml`, safe saving, broken files kept, portable mode
+- [x] Week grid, live now-line, Now/Next card with countdown, course list with tap-to-focus
+- [x] Animations: staggered pop-in, hover lift, focus dimming, theme crossfade, sliding pickers
+- [x] English / العربية / Indonesia with full right-to-left layout; IBM Plex Sans Arabic for Arabic, Segoe UI Variable for Latin text; Arabic-Indic digits option
+- [x] Light / Dark / follow Windows (title bar follows too)
+- [x] **Welcome tour** for first-time users: language → look → study week & starting schedule → tips
+- [x] Settings panel: language, appearance, time format, study week, schedule file, replay the tour, About (with Slint attribution)
+
+**Try on Windows:** first launch shows the tour; switch to Arabic and check the layout flips; switch dark/light and check the title bar follows; Settings → Open opens `schedule.toml` in Notepad; edit and Reload.
+
+## M2 — v0.2: Notifications and alarms
+
+- [ ] New `platform` crate (Windows code behind a trait, no-op elsewhere)
+- [ ] Tray icon (tooltip = next class), close to tray, start with Windows
+- [ ] Windows notifications with buttons; app identity (AUMID) registration, including the portable version
+- [ ] Default lead time + per-course override, several alerts per class (e.g. 30 and 5 min)
+- [ ] Style: Notification or Alarm (looping sound until dismissed), sound picker, snooze 5/10 min, quiet days
+- [ ] Try Windows scheduled notifications (fire while the app is closed), fall back to the tray app
+
+## M3 — v0.3: Course editor
+
+- [ ] Add / edit / delete courses in the app, color picker, room and instructor
+- [ ] Drag to move or resize class blocks, clash warnings while editing
+- [ ] Several semesters + switcher
+
+## M4 — v0.4: Calendar and exams
+
+- [ ] Month and week calendar views
+- [ ] Events: Quiz, Midterm, Final, Assignment, Holiday, Personal, linked to courses
+- [ ] Several reminders per event (1 week, 1 day, 2 hours, custom); countdown chips on the main screen
+- [ ] Holidays silence class alarms
+- [ ] New `import` crate: `.ics` import/export (Google Calendar, Outlook)
+
+## M5 — v0.5: Attendance and "Can I skip?"
+
+- [ ] After each class: *"Were you there?"* notification with Attended / Absent / Cancelled
+- [ ] Ignored questions become *Unconfirmed* (never counted as absent); catch-up list on next open
+- [ ] Per-course limit (count or % of classes), lates (e.g. 3 lates = 1 absence), excused absences
+- [ ] "Can I skip?" panel with warnings near the limit
+
+## M6 — v0.6: Themes
+
+- [ ] Theme files (`.toml` in a `themes` folder) and built-ins: Default, Mica, OLED Black, Paper, High Contrast, Retro Pixel (unlocked with the Konami code)
+- [ ] Mica backdrop, Windows accent color
+- [ ] In-app theme editor, import/export
+
+## M7 — v1.0: Extras and release
+
+- [ ] Fun: daily pain meter 💀, weekend confetti, early-morning teasing lines, Konami code
+- [ ] Gap finder, compact always-on-top mini window, global show/hide hotkey, keyboard navigation
+- [ ] Export the week as a PNG wallpaper, print to PDF, Hijri date option
+- [ ] MSI installer + portable zip published on GitHub Releases when a `v*` tag is pushed
+- [ ] Full check on Windows 11, then release

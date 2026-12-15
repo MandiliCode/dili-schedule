@@ -1,0 +1,360 @@
+// The main screen's pieces: header, warning banner, status card, empty state, legend.
+
+import { Theme, ThemeChoice } from "theme.slint";
+import { App, Days, Words, CourseView, StatusKind } from "state.slint";
+import { Icon, Icons, IconButton, Segmented, Button } from "widgets.slint";
+
+component LiveDot inherits Rectangle {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.now;
+    drop-shadow-blur: 6px;
+    drop-shadow-color: Theme.now;
+}
+
+component Swatch inherits VerticalLayout {
+    in property <int> color;
+    alignment: center;
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        background: Theme.fill(root.color);
+        border-width: 1px;
+        border-color: Theme.ink(root.color);
+    }
+}
+
+component Brand inherits HorizontalLayout {
+    spacing: 12px;
+
+    if !Theme.rtl: logo := Image {
+        source: @image-url("../../assets/icon.png");
+        width: 34px;
+        height: 34px;
+        y: (parent.height - self.height) / 2;
+    }
+    VerticalLayout {
+        alignment: center;
+        Text {
+            text: "Dili Schedule";
+            color: Theme.text;
+            font-size: 18px;
+            font-weight: 700;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+        Text {
+            text: App.clash-count > 0
+                ? @tr("{} overlapping classes", App.clash-count)
+                : @tr("Today is {}", Days.long(App.today-weekday));
+            color: App.clash-count > 0 ? Theme.now : Theme.muted;
+            font-size: 12px;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+    }
+    if Theme.rtl: Image {
+        source: @image-url("../../assets/icon.png");
+        width: 34px;
+        height: 34px;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+component Tools inherits HorizontalLayout {
+    spacing: 6px;
+
+    VerticalLayout {
+        alignment: center;
+        Segmented {
+            width: 216px;
+            mirror: false;
+            options: [App.languages[0].name, App.languages[1].name, App.languages[2].name];
+            selected: App.language == App.languages[1].code ? 1 : App.language == App.languages[2].code ? 2 : 0;
+            picked(i) => { App.set-language(App.languages[i].code); }
+        }
+    }
+    IconButton {
+        icon: Icons.half-circle;
+        label: @tr("Switch light or dark mode");
+        clicked => { App.set-theme(Theme.dark ? ThemeChoice.light : ThemeChoice.dark); }
+    }
+    IconButton {
+        icon: Icons.settings;
+        label: @tr("Settings");
+        active: App.settings-open;
+        clicked => { App.settings-open = true; }
+    }
+}
+
+export component Header inherits HorizontalLayout {
+    height: 48px;
+    spacing: 12px;
+
+    if !Theme.rtl: Brand { }
+    if Theme.rtl: Tools { }
+    Rectangle { horizontal-stretch: 1; }
+    if !Theme.rtl: Tools { }
+    if Theme.rtl: Brand { }
+}
+
+export component WarningBanner inherits Rectangle {
+    background: Theme.warn-fill;
+    border-radius: Theme.radius-small;
+    min-height: lay.preferred-height;
+
+    lay := HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 6px;
+        spacing: 10px;
+
+        if !Theme.rtl: Icon { commands: Icons.alert; color: Theme.warn-ink; y: 12px; }
+        Text {
+            text: App.warning;
+            color: Theme.warn-ink;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-alignment: Theme.rtl ? right : left;
+            horizontal-stretch: 1;
+        }
+        if Theme.rtl: Icon { commands: Icons.alert; color: Theme.warn-ink; y: 12px; }
+        IconButton {
+            icon: Icons.close;
+            label: @tr("Dismiss");
+            clicked => { App.dismiss-warning(); }
+        }
+    }
+}
+
+// "Now: …" or "Next: …", or the tapped course's details.
+export component StatusCard inherits Rectangle {
+    property <bool> showing-course: App.picked >= 0 && App.picked < App.courses.length;
+    property <CourseView> course: showing-course ? App.courses[App.picked] : App.courses[App.status.course];
+    property <bool> live: !showing-course && App.status.kind == StatusKind.now;
+    property <string> when: App.status.days-ahead == 0 ? @tr("Today")
+        : App.status.days-ahead == 1 ? @tr("Tomorrow")
+        : Days.long(App.status.weekday);
+
+    min-height: max(92px, lay.preferred-height);
+    border-radius: Theme.radius;
+    background: showing-course ? Theme.fill(course.color) : Theme.surface;
+    border-width: 1px;
+    border-color: showing-course ? Theme.ink(course.color).transparentize(0.6) : Theme.line;
+    animate background, border-color { duration: Theme.medium; }
+
+    // Swallow clicks so tapping the card doesn't clear the focused course.
+    TouchArea { }
+
+    lay := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 16px;
+
+        if Theme.rtl: VerticalLayout {
+            alignment: center;
+            visible: !root.showing-course && App.status.kind != StatusKind.empty;
+            Text { text: root.big-value; color: Theme.text; font-size: 30px; font-weight: 600; horizontal-alignment: left; }
+            Text { text: root.big-caption; color: Theme.muted; font-size: 12px; horizontal-alignment: left; }
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+            alignment: center;
+            horizontal-stretch: 1;
+
+            // Small caps label: ● NOW / NEXT
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: Theme.rtl ? end : start;
+                visible: !root.showing-course;
+
+                if root.live && !Theme.rtl: VerticalLayout { alignment: center; LiveDot { } }
+                Text {
+                    text: App.status.kind == StatusKind.now ? @tr("NOW")
+                        : App.status.kind == StatusKind.next ? @tr("NEXT") : @tr("WELCOME");
+                    color: root.live ? Theme.now : Theme.muted;
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    letter-spacing: 1px;
+                }
+                if root.live && Theme.rtl: VerticalLayout { alignment: center; LiveDot { } }
+            }
+
+            Text {
+                text: App.status.kind == StatusKind.empty && !root.showing-course
+                    ? @tr("No classes yet")
+                    : root.course.code + "  ·  " + root.course.name;
+                color: root.showing-course ? Theme.ink(root.course.color) : Theme.text;
+                font-size: 18px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+
+            Text {
+                text: root.showing-course ? Words.course-meta(root.course)
+                    : App.status.kind == StatusKind.now ? @tr("{} min left · ends at {}", App.status.minutes-left, App.status.end)
+                    : App.status.kind == StatusKind.next ? @tr("{} at {}", root.when, App.status.start)
+                    : @tr("Load the sample schedule or add your own courses to get started.");
+                color: root.showing-course ? Theme.ink(root.course.color) : Theme.text-2;
+                opacity: root.showing-course ? 0.85 : 1;
+                font-size: 13px;
+                wrap: word-wrap;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+
+            // Tapped course: one line per weekly time slot.
+            if root.showing-course: VerticalLayout {
+                spacing: 2px;
+                padding-top: 4px;
+                for m in root.course.meetings: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: Theme.rtl ? end : start;
+                    if Theme.rtl && m.room != "": Text { text: m.room + "  ·"; color: Theme.ink(root.course.color); font-size: 13px; }
+                    if Theme.rtl: Text { text: m.time + "  ·"; color: Theme.ink(root.course.color); font-size: 13px; }
+                    for d in m.days: Text { text: Days.short(d); color: Theme.ink(root.course.color); font-size: 13px; font-weight: 600; }
+                    if !Theme.rtl: Text { text: "·  " + m.time; color: Theme.ink(root.course.color); font-size: 13px; }
+                    if !Theme.rtl && m.room != "": Text { text: "·  " + m.room; color: Theme.ink(root.course.color); font-size: 13px; }
+                }
+            }
+        }
+
+        if !Theme.rtl: VerticalLayout {
+            alignment: center;
+            visible: !root.showing-course && App.status.kind != StatusKind.empty;
+            Text { text: root.big-value; color: Theme.text; font-size: 30px; font-weight: 600; horizontal-alignment: right; }
+            Text { text: root.big-caption; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
+        }
+    }
+
+    // Right-hand figure: minutes left now, or the next class's start time.
+    property <string> big-value: App.status.kind == StatusKind.now ? App.status.minutes-left : App.status.start;
+    property <string> big-caption: App.status.kind == StatusKind.now ? @tr("min left") : root.when;
+}
+
+export component EmptyState inherits Rectangle {
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        padding: 32px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                border-radius: 18px;
+                background: Theme.accent-fill;
+                Icon { commands: Icons.calendar; color: Theme.accent; width: 30px; height: 30px; }
+            }
+        }
+        Text {
+            text: @tr("Your week is empty");
+            color: Theme.text;
+            font-size: 20px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: @tr("Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3.");
+                color: Theme.text-2;
+                font-size: 13.5px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                width: 460px;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            if Theme.rtl: Button {
+                icon: Icons.file;
+                text: @tr("Open schedule file");
+                clicked => { App.open-schedule-file(); }
+            }
+            Button {
+                primary: true;
+                icon: Icons.sparkles;
+                text: @tr("Load sample schedule");
+                clicked => { App.load-sample(); }
+            }
+            if !Theme.rtl: Button {
+                icon: Icons.file;
+                text: @tr("Open schedule file");
+                clicked => { App.open-schedule-file(); }
+            }
+        }
+    }
+}
+
+// Course list under the grid; tap one to focus it.
+export component Legend inherits Rectangle {
+    in property <length> available-width;
+    property <int> cols: max(1, floor(available-width / 270px));
+    property <length> item-w: available-width / cols;
+    property <length> item-h: 50px;
+
+    height: ceil(App.courses.length / cols) * item-h;
+
+    for c[i] in App.courses: Rectangle {
+        property <int> c-col: Math.mod(i, root.cols);
+        x: Theme.rtl ? root.width - (c-col + 1) * root.item-w : c-col * root.item-w;
+        y: floor(i / root.cols) * root.item-h;
+        width: root.item-w - 4px;
+        height: root.item-h - 4px;
+        border-radius: Theme.radius-small;
+        background: ta.has-hover ? Theme.line : transparent;
+        opacity: App.picked >= 0 && App.picked != i ? 0.35 : 1;
+        animate background { duration: Theme.fast; }
+        animate opacity { duration: Theme.medium; }
+        accessible-role: button;
+        accessible-label: c.code + " " + c.name;
+        accessible-action-default => { App.picked = App.picked == i ? -1 : i; }
+
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.picked = App.picked == i ? -1 : i; }
+        }
+
+        HorizontalLayout {
+            padding: 6px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+
+            if !Theme.rtl: Swatch { color: c.color; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: c.code + "  ·  " + c.name;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                    horizontal-alignment: Theme.rtl ? right : left;
+                }
+                Text {
+                    text: Words.course-meta(c);
+                    color: Theme.muted;
+                    font-size: 11.5px;
+                    overflow: elide;
+                    horizontal-alignment: Theme.rtl ? right : left;
+                }
+            }
+            if Theme.rtl: Swatch { color: c.color; }
+        }
+    }
+}
+

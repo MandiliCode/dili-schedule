@@ -1,0 +1,41 @@
+[package]
+name = "dili-schedule"
+description = "Dili Schedule — a sleek weekly class schedule for Windows 11"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "dili-schedule"
+path = "src/main.rs"
+
+[features]
+# Adds `--screenshot <file.png>`, used to check the UI in CI and in development.
+dev-screenshot = ["dep:png"]
+
+[dependencies]
+dili-core.workspace = true
+dili-i18n.workspace = true
+dili-storage.workspace = true
+jiff.workspace = true
+opener = "0.9"
+png = { version = "0.18", optional = true }
+slint.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+
+[build-dependencies]
+slint-build.workspace = true
+winresource = "0.1"
+
+[package.metadata.winresource]
+ProductName = "Dili Schedule"
+FileDescription = "Dili Schedule"
+LegalCopyright = "MIT License"
+
+[lints]
+workspace = true

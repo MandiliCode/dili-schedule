@@ -1,0 +1,25 @@
+//! Dili Schedule core: the data model and the schedule rules.
+//!
+//! Nothing here knows about the UI, files or Windows, so every rule can be
+//! unit-tested on its own. The app passes "now" in; this crate never reads a clock.
+
+#![forbid(unsafe_code)]
+
+mod model;
+mod schedule;
+mod time;
+
+pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule};
+pub use schedule::{Block, Clash, Status, clashes, hour_range, status};
+pub use time::{TimeOfDay, Weekday};
+
+/// Problems found when checking a schedule.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ScheduleError {
+    #[error("{course}: class ends ({end}) before it starts ({start})")]
+    EndBeforeStart { course: String, start: TimeOfDay, end: TimeOfDay },
+    #[error("{course}: meets on {day}, which is not one of the week's days")]
+    DayNotInWeek { course: String, day: Weekday },
+    #[error("{course}: a meeting has no days")]
+    NoDays { course: String },
+}

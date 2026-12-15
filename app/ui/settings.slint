@@ -1,0 +1,168 @@
+// Settings panel. Slides in from the end side (right, or left in Arabic).
+
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { Theme, ThemeChoice } from "theme.slint";
+import { App } from "state.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label } from "widgets.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> icon;
+    spacing: 10px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: Theme.rtl ? end : start;
+        if !Theme.rtl: Icon { commands: root.icon; color: Theme.muted; width: 16px; height: 16px; }
+        Text { text: root.title; color: Theme.muted; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; }
+        if Theme.rtl: Icon { commands: root.icon; color: Theme.muted; width: 16px; height: 16px; }
+    }
+    @children
+}
+
+export component SettingsSheet inherits Rectangle {
+    property <float> open: App.settings-open ? 1 : 0;
+    animate open { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    visible: open > 0.001;
+
+    // Dimmed backdrop; tap to close.
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.open;
+        TouchArea { clicked => { App.settings-open = false; } }
+    }
+
+    panel := Rectangle {
+        property <length> slide: (1 - root.open) * (self.width + 24px);
+        width: min(420px, root.width - 32px);
+        height: root.height - 24px;
+        y: 12px;
+        x: Theme.rtl ? 12px - slide : root.width - self.width - 12px + slide;
+        border-radius: 16px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        TouchArea { }  // keep clicks inside the panel
+
+        VerticalLayout {
+            padding-top: 16px;
+
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 12px;
+                height: 40px;
+
+                if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { App.settings-open = false; } }
+                Label { text: @tr("Settings"); font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { App.settings-open = false; } }
+            }
+
+            ScrollView {
+                VerticalLayout {
+                    padding: 22px;
+                    padding-top: 12px;
+                    spacing: 26px;
+
+                    Section {
+                        title: @tr("LANGUAGE");
+                        icon: Icons.globe;
+                        Segmented {
+                            mirror: false;
+                            options: [App.languages[0].name, App.languages[1].name, App.languages[2].name];
+                            selected: App.language == App.languages[1].code ? 1 : App.language == App.languages[2].code ? 2 : 0;
+                            picked(i) => { App.set-language(App.languages[i].code); }
+                        }
+                        if App.language == "ar": HorizontalLayout {
+                            spacing: 12px;
+                            if Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: App.arabic-digits; toggled(on) => { App.set-arabic-digits(on); } } }
+                            Label { text: @tr("Arabic-Indic digits (٠١٢٣)"); font-size: 14px; horizontal-stretch: 1; }
+                            if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: App.arabic-digits; toggled(on) => { App.set-arabic-digits(on); } } }
+                        }
+                    }
+
+                    Section {
+                        title: @tr("APPEARANCE");
+                        icon: Icons.half-circle;
+                        Segmented {
+                            options: [@tr("System"), @tr("Light"), @tr("Dark")];
+                            selected: Theme.choice == ThemeChoice.light ? 1 : Theme.choice == ThemeChoice.dark ? 2 : 0;
+                            picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
+                        }
+                        Label { text: @tr("More themes are coming in version 0.6."); color: Theme.muted; font-size: 12px; }
+                    }
+
+                    Section {
+                        title: @tr("TIME FORMAT");
+                        icon: Icons.clock;
+                        Segmented {
+                            options: [@tr("Auto"), App.example-12h, App.example-24h];
+                            selected: App.time-format;
+                            picked(i) => { App.set-time-format(i); }
+                        }
+                    }
+
+                    Section {
+                        title: @tr("STUDY WEEK");
+                        icon: Icons.calendar;
+                        Segmented {
+                            options: [@tr("Sun – Thu"), @tr("Mon – Fri"), @tr("Mon – Sat")];
+                            selected: App.week-preset;
+                            picked(i) => { App.set-week-preset(i); }
+                        }
+                    }
+
+                    Section {
+                        title: @tr("SCHEDULE FILE");
+                        icon: Icons.file;
+                        Label {
+                            text: @tr("Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload.");
+                            color: Theme.text-2;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: Theme.rtl ? end : start;
+                            if Theme.rtl: Button { icon: Icons.folder; text: @tr("Folder"); clicked => { App.open-data-folder(); } }
+                            if Theme.rtl: Button { icon: Icons.reload; text: @tr("Reload"); clicked => { App.reload-schedule(); } }
+                            Button { icon: Icons.file; text: @tr("Open"); clicked => { App.open-schedule-file(); } }
+                            if !Theme.rtl: Button { icon: Icons.reload; text: @tr("Reload"); clicked => { App.reload-schedule(); } }
+                            if !Theme.rtl: Button { icon: Icons.folder; text: @tr("Folder"); clicked => { App.open-data-folder(); } }
+                        }
+                        Label {
+                            text: (App.portable ? @tr("Portable mode") + "  ·  " : "") + App.data-dir;
+                            color: Theme.muted;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Section {
+                        title: @tr("WELCOME TOUR");
+                        icon: Icons.sparkles;
+                        HorizontalLayout {
+                            alignment: Theme.rtl ? end : start;
+                            Button {
+                                text: @tr("Show it again");
+                                clicked => {
+                                    App.settings-open = false;
+                                    App.show-welcome = true;
+                                }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 8px;
+                        Label { text: "Dili Schedule " + App.version; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: center; }
+                        HorizontalLayout { alignment: center; AboutSlint { max-width: 220px; } }
+                    }
+                }
+            }
+        }
+    }
+}

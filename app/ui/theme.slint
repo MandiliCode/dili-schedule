@@ -1,0 +1,55 @@
+// Colors, sizes and fonts. Every screen reads from here, so changing a value
+// restyles the whole app. Full theme files (Paper, OLED Black, …) build on this in v0.6.
+
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeChoice { system, light, dark }
+
+export global Theme {
+    in-out property <ThemeChoice> choice: ThemeChoice.system;
+    out property <bool> dark: choice == ThemeChoice.system ? Palette.color-scheme == ColorScheme.dark : choice == ThemeChoice.dark;
+
+    // Right-to-left layout (Arabic).
+    in property <bool> rtl: false;
+    in property <string> font-family: "";
+
+    // Page colors
+    out property <color> bg: dark ? #131313 : #f6f6f4;
+    out property <color> surface: dark ? #1c1c1b : #ffffff;
+    out property <color> surface-2: dark ? #262624 : #efeeea;
+    out property <color> text: dark ? #f0efec : #0b0b0b;
+    out property <color> text-2: dark ? #c3c2b7 : #52514e;
+    out property <color> muted: dark ? #8f8d86 : #898781;
+    out property <color> line: dark ? #ffffff17 : #0b0b0b12;
+    out property <color> line-strong: dark ? #ffffff2e : #0b0b0b29;
+    out property <color> accent: dark ? #a99ff0 : #4a3aa7;
+    out property <color> accent-fill: dark ? #241c58 : #e6e2fe;
+    out property <color> on-accent: dark ? #120d33 : #ffffff;
+    out property <color> now: #e5484d;
+    out property <color> warn-fill: dark ? #3a2a05 : #fdf1d3;
+    out property <color> warn-ink: dark ? #f0bf5a : #6e4a00;
+    out property <color> scrim: dark ? #000000a0 : #0b0b0b55;
+    out property <color> shadow: dark ? #00000080 : #0b0b0b26;
+
+    // Course colors, in the same order as `CourseColor::ALL` in the core crate:
+    // gray, violet, aqua, orange, magenta, blue, yellow, green, red.
+    out property <[color]> fill-light: [#f0efec, #dfdbfd, #bfebdb, #f7d8cb, #f9d4e2, #cde2fb, #f9dca4, #d3efc2, #fbd3d0];
+    out property <[color]> fill-dark: [#242423, #221a52, #04302a, #3c1709, #3f1123, #062550, #362003, #13300b, #42110e];
+    out property <[color]> ink-light: [#52514e, #4a3aa7, #065f49, #863311, #862a4c, #184f95, #734500, #2c6612, #9a2420];
+    out property <[color]> ink-dark: [#c3c2b7, #aaa0f0, #3bbd8c, #ec835a, #e87ba4, #6da7ec, #e0a12a, #7ccc54, #f07a72];
+
+    public pure function fill(i: int) -> color {
+        return dark ? fill-dark[i] : fill-light[i];
+    }
+
+    public pure function ink(i: int) -> color {
+        return dark ? ink-dark[i] : ink-light[i];
+    }
+
+    // Shapes and motion
+    out property <length> radius: 12px;
+    out property <length> radius-small: 8px;
+    out property <duration> fast: 150ms;
+    out property <duration> medium: 260ms;
+    out property <duration> slow: 450ms;
+}

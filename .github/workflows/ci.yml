@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Format · lint · test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev xvfb
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Lints
+        run: cargo clippy --workspace --all-targets --features dili-schedule/dev-screenshot -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Translations complete
+        run: python3 scripts/check_translations.py
+      - name: Screenshots
+        run: bash scripts/screenshots.sh screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/*.png
+
+  dependencies:
+    name: Dependency audit (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Lints (Windows-only code)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Build release
+        run: cargo build --release -p dili-schedule
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/portable | Out-Null
+          Copy-Item target/release/dili-schedule.exe "dist/Dili Schedule.exe"
+          Copy-Item target/release/dili-schedule.exe "dist/portable/Dili Schedule.exe"
+          Set-Content -Path dist/portable/portable.txt -Value "This file makes Dili Schedule keep its data in the 'data' folder next to it. Delete it to use %APPDATA% instead."
+          Compress-Archive -Path dist/portable/* -DestinationPath dist/dili-schedule-portable-windows-x64.zip
+          Get-ChildItem dist | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dili-schedule-windows-x64
+          path: |
+            dist/Dili Schedule.exe
+            dist/dili-schedule-portable-windows-x64.zip

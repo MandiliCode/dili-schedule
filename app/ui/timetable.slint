@@ -1,0 +1,222 @@
+// The weekly grid: one column per day, one row per hour, class blocks on top.
+// Hours size themselves to the window height (scrolls if they don't fit).
+
+import { Theme } from "theme.slint";
+import { App, Days, BlockView, CourseView } from "state.slint";
+
+component ClassBlock inherits Rectangle {
+    in property <BlockView> block;
+    in property <CourseView> course;
+    in property <int> index;
+    in property <bool> dimmed;
+    in property <bool> focused;
+    callback clicked;
+
+    // Pop-in when first shown, staggered by index.
+    property <bool> appeared;
+    property <float> pop: appeared ? 1 : 0;
+    animate pop { duration: Theme.slow; delay: root.index * 20ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    init => { appeared = true; }
+
+    property <float> dim: dimmed ? 0.22 : 1;
+    animate dim { duration: Theme.medium; }
+    property <length> lift: ta.has-hover ? 2px : 0px;
+    animate lift { duration: Theme.fast; easing: ease-out; }
+
+    opacity: pop * dim;
+    accessible-role: button;
+    accessible-label: course.code + " " + course.name + " " + block.time;
+    accessible-action-default => { root.clicked(); }
+
+    card := Rectangle {
+        y: (1 - root.pop) * 10px - root.lift;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 8px;
+        background: Theme.fill(root.course.color);
+        border-width: root.block.clash ? 1.5px : 1px;
+        border-color: root.block.clash ? Theme.now : Theme.ink(root.course.color).transparentize(0.65);
+        drop-shadow-blur: ta.has-hover || root.focused ? 14px : 0px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: ta.has-hover || root.focused ? Theme.ink(root.course.color).transparentize(0.65) : transparent;
+        clip: true;
+        animate background, border-color, drop-shadow-blur, drop-shadow-color { duration: Theme.medium; }
+
+        VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 1px;
+            alignment: start;
+
+            Text {
+                text: root.course.code;
+                color: Theme.ink(root.course.color);
+                font-size: 12.5px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+            if root.height > 36px && root.width > 60px: Text {
+                text: root.block.time;
+                color: Theme.ink(root.course.color);
+                font-size: 11px;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+            if root.height > 54px && root.block.room != "": Text {
+                text: root.block.room;
+                color: Theme.ink(root.course.color);
+                opacity: 0.75;
+                font-size: 11px;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+        }
+
+        // Red dot in the corner when this class overlaps another.
+        if root.block.clash: Rectangle {
+            x: Theme.rtl ? 5px : parent.width - 13px;
+            y: 5px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.now;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Timetable inherits Rectangle {
+    property <int> hours: max(1, App.last-hour - App.first-hour);
+    property <int> columns: max(1, App.week.length);
+    property <length> label-w: 58px;
+    property <length> header-h: 40px;
+    property <length> pad: 8px;   // room above the first hour line for its label
+    property <length> hour-h: clamp((self.height - header-h - 2 * pad) / hours, 48px, 86px);
+    property <length> body-h: hours * hour-h + 2 * pad;
+    property <length> col-w: (self.width - label-w) / columns;
+
+    pure function col-x(c: int) -> length {
+        return Theme.rtl ? self.width - label-w - (c + 1) * col-w : label-w + c * col-w;
+    }
+    pure function time-y(minutes: int) -> length {
+        return pad + (minutes - App.first-hour * 60) / 60 * hour-h;
+    }
+
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    animate background { duration: Theme.medium; }
+
+    // Day names; today gets a filled pill.
+    for day[i] in App.week: Rectangle {
+        x: root.col-x(i);
+        y: 0;
+        width: root.col-w;
+        height: root.header-h;
+
+        Rectangle {
+            width: day-text.preferred-width + 22px;
+            height: 26px;
+            border-radius: 13px;
+            background: Theme.text;
+            opacity: i == App.today-column ? 1 : 0;
+            animate opacity { duration: Theme.medium; }
+        }
+        day-text := Text {
+            text: Days.short(day);
+            color: i == App.today-column ? Theme.bg : Theme.text-2;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+    Rectangle {
+        y: root.header-h - 1px;
+        height: 1px;
+        background: Theme.line-strong;
+    }
+
+    Flickable {
+        y: root.header-h;
+        height: parent.height - root.header-h;
+        content-height: max(self.height, root.body-h);
+        interactive: root.body-h > self.height;
+
+        // Today's column is tinted.
+        if App.today-column >= 0: Rectangle {
+            x: root.col-x(App.today-column);
+            width: root.col-w;
+            height: max(parent.content-height, root.body-h);
+            background: Theme.accent.with-alpha(Theme.dark ? 0.07 : 0.04);
+        }
+
+        for h in root.hours + 1: Rectangle {
+            x: Theme.rtl ? 0 : root.label-w;
+            y: root.pad + h * root.hour-h;
+            width: root.width - root.label-w;
+            height: 1px;
+            background: Theme.line;
+        }
+
+        for c in root.columns: Rectangle {
+            x: Theme.rtl ? root.col-x(c) + root.col-w - 1px : root.col-x(c);
+            width: 1px;
+            height: max(parent.content-height, root.body-h);
+            background: Theme.line;
+        }
+
+        for label[h] in App.hour-labels: Text {
+            x: Theme.rtl ? root.width - root.label-w + 8px : 0;
+            y: root.pad + h * root.hour-h - 8px;
+            width: root.label-w - 10px;
+            height: 16px;
+            text: label;
+            color: Theme.muted;
+            font-size: 11px;
+            horizontal-alignment: Theme.rtl ? left : right;
+            vertical-alignment: center;
+        }
+
+        for b[i] in App.blocks: ClassBlock {
+            x: root.col-x(b.column) + 3px;
+            y: root.time-y(b.start) + 1px;
+            width: root.col-w - 6px;
+            height: (b.end - b.start) / 60 * root.hour-h - 2px;
+            block: b;
+            course: App.courses[b.course];
+            index: i;
+            dimmed: App.picked >= 0 && App.picked != b.course;
+            focused: App.picked == b.course;
+            clicked => { App.picked = App.picked == b.course ? -1 : b.course; }
+        }
+
+        // The live "now" line in today's column.
+        if App.today-column >= 0 && App.now-minutes >= App.first-hour * 60 && App.now-minutes <= App.last-hour * 60: Rectangle {
+            x: root.col-x(App.today-column);
+            y: root.time-y(App.now-minutes) - 1px;
+            width: root.col-w;
+            height: 2px;
+            background: Theme.now;
+            animate y { duration: 800ms; easing: ease-in-out; }
+
+            Rectangle {
+                x: Theme.rtl ? parent.width - 5px : -5px;
+                y: -4px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: Theme.now;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: Theme.now;
+            }
+        }
+    }
+}

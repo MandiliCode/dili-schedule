@@ -1,0 +1,251 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "{} overlapping classes"
+msgstr "{} kelas bentrok"
+
+msgid "Today is {}"
+msgstr "Hari ini {}"
+
+msgid "Switch light or dark mode"
+msgstr "Ganti mode terang atau gelap"
+
+msgid "Settings"
+msgstr "Pengaturan"
+
+msgid "Dismiss"
+msgstr "Abaikan"
+
+msgid "Today"
+msgstr "Hari ini"
+
+msgid "Tomorrow"
+msgstr "Besok"
+
+msgid "NOW"
+msgstr "SEKARANG"
+
+msgid "NEXT"
+msgstr "BERIKUTNYA"
+
+msgid "WELCOME"
+msgstr "SELAMAT DATANG"
+
+msgid "No classes yet"
+msgstr "Belum ada kelas"
+
+msgid "{} min left · ends at {}"
+msgstr "{} menit lagi · selesai pukul {}"
+
+msgid "{} at {}"
+msgstr "{} pukul {}"
+
+msgid "Load the sample schedule or add your own courses to get started."
+msgstr "Muat jadwal contoh atau tambahkan mata kuliahmu untuk memulai."
+
+msgid "min left"
+msgstr "menit lagi"
+
+msgid "Your week is empty"
+msgstr "Minggumu masih kosong"
+
+msgid "Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3."
+msgstr "Coba jadwal contoh untuk melihat cara kerjanya, atau tambahkan mata kuliahmu ke schedule.toml. Editor mata kuliah di dalam aplikasi hadir di versi 0.3."
+
+msgid "Load sample schedule"
+msgstr "Muat jadwal contoh"
+
+msgid "Open schedule file"
+msgstr "Buka file jadwal"
+
+msgid "Close"
+msgstr "Tutup"
+
+msgid "LANGUAGE"
+msgstr "BAHASA"
+
+msgid "Arabic-Indic digits (٠١٢٣)"
+msgstr "Angka Arab-Indik (٠١٢٣)"
+
+msgid "APPEARANCE"
+msgstr "TAMPILAN"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Light"
+msgstr "Terang"
+
+msgid "Dark"
+msgstr "Gelap"
+
+msgid "More themes are coming in version 0.6."
+msgstr "Tema lainnya hadir di versi 0.6."
+
+msgid "TIME FORMAT"
+msgstr "FORMAT WAKTU"
+
+msgid "Auto"
+msgstr "Otomatis"
+
+msgid "STUDY WEEK"
+msgstr "MINGGU KULIAH"
+
+msgid "Sun – Thu"
+msgstr "Min – Kam"
+
+msgid "Mon – Fri"
+msgstr "Sen – Jum"
+
+msgid "Mon – Sat"
+msgstr "Sen – Sab"
+
+msgid "SCHEDULE FILE"
+msgstr "FILE JADWAL"
+
+msgid "Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload."
+msgstr "Sampai editor mata kuliah hadir (versi 0.3), ubah schedule.toml dengan editor teks apa saja, lalu tekan Muat ulang."
+
+msgid "Open"
+msgstr "Buka"
+
+msgid "Reload"
+msgstr "Muat ulang"
+
+msgid "Folder"
+msgstr "Folder"
+
+msgid "Portable mode"
+msgstr "Mode portabel"
+
+msgid "WELCOME TOUR"
+msgstr "TUR SAMBUTAN"
+
+msgid "Show it again"
+msgstr "Tampilkan lagi"
+
+msgid "Sun"
+msgstr "Min"
+
+msgid "Mon"
+msgstr "Sen"
+
+msgid "Tue"
+msgstr "Sel"
+
+msgid "Wed"
+msgstr "Rab"
+
+msgid "Thu"
+msgstr "Kam"
+
+msgid "Fri"
+msgstr "Jum"
+
+msgid "Sat"
+msgstr "Sab"
+
+msgid "Sunday"
+msgstr "Minggu"
+
+msgid "Monday"
+msgstr "Senin"
+
+msgid "Tuesday"
+msgstr "Selasa"
+
+msgid "Wednesday"
+msgstr "Rabu"
+
+msgid "Thursday"
+msgstr "Kamis"
+
+msgid "Friday"
+msgstr "Jumat"
+
+msgid "Saturday"
+msgstr "Sabtu"
+
+msgid "CRN {}"
+msgstr "CRN {}"
+
+msgid "Section {}"
+msgstr "Kelas {}"
+
+msgid "{} units"
+msgstr "{} SKS"
+
+msgid "Back"
+msgstr "Kembali"
+
+msgid "Open my schedule"
+msgstr "Buka jadwalku"
+
+msgid "Next"
+msgstr "Lanjut"
+
+msgid "Welcome to Dili Schedule"
+msgstr "Selamat datang di Dili Schedule"
+
+msgid "Your week at a glance. Let's set things up. It takes less than a minute."
+msgstr "Seluruh minggumu dalam sekali lihat. Yuk siapkan, kurang dari semenit."
+
+msgid "Choose your language"
+msgstr "Pilih bahasamu"
+
+msgid "Make it yours"
+msgstr "Sesuaikan gayamu"
+
+msgid "Pick a look. You can change it any time in Settings."
+msgstr "Pilih tampilan. Kamu bisa mengubahnya kapan saja di Pengaturan."
+
+msgid "Follows Windows"
+msgstr "Mengikuti Windows"
+
+msgid "Time format"
+msgstr "Format waktu"
+
+msgid "Your study week"
+msgstr "Minggu kuliahmu"
+
+msgid "Which days do you have classes?"
+msgstr "Di hari apa saja kamu ada kelas?"
+
+msgid "Start with"
+msgstr "Mulai dengan"
+
+msgid "My schedule"
+msgstr "Jadwalku"
+
+msgid "Keep my current courses"
+msgstr "Pertahankan mata kuliahku sekarang"
+
+msgid "Sample schedule"
+msgstr "Jadwal contoh"
+
+msgid "See how everything works"
+msgstr "Lihat cara kerjanya"
+
+msgid "Empty schedule"
+msgstr "Jadwal kosong"
+
+msgid "Add my own courses"
+msgstr "Tambah mata kuliah sendiri"
+
+msgid "You're all set!"
+msgstr "Semua siap!"
+
+msgid "Tap a class or a course to focus on it. Tap again to go back."
+msgstr "Ketuk kelas atau mata kuliah untuk fokus padanya. Ketuk lagi untuk kembali."
+
+msgid "The red line shows the current time."
+msgstr "Garis merah menunjukkan waktu sekarang."
+
+msgid "Change language, theme and more in Settings."
+msgstr "Ubah bahasa, tema, dan lainnya di Pengaturan."
+
+msgid "Coming next: reminders before class, an exam calendar and themes."
+msgstr "Selanjutnya: pengingat sebelum kelas, kalender ujian, dan tema."

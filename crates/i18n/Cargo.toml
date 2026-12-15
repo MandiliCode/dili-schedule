@@ -1,0 +1,13 @@
+[package]
+name = "dili-i18n"
+description = "Languages, time and number formatting for Dili Schedule"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sys-locale = "0.3"
+
+[lints]
+workspace = true

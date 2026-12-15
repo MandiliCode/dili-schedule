@@ -1,0 +1,314 @@
+// First-run welcome tour: language → appearance → study week & starting schedule → done.
+// Every choice applies immediately, so the tour itself switches language and theme live.
+
+import { Theme, ThemeChoice } from "theme.slint";
+import { App } from "state.slint";
+import { Icon, Icons, Button, Segmented, ChoiceCard, Label } from "widgets.slint";
+
+// A tiny window drawing used on the theme cards.
+component ThemePreview inherits Rectangle {
+    in property <bool> dark-look;
+    in property <bool> split;   // half light, half dark ("System")
+
+    height: 64px;
+    border-radius: 8px;
+    clip: true;
+    background: dark-look ? #151515 : #f6f6f4;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+
+    if split: Rectangle {
+        x: parent.width / 2;
+        width: parent.width / 2;
+        background: #151515;
+    }
+    for i in 3: Rectangle {
+        x: 10px + i * (parent.width - 20px) / 3;
+        y: 12px + Math.mod(i, 2) * 10px;
+        width: (parent.width - 20px) / 3 - 6px;
+        height: 26px + i * 4px;
+        border-radius: 4px;
+        background: (root.split ? (self.x > root.width / 2) : root.dark-look)
+            ? Theme.fill-dark[i + 1] : Theme.fill-light[i + 1];
+    }
+}
+
+component Page inherits Rectangle {
+    in property <int> index;
+    in property <int> step;
+    in property <string> heading;
+    in property <string> intro;
+
+    property <float> dir: Theme.rtl ? -1 : 1;
+    x: (index - step) * self.width * dir;
+    opacity: index == step ? 1 : 0;
+    animate x { duration: Theme.slow; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    animate opacity { duration: Theme.medium; }
+
+    VerticalLayout {
+        padding: 34px;
+        padding-bottom: 8px;
+        spacing: 18px;
+        alignment: start;
+
+        VerticalLayout {
+            spacing: 6px;
+            Label { text: root.heading; font-size: 24px; font-weight: 700; wrap: word-wrap; }
+            if root.intro != "": Label { text: root.intro; color: Theme.text-2; font-size: 14px; wrap: word-wrap; }
+        }
+        @children
+    }
+}
+
+component Dot inherits VerticalLayout {
+    alignment: start;
+    padding-top: 7px;
+    Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.accent; }
+}
+
+
+component Tip inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 10px;
+    if !Theme.rtl: Dot { }
+    Label { text: root.text; color: Theme.text-2; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+    if Theme.rtl: Dot { }
+}
+
+
+component BackButton inherits VerticalLayout {
+    in-out property <int> step;
+    alignment: center;
+    width: 110px;
+    Button {
+        text: @tr("Back");
+        icon: Theme.rtl ? Icons.forward : Icons.back;
+        enabled: root.step > 0;
+        opacity: root.step > 0 ? 1 : 0;
+        clicked => { root.step -= 1; }
+    }
+}
+
+
+component NextButton inherits VerticalLayout {
+    in-out property <int> step;
+    in property <int> last-step;
+    in property <int> start-choice;
+    alignment: center;
+    width: 190px;
+    Button {
+        primary: true;
+        text: root.step == root.last-step ? @tr("Open my schedule") : @tr("Next");
+        clicked => {
+            if root.step < root.last-step {
+                root.step += 1;
+            } else {
+                App.finish-welcome(root.start-choice);
+            }
+        }
+    }
+}
+
+export component Welcome inherits Rectangle {
+    in-out property <int> step <=> App.welcome-step;
+    // 0 = keep current schedule, 1 = sample, 2 = empty
+    in-out property <int> start-choice: App.courses.length > 0 ? 0 : 1;
+    property <int> last-step: 3;
+
+    property <bool> active: App.show-welcome;
+    changed active => {
+        if active {
+            step = 0;
+            start-choice = App.courses.length > 0 ? 0 : 1;
+        }
+    }
+
+    property <float> shown: App.show-welcome ? 1 : 0;
+    animate shown { duration: Theme.slow; easing: ease-in-out; }
+    visible: shown > 0.001;
+    opacity: shown;
+    background: Theme.bg;
+
+    TouchArea { }  // block the app behind
+
+    // Soft color shapes in the background.
+    for i in 4: Rectangle {
+        x: Math.mod(i, 2) == 0 ? -60px + i * 30px : root.width - 220px - i * 20px;
+        y: i < 2 ? -50px + i * 40px : root.height - 200px + i * 10px;
+        width: 260px - i * 20px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.fill(i + 1);
+        opacity: Theme.dark ? 0.55 : 0.7;
+    }
+
+    card := Rectangle {
+        width: min(640px, root.width - 48px);
+        height: min(540px, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.shown) * 20px;
+        border-radius: 22px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        pages := Rectangle {
+            y: 0;
+            height: parent.height - 80px;
+
+            // 1. Welcome + language
+            Page {
+                index: 0;
+                step: root.step;
+                heading: @tr("Welcome to Dili Schedule");
+                intro: @tr("Your week at a glance. Let's set things up. It takes less than a minute.");
+
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../assets/icon.png");
+                        width: 92px;
+                        height: 92px;
+                    }
+                }
+                Label { text: @tr("Choose your language"); font-size: 14px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 74px;
+                    for lang[i] in App.languages: ChoiceCard {
+                        title: lang.name;
+                        selected: App.language == lang.code;
+                        clicked => { App.set-language(lang.code); }
+                    }
+                }
+            }
+
+            // 2. Appearance
+            Page {
+                index: 1;
+                step: root.step;
+                heading: @tr("Make it yours");
+                intro: @tr("Pick a look. You can change it any time in Settings.");
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    for kind in Theme.rtl ? [2, 1, 0] : [0, 1, 2]: ChoiceCard {
+                        property <ThemeChoice> value: kind == 1 ? ThemeChoice.light : kind == 2 ? ThemeChoice.dark : ThemeChoice.system;
+                        title: kind == 1 ? @tr("Light") : kind == 2 ? @tr("Dark") : @tr("System");
+                        subtitle: kind == 0 ? @tr("Follows Windows") : "";
+                        selected: Theme.choice == self.value;
+                        clicked => { App.set-theme(self.value); }
+                        ThemePreview { split: kind == 0; dark-look: kind == 2; }
+                    }
+                }
+                Label { text: @tr("Time format"); font-size: 14px; font-weight: 600; }
+                Segmented {
+                    options: [@tr("Auto"), App.example-12h, App.example-24h];
+                    selected: App.time-format;
+                    picked(i) => { App.set-time-format(i); }
+                }
+            }
+
+            // 3. Week + starting schedule
+            Page {
+                index: 2;
+                step: root.step;
+                heading: @tr("Your study week");
+                intro: @tr("Which days do you have classes?");
+
+                Segmented {
+                    options: [@tr("Sun – Thu"), @tr("Mon – Fri"), @tr("Mon – Sat")];
+                    selected: App.week-preset;
+                    picked(i) => { App.set-week-preset(i); }
+                }
+                Label { text: @tr("Start with"); font-size: 14px; font-weight: 600; }
+                // 0 = keep current, 1 = sample, 2 = empty (mirrored for right-to-left)
+                HorizontalLayout {
+                    spacing: 10px;
+                    for kind in App.courses.length > 0
+                        ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2])
+                        : (Theme.rtl ? [2, 1] : [1, 2]): ChoiceCard {
+                        title: kind == 0 ? @tr("My schedule") : kind == 1 ? @tr("Sample schedule") : @tr("Empty schedule");
+                        subtitle: kind == 0 ? @tr("Keep my current courses") : kind == 1 ? @tr("See how everything works") : @tr("Add my own courses");
+                        selected: root.start-choice == kind;
+                        clicked => { root.start-choice = kind; }
+                        HorizontalLayout {
+                            alignment: center;
+                            Icon {
+                                commands: kind == 0 ? Icons.check : kind == 1 ? Icons.sparkles : Icons.calendar;
+                                color: Theme.accent;
+                                width: 26px;
+                                height: 26px;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Done
+            Page {
+                index: 3;
+                step: root.step;
+                heading: @tr("You're all set!");
+                intro: "";
+
+                HorizontalLayout {
+                    alignment: center;
+                    height: 96px;
+                    Rectangle {
+                        width: root.step == 3 ? 84px : 40px;
+                        height: self.width;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        background: Theme.accent;
+                        opacity: root.step == 3 ? 1 : 0;
+                        animate width { duration: 600ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                        animate opacity { duration: Theme.medium; }
+                        Icon { commands: Icons.check; color: Theme.on-accent; width: parent.width * 0.5; height: self.width; stroke-width: 2.6px; }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 10px;
+                    Tip { text: @tr("Tap a class or a course to focus on it. Tap again to go back."); }
+                    Tip { text: @tr("The red line shows the current time."); }
+                    Tip { text: @tr("Change language, theme and more in Settings."); }
+                    Tip { text: @tr("Coming next: reminders before class, an exam calendar and themes."); }
+                }
+            }
+        }
+
+        // Footer: back · progress dots · next
+        footer := HorizontalLayout {
+            y: parent.height - 80px;
+            height: 80px;
+            padding-left: 28px;
+            padding-right: 28px;
+            spacing: 12px;
+
+            if !Theme.rtl: BackButton { step <=> root.step; }
+            if Theme.rtl: NextButton { step <=> root.step; last-step: root.last-step; start-choice: root.start-choice; }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                horizontal-stretch: 1;
+                for i in root.last-step + 1: Rectangle {
+                    property <int> pos: Theme.rtl ? root.last-step - i : i;
+                    width: pos == root.step ? 22px : 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: pos == root.step ? Theme.accent : Theme.line-strong;
+                    animate width, background { duration: Theme.medium; easing: ease-out; }
+                }
+            }
+
+            if !Theme.rtl: NextButton { step <=> root.step; last-step: root.last-step; start-choice: root.start-choice; }
+            if Theme.rtl: BackButton { step <=> root.step; }
+        }
+    }
+}
