@@ -1,4 +1,4 @@
-// Settings panel. Slides in from the end side (right, or left in Arabic).
+// Settings panel. Always slides in from the right.
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
@@ -37,7 +37,7 @@ export component SettingsSheet inherits Rectangle {
         width: min(420px, root.width - 32px);
         height: root.height - 24px;
         y: 12px;
-        x: Theme.rtl ? 12px - slide : root.width - self.width - 12px + slide;
+        x: root.width - self.width - 12px + slide;
         border-radius: 16px;
         background: Theme.surface;
         border-width: 1px;
@@ -156,9 +156,22 @@ export component SettingsSheet inherits Rectangle {
                         }
                     }
 
-                    VerticalLayout {
-                        spacing: 8px;
-                        Label { text: "Dili Schedule " + App.version; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: center; }
+                    Section {
+                        title: @tr("ABOUT");
+                        icon: Icons.info;
+                        Label {
+                            text: "Dili Schedule " + App.version + "  ·  " + @tr("Free and open source (MIT license)");
+                            color: Theme.text-2;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: Theme.rtl ? end : start;
+                            if Theme.rtl: Button { text: @tr("Report a problem"); clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule/issues/new/choose"); } }
+                            Button { icon: Icons.github; text: "GitHub"; clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule"); } }
+                            if !Theme.rtl: Button { text: @tr("Report a problem"); clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule/issues/new/choose"); } }
+                        }
                         HorizontalLayout { alignment: center; AboutSlint { max-width: 220px; } }
                     }
                 }

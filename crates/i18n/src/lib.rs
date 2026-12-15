@@ -20,12 +20,77 @@ pub struct Language {
     pub uses_24h: bool,
     pub am: &'static str,
     pub pm: &'static str,
+    /// Gregorian month names, January first.
+    pub months: [&'static str; 12],
 }
 
 pub const LANGUAGES: [Language; 3] = [
-    Language { code: "en", native_name: "English", right_to_left: false, uses_24h: false, am: "AM", pm: "PM" },
-    Language { code: "ar", native_name: "العربية", right_to_left: true, uses_24h: false, am: "ص", pm: "م" },
-    Language { code: "id", native_name: "Indonesia", right_to_left: false, uses_24h: true, am: "AM", pm: "PM" },
+    Language {
+        code: "en",
+        native_name: "English",
+        right_to_left: false,
+        uses_24h: false,
+        am: "AM",
+        pm: "PM",
+        months: [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
+    },
+    Language {
+        code: "ar",
+        native_name: "العربية",
+        right_to_left: true,
+        uses_24h: false,
+        am: "ص",
+        pm: "م",
+        months: [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر",
+        ],
+    },
+    Language {
+        code: "id",
+        native_name: "Indonesia",
+        right_to_left: false,
+        uses_24h: true,
+        am: "AM",
+        pm: "PM",
+        months: [
+            "Januari",
+            "Februari",
+            "Maret",
+            "April",
+            "Mei",
+            "Juni",
+            "Juli",
+            "Agustus",
+            "September",
+            "Oktober",
+            "November",
+            "Desember",
+        ],
+    },
 ];
 
 /// The language with this code, or English.
@@ -96,6 +161,12 @@ impl Format {
         self.digits(&text)
     }
 
+    /// "15 December 2026" / "15 ديسمبر 2026" / "15 Desember 2026". `month` is 1–12.
+    pub fn date(&self, year: i32, month: u8, day: u8) -> String {
+        let name = self.language.months[(month.clamp(1, 12) - 1) as usize];
+        self.digits(&format!("{day} {name} {year}"))
+    }
+
     pub fn number(&self, n: i64) -> String {
         self.digits(&n.to_string())
     }
@@ -142,6 +213,13 @@ mod tests {
         assert_eq!(en.range(660, 735), "11:00 AM – 12:15 PM");
         assert_eq!(Format::new("id", None, false).range(480, 530), "08:00 – 08:50");
         assert_eq!(Format::new("ar", None, true).range(780, 830), "١:٠٠ – ١:٥٠ م");
+    }
+
+    #[test]
+    fn formats_dates() {
+        assert_eq!(Format::new("en", None, false).date(2026, 12, 15), "15 December 2026");
+        assert_eq!(Format::new("id", None, false).date(2026, 3, 1), "1 Maret 2026");
+        assert_eq!(Format::new("ar", None, true).date(2026, 12, 15), "١٥ ديسمبر ٢٠٢٦");
     }
 
     #[test]

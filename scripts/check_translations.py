@@ -11,18 +11,26 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / "app" / "ui"
 PO = ROOT / "app" / "translations"
 
+STR = r'"((?:[^"\\]|\\.)*)"'
+
 def ui_strings():
+    """Every msgid used in the UI, including the singular of plural forms."""
     found = {}
     for f in sorted(UI.glob("*.slint")):
-        for m in re.finditer(r'@tr\("((?:[^"\\]|\\.)*)"', f.read_text(encoding="utf-8")):
+        for m in re.finditer(r"@tr\(" + STR, f.read_text(encoding="utf-8")):
             found.setdefault(m.group(1), f.name)
     return found
 
 def po_entries(path):
+    """msgid -> translated text (for plurals: all forms joined, empty if any is missing)."""
     text = path.read_text(encoding="utf-8")
     entries = {}
-    for m in re.finditer(r'msgid "((?:[^"\\]|\\.)*)"\s*\nmsgstr "((?:[^"\\]|\\.)*)"', text):
-        entries[m.group(1)] = m.group(2)
+    for block in text.split("\n\n"):
+        mid = re.search(r"^msgid " + STR, block, re.M)
+        if not mid:
+            continue
+        forms = re.findall(r"^msgstr(?:\[\d+\])? " + STR, block, re.M)
+        entries[mid.group(1)] = "|".join(forms) if forms and all(forms) else ""
     return entries
 
 def main():

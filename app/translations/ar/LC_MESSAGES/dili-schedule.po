@@ -1,17 +1,28 @@
+# Dili Schedule — Arabic (friendly Saudi tone) translation.
+# Check completeness with: python3 scripts/check_translations.py
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
-msgid "{} overlapping classes"
-msgstr "محاضرات متداخلة: {}"
+msgid "No classes today"
+msgstr "ما عندك محاضرات اليوم"
 
-msgid "Today is {}"
-msgstr "اليوم {}"
+msgid "Done for today"
+msgstr "خلصت محاضرات اليوم"
 
-msgid "Switch light or dark mode"
-msgstr "التبديل بين الوضع الفاتح والداكن"
+msgid "{n} class left today"
+msgid_plural "{n} classes left today"
+msgstr[0] "ما بقى لك محاضرات اليوم"
+msgstr[1] "باقي لك محاضرة وحدة اليوم"
+msgstr[2] "باقي لك محاضرتين اليوم"
+msgstr[3] "باقي لك {n} محاضرات اليوم"
+msgstr[4] "باقي لك {n} محاضرة اليوم"
+msgstr[5] "باقي لك {n} محاضرة اليوم"
+
+msgid "free after {}"
+msgstr "فاضي بعد الساعة {}"
 
 msgid "Settings"
 msgstr "الإعدادات"
@@ -23,43 +34,34 @@ msgid "Today"
 msgstr "اليوم"
 
 msgid "Tomorrow"
-msgstr "غدًا"
+msgstr "بكرة"
+
+msgid "min left"
+msgstr "دقيقة باقية"
 
 msgid "NOW"
-msgstr "الآن"
+msgstr "الحين"
 
 msgid "NEXT"
-msgstr "التالي"
-
-msgid "WELCOME"
-msgstr "مرحبًا"
-
-msgid "No classes yet"
-msgstr "لا توجد محاضرات بعد"
+msgstr "الجاية"
 
 msgid "{} min left · ends at {}"
-msgstr "الدقائق المتبقية: {} · تنتهي الساعة {}"
+msgstr "باقي {} دقيقة · تخلص الساعة {}"
 
 msgid "{} at {}"
 msgstr "{} الساعة {}"
 
-msgid "Load the sample schedule or add your own courses to get started."
-msgstr "حمّل الجدول التجريبي أو أضف مقرراتك للبدء."
-
-msgid "min left"
-msgstr "دقيقة متبقية"
-
 msgid "Your week is empty"
-msgstr "أسبوعك فارغ"
+msgstr "جدولك فاضي"
 
 msgid "Try the sample schedule to see how everything works, or add your own courses to schedule.toml. An in-app course editor is coming in version 0.3."
-msgstr "جرّب الجدول التجريبي لترى كيف يعمل كل شيء، أو أضف مقرراتك إلى ملف schedule.toml. محرر المقررات داخل التطبيق قادم في الإصدار 0.3."
-
-msgid "Load sample schedule"
-msgstr "تحميل الجدول التجريبي"
+msgstr "جرّب الجدول التجريبي وشوف كيف يشتغل كل شي، أو أضف موادك في ملف schedule.toml. محرر المواد داخل التطبيق جاي في الإصدار 0.3."
 
 msgid "Open schedule file"
-msgstr "فتح ملف الجدول"
+msgstr "افتح ملف الجدول"
+
+msgid "Load sample schedule"
+msgstr "جرّب الجدول التجريبي"
 
 msgid "Close"
 msgstr "إغلاق"
@@ -71,10 +73,10 @@ msgid "Arabic-Indic digits (٠١٢٣)"
 msgstr "الأرقام الهندية (٠١٢٣)"
 
 msgid "APPEARANCE"
-msgstr "المظهر"
+msgstr "الشكل"
 
 msgid "System"
-msgstr "النظام"
+msgstr "حسب الجهاز"
 
 msgid "Light"
 msgstr "فاتح"
@@ -83,16 +85,16 @@ msgid "Dark"
 msgstr "داكن"
 
 msgid "More themes are coming in version 0.6."
-msgstr "سمات إضافية قادمة في الإصدار 0.6."
+msgstr "ثيمات أكثر جاية في الإصدار 0.6."
 
 msgid "TIME FORMAT"
-msgstr "تنسيق الوقت"
+msgstr "صيغة الوقت"
 
 msgid "Auto"
 msgstr "تلقائي"
 
 msgid "STUDY WEEK"
-msgstr "أسبوع الدراسة"
+msgstr "أيام الدراسة"
 
 msgid "Sun – Thu"
 msgstr "الأحد – الخميس"
@@ -107,25 +109,34 @@ msgid "SCHEDULE FILE"
 msgstr "ملف الجدول"
 
 msgid "Until the course editor arrives (version 0.3), edit schedule.toml in any text editor, then press Reload."
-msgstr "إلى أن يصل محرر المقررات (الإصدار 0.3)، عدّل ملف schedule.toml بأي محرر نصوص ثم اضغط «إعادة التحميل»."
-
-msgid "Open"
-msgstr "فتح"
-
-msgid "Reload"
-msgstr "إعادة التحميل"
+msgstr "لين يوصل محرر المواد (الإصدار 0.3)، عدّل ملف schedule.toml بأي محرر نصوص واضغط «تحديث»."
 
 msgid "Folder"
 msgstr "المجلد"
 
+msgid "Reload"
+msgstr "تحديث"
+
+msgid "Open"
+msgstr "فتح"
+
 msgid "Portable mode"
-msgstr "الوضع المحمول"
+msgstr "النسخة المحمولة"
 
 msgid "WELCOME TOUR"
 msgstr "جولة الترحيب"
 
 msgid "Show it again"
-msgstr "عرضها مرة أخرى"
+msgstr "اعرضها مرة ثانية"
+
+msgid "ABOUT"
+msgstr "عن التطبيق"
+
+msgid "Free and open source (MIT license)"
+msgstr "مجاني ومفتوح المصدر (رخصة MIT)"
+
+msgid "Report a problem"
+msgstr "بلّغ عن مشكلة"
 
 msgid "Sun"
 msgstr "الأحد"
@@ -182,70 +193,70 @@ msgid "Back"
 msgstr "رجوع"
 
 msgid "Open my schedule"
-msgstr "افتح جدولي"
+msgstr "يلا نبدأ"
 
 msgid "Next"
 msgstr "التالي"
 
 msgid "Welcome to Dili Schedule"
-msgstr "مرحبًا بك في Dili Schedule"
+msgstr "يا هلا في Dili Schedule!"
 
 msgid "Your week at a glance. Let's set things up. It takes less than a minute."
-msgstr "أسبوعك في لمحة. لنجهّز كل شيء، لن يستغرق ذلك أكثر من دقيقة."
+msgstr "أسبوعك كله قدامك بنظرة وحدة. خلنا نجهز كل شي، ما بياخذ منك دقيقة."
 
 msgid "Choose your language"
 msgstr "اختر لغتك"
 
 msgid "Make it yours"
-msgstr "اجعله على ذوقك"
+msgstr "خلّه على ذوقك"
 
 msgid "Pick a look. You can change it any time in Settings."
-msgstr "اختر المظهر. يمكنك تغييره في أي وقت من الإعدادات."
+msgstr "اختر الشكل اللي يعجبك، وتقدر تغيّره أي وقت من الإعدادات."
 
 msgid "Follows Windows"
-msgstr "يتبع إعداد ويندوز"
+msgstr "يمشي مع ويندوز"
 
 msgid "Time format"
-msgstr "تنسيق الوقت"
+msgstr "صيغة الوقت"
 
 msgid "Your study week"
-msgstr "أسبوعك الدراسي"
+msgstr "أيام دراستك"
 
 msgid "Which days do you have classes?"
-msgstr "ما الأيام التي لديك فيها محاضرات؟"
+msgstr "وش الأيام اللي عندك فيها محاضرات؟"
 
 msgid "Start with"
-msgstr "ابدأ بـ"
+msgstr "تبدأ بـ"
 
 msgid "My schedule"
 msgstr "جدولي"
 
-msgid "Keep my current courses"
-msgstr "الإبقاء على مقرراتي الحالية"
-
 msgid "Sample schedule"
 msgstr "جدول تجريبي"
 
-msgid "See how everything works"
-msgstr "شاهد كيف يعمل كل شيء"
-
 msgid "Empty schedule"
-msgstr "جدول فارغ"
+msgstr "جدول فاضي"
+
+msgid "Keep my current courses"
+msgstr "خلّ موادي مثل ما هي"
+
+msgid "See how everything works"
+msgstr "شوف كيف يشتغل كل شي"
 
 msgid "Add my own courses"
-msgstr "أضف مقرراتي بنفسي"
+msgstr "بضيف موادي بنفسي"
 
 msgid "You're all set!"
-msgstr "كل شيء جاهز!"
+msgstr "كل شي جاهز!"
 
-msgid "Tap a class or a course to focus on it. Tap again to go back."
-msgstr "اضغط على محاضرة أو مقرر للتركيز عليه، واضغط مرة أخرى للرجوع."
+msgid "Tap any class, or a course at the top, to see its details."
+msgstr "اضغط على أي محاضرة، أو على المادة فوق، عشان تشوف تفاصيلها."
 
 msgid "The red line shows the current time."
-msgstr "الخط الأحمر يوضح الوقت الحالي."
+msgstr "الخط الأحمر يوريك الوقت الحين."
 
 msgid "Change language, theme and more in Settings."
-msgstr "غيّر اللغة والمظهر وغيرها من الإعدادات."
+msgstr "تقدر تغيّر اللغة والشكل وغيرها من الإعدادات."
 
 msgid "Coming next: reminders before class, an exam calendar and themes."
-msgstr "قريبًا: تنبيهات قبل المحاضرات، وتقويم للاختبارات، وسمات جديدة."
+msgstr "قريب: تنبيهات قبل المحاضرة، وتقويم للاختبارات، وثيمات جديدة."

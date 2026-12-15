@@ -61,6 +61,10 @@ export global App {
     // ----- Clock (updated every 30 s) -----
     in property <int> today-column: -1;  // -1 when today isn't a study day
     in property <int> today-weekday;     // 0 = Sunday
+    in property <string> today-date;     // "15 December 2026"
+    in property <int> today-total;       // classes today
+    in property <int> today-left;        // classes today not finished yet
+    in property <string> today-free;     // when today's last class ends
     in property <int> now-minutes;
     in property <StatusView> status;
 
@@ -83,7 +87,29 @@ export global App {
     in-out property <bool> show-welcome;
     in-out property <int> welcome-step;
     in-out property <bool> settings-open;
-    in-out property <int> picked: -1;    // course shown in the status card; -1 = none
+    in-out property <int> picked: -1;    // course shown in the popup; -1 = none
+    in property <[int]> chip-order;      // course order for the header chips (mirrored for RTL)
+
+    // Where the popup points: the tapped block or chip, in window coordinates.
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    in-out property <bool> anchor-below;  // open under the anchor (chips) instead of beside it (blocks)
+
+    // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.
+    public function show-course(i: int, x: length, y: length, w: length, h: length, below: bool) {
+        if picked == i && anchor-x == x && anchor-y == y {
+            picked = -1;
+            return;
+        }
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        anchor-below = below;
+        picked = i;
+    }
 
     // ----- Actions (handled in Rust) -----
     callback set-language(string);
@@ -98,6 +124,7 @@ export global App {
     callback open-data-folder();
     callback reload-schedule();
     callback dismiss-warning();
+    callback open-url(string);
 }
 
 // Day names, translated.

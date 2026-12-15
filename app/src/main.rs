@@ -22,6 +22,8 @@ struct Options {
     /// Save a PNG of the window and quit (needs the `dev-screenshot` feature).
     screenshot: Option<PathBuf>,
     open_settings: bool,
+    /// Open the popup for this course (by position in the schedule).
+    open_course: Option<i32>,
     welcome_step: Option<i32>,
 }
 
@@ -34,6 +36,7 @@ fn parse_options() -> Result<Options, String> {
             "--data-dir" => o.data_dir = Some(value()?.into()),
             "--screenshot" => o.screenshot = Some(value()?.into()),
             "--settings" => o.open_settings = true,
+            "--open-course" => o.open_course = Some(value()?.parse().map_err(|_| "bad --open-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--now" => {
                 let v = value()?;
@@ -76,6 +79,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let app = ui.global::<App>();
     if options.open_settings {
         app.set_settings_open(true);
+    }
+    if let Some(course) = options.open_course {
+        // Point the popup at the middle of the timetable.
+        app.invoke_show_course(course, 560.0, 330.0, 200.0, 60.0, false);
     }
     if options.welcome_step.is_some() {
         app.set_show_welcome(true);

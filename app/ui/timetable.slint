@@ -195,7 +195,7 @@ export component Timetable inherits Rectangle {
             index: i;
             dimmed: App.picked >= 0 && App.picked != b.course;
             focused: App.picked == b.course;
-            clicked => { App.picked = App.picked == b.course ? -1 : b.course; }
+            clicked => { App.show-course(b.course, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
         }
 
         // The live "now" line in today's column.

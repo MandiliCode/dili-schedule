@@ -16,15 +16,28 @@ pub enum Clock {
     Fixed(Weekday, TimeOfDay),
 }
 
+/// The current moment as the app sees it.
+pub struct Now {
+    pub date: jiff::civil::Date,
+    pub day: Weekday,
+    pub time: TimeOfDay,
+}
+
 impl Clock {
-    fn now(self) -> (Weekday, TimeOfDay) {
+    fn now(self) -> Now {
+        let real = jiff::ZonedDateTime::now();
+        let real_day = Weekday::from_index(real.weekday().to_sunday_zero_offset() as usize);
         match self {
-            Clock::Fixed(day, time) => (day, time),
-            Clock::System => {
-                let now = jiff::ZonedDateTime::now();
-                let day = Weekday::from_index(now.weekday().to_sunday_zero_offset() as usize);
-                let time = TimeOfDay::new(now.hour() as u16, now.minute() as u16).unwrap_or(TimeOfDay::MIDNIGHT);
-                (day, time)
+            Clock::System => Now {
+                date: real.date(),
+                day: real_day,
+                time: TimeOfDay::new(real.hour() as u16, real.minute() as u16).unwrap_or(TimeOfDay::MIDNIGHT),
+            },
+            // Pretend: the date is moved to the nearest matching weekday of this week.
+            Clock::Fixed(day, time) => {
+                let shift = day.index() as i64 - real_day.index() as i64;
+                let date = real.date().checked_add(jiff::Span::new().days(shift)).unwrap_or(real.date());
+                Now { date, day, time }
             }
         }
     }
@@ -95,6 +108,9 @@ impl Controller {
             c.report(system::open_folder(&dir).err().map(|e| format!("Could not open the folder: {e}")));
         });
         on!(on_reload_schedule, |c| c.reload_schedule());
+        on!(on_open_url, |c, url| {
+            c.report(opener::open_browser(url.as_str()).err().map(|e| format!("Could not open {url}: {e}")));
+        });
         on!(on_dismiss_warning, |c| {
             c.state.borrow_mut().warning.clear();
             c.refresh_warning();
@@ -237,7 +253,13 @@ impl Controller {
         let clash_count = dili_core::clashes(&st.schedule).len();
         self.with_ui(|ui| {
             let app = ui.global::<App>();
-            app.set_courses(view::model(view::courses(&st.schedule, lang, &fmt)));
+            let rtl = fmt.language.right_to_left;
+            app.set_courses(view::model(view::courses(&st.schedule, lang, &fmt, rtl)));
+            let mut order: Vec<i32> = (0..st.schedule.courses.len() as i32).collect();
+            if rtl {
+                order.reverse();
+            }
+            app.set_chip_order(view::model(order));
             app.set_blocks(view::model(view::blocks(&st.schedule, &fmt)));
             app.set_week(view::model(st.schedule.week.iter().map(|d| d.index() as i32).collect()));
             app.set_week_preset(view::week_preset(&st.schedule.week));
@@ -261,14 +283,20 @@ impl Controller {
     pub fn tick(&self) {
         let fmt = self.format();
         let st = self.state.borrow();
-        let (today, now) = st.clock.now();
-        let column = st.schedule.week.iter().position(|d| *d == today).map_or(-1, |c| c as i32);
-        let status = view::status(&st.schedule, today, now, &fmt);
+        let now = st.clock.now();
+        let column = st.schedule.week.iter().position(|d| *d == now.day).map_or(-1, |c| c as i32);
+        let status = view::status(&st.schedule, now.day, now.time, &fmt);
+        let today = view::today(&st.schedule, now.day, now.time);
+        let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         self.with_ui(|ui| {
             let app = ui.global::<App>();
-            app.set_today_weekday(today.index() as i32);
+            app.set_today_weekday(now.day.index() as i32);
+            app.set_today_date(date.into());
+            app.set_today_total(today.total as i32);
+            app.set_today_left(today.left as i32);
+            app.set_today_free(today.last_end.map(|t| fmt.time(t.minutes().into())).unwrap_or_default().into());
             app.set_today_column(column);
-            app.set_now_minutes(now.minutes().into());
+            app.set_now_minutes(now.time.minutes().into());
             app.set_status(status);
         });
     }

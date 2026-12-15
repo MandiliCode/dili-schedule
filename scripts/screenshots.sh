@@ -35,4 +35,7 @@ shot welcome         en light first  "Sun 09:00" --welcome-step 0
 shot welcome-theme   en dark  first  "Sun 09:00" --welcome-step 1
 shot welcome-week-ar ar light first  "Sun 09:00" --welcome-step 2
 shot settings        en dark  sample "Tue 11:20" --settings
+shot settings-ar     ar light sample "Tue 11:20" --settings
+shot popup           en light sample "Tue 11:20" --open-course 0
+shot popup-ar        ar dark  sample "Mon 10:40" --open-course 2
 shot empty           en light empty  "Tue 11:20"

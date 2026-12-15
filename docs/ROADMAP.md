@@ -12,12 +12,14 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 
 - [x] `core`: courses, meetings, times; now/next; clash detection; tests
 - [x] `storage`: versioned `schedule.toml` / `settings.toml`, safe saving, broken files kept, portable mode
-- [x] Week grid, live now-line, Now/Next card with countdown, course list with tap-to-focus
+- [x] Week grid, live now-line, Now/Next card with countdown
+- [x] Header with today's date and summary; course chips; course details in a popup (no layout shift)
 - [x] Animations: staggered pop-in, hover lift, focus dimming, theme crossfade, sliding pickers
-- [x] English / العربية / Indonesia with full right-to-left layout; IBM Plex Sans Arabic for Arabic, Segoe UI Variable for Latin text; Arabic-Indic digits option
+- [x] English / العربية (friendly Saudi tone) / Indonesia with full right-to-left layout; IBM Plex Sans Arabic for Arabic, Segoe UI Variable for Latin text; Arabic-Indic digits option
 - [x] Light / Dark / follow Windows (title bar follows too)
 - [x] **Welcome tour** for first-time users: language → look → study week & starting schedule → tips
-- [x] Settings panel: language, appearance, time format, study week, schedule file, replay the tour, About (with Slint attribution)
+- [x] Settings panel (always on the right): language, appearance, time format, study week, schedule file, replay the tour, About
+- [x] Releases: per-user installer (Inno Setup), portable zip, checksums, drafted automatically from version tags
 
 **Try on Windows:** first launch shows the tour; switch to Arabic and check the layout flips; switch dark/light and check the title bar follows; Settings → Open opens `schedule.toml` in Notepad; edit and Reload.
 
@@ -55,6 +57,7 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 
 - [ ] Theme files (`.toml` in a `themes` folder) and built-ins: Default, Mica, OLED Black, Paper, High Contrast, Retro Pixel (unlocked with the Konami code)
 - [ ] Mica backdrop, Windows accent color
+- [ ] Title bar blended into the app (same color as the background, or a custom title bar that keeps Windows 11 snap layouts)
 - [ ] In-app theme editor, import/export
 
 ## M7 — v1.0: Extras and release
@@ -62,5 +65,6 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 - [ ] Fun: daily pain meter 💀, weekend confetti, early-morning teasing lines, Konami code
 - [ ] Gap finder, compact always-on-top mini window, global show/hide hotkey, keyboard navigation
 - [ ] Export the week as a PNG wallpaper, print to PDF, Hijri date option
-- [ ] MSI installer + portable zip published on GitHub Releases when a `v*` tag is pushed
+- [ ] Code signing (e.g. SignPath's free program for open-source projects), so SmartScreen stops warning
+- [ ] In-app update check (optional, off by default)
 - [ ] Full check on Windows 11, then release

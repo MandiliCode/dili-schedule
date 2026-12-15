@@ -1,0 +1,133 @@
+// Course details popup. Opens beside a tapped class block, or under a tapped
+// chip / status card, and floats over the schedule without moving it.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, CourseView } from "state.slint";
+import { IconButton, Icons } from "widgets.slint";
+
+component DayPill inherits Rectangle {
+    in property <int> day;
+    in property <int> course-color;
+    height: 22px;
+    width: label.preferred-width + 14px;
+    border-radius: 11px;
+    background: Theme.fill(course-color);
+    label := Text {
+        text: Days.short(root.day);
+        color: Theme.ink(root.course-color);
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+}
+
+export component CoursePopup inherits Rectangle {
+    property <bool> open: App.picked >= 0 && App.picked < App.courses.length;
+    // Keep showing the last course while fading out.
+    property <int> shown-course: 0;
+    property <int> watched: App.picked;
+    changed watched => {
+        if watched >= 0 {
+            shown-course = watched;
+        }
+    }
+    property <CourseView> course: App.courses[shown-course];
+
+    property <float> shown: open ? 1 : 0;
+    animate shown { duration: 180ms; easing: ease-out; }
+    visible: shown > 0.01;
+
+    card := Rectangle {
+        property <length> gap: 8px;
+        property <length> margin: 12px;
+        property <length> beside-end: App.anchor-x + App.anchor-w + gap;          // right of the anchor
+        property <length> beside-start: App.anchor-x - self.width - gap;          // left of the anchor
+        property <bool> end-fits: beside-end + self.width <= root.width - margin;
+        property <bool> start-fits: beside-start >= margin;
+        property <length> side-x: Theme.rtl
+            ? (start-fits ? beside-start : beside-end)
+            : (end-fits ? beside-end : beside-start);
+        property <length> below-x: Theme.rtl
+            ? App.anchor-x + App.anchor-w - self.width
+            : App.anchor-x;
+
+        width: 330px;
+        height: content.preferred-height;
+        x: clamp(App.anchor-below ? below-x : side-x, margin, root.width - self.width - margin);
+        y: clamp(App.anchor-below ? App.anchor-y + App.anchor-h + gap : App.anchor-y, margin, root.height - self.height - margin)
+            + (1 - root.shown) * 6px;
+        opacity: root.shown;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        TouchArea { }  // taps inside the popup don't close it
+
+        // Color band along the top.
+        Rectangle {
+            y: 0;
+            height: 6px;
+            background: Theme.ink(root.course.color);
+        }
+
+        content := VerticalLayout {
+            padding: 18px;
+            padding-top: 16px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); width: 30px; height: 30px; clicked => { App.picked = -1; } }
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: root.course.code;
+                        color: Theme.ink(root.course.color);
+                        font-size: 13px;
+                        font-weight: 700;
+                        horizontal-alignment: Theme.rtl ? right : left;
+                    }
+                    Text {
+                        text: root.course.name;
+                        color: Theme.text;
+                        font-size: 18px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                        horizontal-alignment: Theme.rtl ? right : left;
+                    }
+                }
+                if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); width: 30px; height: 30px; clicked => { App.picked = -1; } }
+            }
+
+            if Words.course-meta(root.course) != "": Text {
+                text: Words.course-meta(root.course);
+                color: Theme.text-2;
+                font-size: 12.5px;
+                wrap: word-wrap;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+
+            Rectangle { height: 1px; background: Theme.line; }
+
+            for m in root.course.meetings: VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: Theme.rtl ? end : start;
+                    for d in m.days: DayPill { day: d; course-color: root.course.color; }
+                }
+                Text {
+                    text: m.room == "" ? m.time : m.time + "  ·  " + m.room;
+                    color: Theme.text;
+                    font-size: 13px;
+                    horizontal-alignment: Theme.rtl ? right : left;
+                }
+            }
+        }
+    }
+}

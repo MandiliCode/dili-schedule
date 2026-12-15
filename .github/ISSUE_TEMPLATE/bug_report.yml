@@ -1,0 +1,56 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! The more detail, the faster it gets fixed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings
+        2. Switch to Arabic
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Dili Schedule version
+      description: Shown in Settings → About.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed or portable?
+      options:
+        - Installer
+        - Portable zip
+        - Built from source
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+  - type: dropdown
+    id: language
+    attributes:
+      label: App language
+      options:
+        - English
+        - العربية
+        - Indonesia
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or your schedule.toml
+      description: Drag images here. Remove anything private from schedule.toml before pasting it.

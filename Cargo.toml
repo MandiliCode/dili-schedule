@@ -6,7 +6,9 @@ members = ["app", "crates/core", "crates/storage", "crates/i18n"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+authors = ["MandiliCode"]
 repository = "https://github.com/MandiliCode/dili-schedule"
+homepage = "https://github.com/MandiliCode/dili-schedule"
 rust-version = "1.88"
 publish = false
 

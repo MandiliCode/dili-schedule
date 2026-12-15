@@ -28,7 +28,8 @@ fn range(fmt: &Format, start: TimeOfDay, end: TimeOfDay) -> String {
     fmt.range(start.minutes().into(), end.minutes().into())
 }
 
-pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format) -> Vec<CourseView> {
+/// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
+pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<CourseView> {
     schedule
         .courses
         .iter()
@@ -44,7 +45,13 @@ pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format) -> Vec<CourseView>
                 c.meetings
                     .iter()
                     .map(|m| MeetingView {
-                        days: model(m.days.iter().map(|d| d.index() as i32).collect()),
+                        days: model({
+                            let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
+                            if rtl {
+                                days.reverse();
+                            }
+                            days
+                        }),
                         time: range(fmt, m.start, m.end).into(),
                         room: m.room.as_deref().unwrap_or("").into(),
                     })
@@ -107,6 +114,23 @@ pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format)
     }
 }
 
+/// Today's classes: how many in total, how many aren't over yet, and when the last one ends.
+pub struct Today {
+    pub total: usize,
+    pub left: usize,
+    pub last_end: Option<TimeOfDay>,
+}
+
+pub fn today(schedule: &Schedule, day: Weekday, now: TimeOfDay) -> Today {
+    let blocks: Vec<_> =
+        schedule.blocks().into_iter().filter(|b| b.day == day && schedule.week.contains(&b.day)).collect();
+    Today {
+        total: blocks.len(),
+        left: blocks.iter().filter(|b| b.end > now).count(),
+        last_end: blocks.iter().map(|b| b.end).max(),
+    }
+}
+
 /// The bundled sample schedule, moved onto `week` (its 1st day → the week's 1st day, …).
 pub fn sample_for_week(week: &[Weekday]) -> Schedule {
     let mut sample = dili_storage::parse_schedule(include_str!("../assets/sample-schedule.toml"))
@@ -145,6 +169,15 @@ mod tests {
         let s = sample_for_week(WEEK_PRESETS[1]);
         let days: Vec<_> = s.courses[0].meetings[0].days.clone();
         assert_eq!(days, vec![Weekday::Mon, Weekday::Wed, Weekday::Fri]);
+    }
+
+    #[test]
+    fn counts_todays_classes() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let t = today(&s, Weekday::Sun, "10:00".parse().unwrap());
+        assert_eq!((t.total, t.left), (4, 2));
+        assert_eq!(t.last_end.unwrap().to_string(), "13:50");
+        assert_eq!(today(&s, Weekday::Fri, "10:00".parse().unwrap()).total, 0);
     }
 
     #[test]

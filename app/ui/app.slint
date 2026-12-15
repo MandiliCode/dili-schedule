@@ -6,7 +6,8 @@ import "fonts/IBMPlexSansArabic-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, Days, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView } from "state.slint";
-import { Header, WarningBanner, StatusCard, EmptyState, Legend } from "parts.slint";
+import { Header, WarningBanner, StatusCard, EmptyState } from "parts.slint";
+import { CoursePopup } from "popup.slint";
 import { Timetable } from "timetable.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
@@ -25,14 +26,30 @@ export component AppWindow inherits Window {
     background: Theme.bg;
     animate background { duration: Theme.medium; }
 
-    // Tapping empty space clears the focused course.
+    // Tapping empty space closes the course popup.
     TouchArea {
         clicked => { App.picked = -1; }
     }
 
+    // Escape closes whatever is open on top.
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                if App.picked >= 0 {
+                    App.picked = -1;
+                } else if App.settings-open {
+                    App.settings-open = false;
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
     VerticalLayout {
         padding: 20px;
-        padding-top: 14px;
+        padding-top: 12px;
         spacing: 14px;
 
         Header { }
@@ -40,12 +57,14 @@ export component AppWindow inherits Window {
         if App.courses.length > 0: StatusCard { }
         if App.courses.length > 0: Timetable {
             vertical-stretch: 1;
-            min-height: 280px;
+            min-height: 300px;
         }
         if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
-        if App.courses.length > 0: Legend {
-            available-width: root.width - 40px;
-        }
+    }
+
+    CoursePopup {
+        width: root.width;
+        height: root.height;
     }
 
     SettingsSheet {

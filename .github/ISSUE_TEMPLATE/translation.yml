@@ -1,0 +1,21 @@
+name: Translation
+description: A wrong or awkward translation, or a new language
+labels: ["translation"]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - العربية
+        - Indonesia
+        - A new language
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What should change?
+      description: Where the text appears, what it says now, and what it should say.
+    validations:
+      required: true
