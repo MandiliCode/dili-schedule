@@ -42,4 +42,8 @@ shot editor          en light sample "Tue 11:20" --edit-course 0
 shot editor-arabic   ar dark  sample "Tue 11:20" --edit-course 2
 shot new-course      en light sample "Tue 11:20" --new-course
 shot undo-toast      en light sample "Tue 11:20" --delete-course 0
+shot undo-toast-dark en dark  sample "Tue 11:20" --delete-course 0
+shot hold-to-move    en light sample "Tue 11:20" --demo-hold 9
+shot done-for-today  en light sample "Sun 15:00"
+shot day-off-arabic  ar dark  sample "Fri 11:00"
 shot empty           en light empty  "Tue 11:20"

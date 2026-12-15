@@ -90,28 +90,49 @@ pub fn hour_labels(first: u16, last: u16, fmt: &Format) -> Vec<SharedString> {
     (first..=last).map(|h| fmt.hour(h.into()).into()).collect()
 }
 
-pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format) -> StatusView {
+/// The status card's content. `variant` picks the day's phrasing (e.g. the day of the year).
+pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format, variant: u32) -> StatusView {
     let time = |t: TimeOfDay| SharedString::from(fmt.time(t.minutes().into()));
+    let todays: Vec<_> =
+        schedule.blocks().into_iter().filter(|b| b.day == today && schedule.week.contains(&b.day)).collect();
+    let base = StatusView { variant: variant as i32, then_course: -1, ..Default::default() };
     match dili_core::status(schedule, today, now) {
-        Status::Empty => StatusView { kind: StatusKind::Empty, ..Default::default() },
-        Status::Now { block, minutes_left } => StatusView {
-            kind: StatusKind::Now,
-            course: block.course as i32,
-            minutes_left: fmt.number(minutes_left.into()).into(),
-            start: time(block.start),
-            end: time(block.end),
-            days_ahead: 0,
-            weekday: today.index() as i32,
-        },
-        Status::Next { block, days_ahead } => StatusView {
-            kind: StatusKind::Next,
-            course: block.course as i32,
-            minutes_left: SharedString::default(),
-            start: time(block.start),
-            end: time(block.end),
-            days_ahead: days_ahead.into(),
-            weekday: today.plus(days_ahead.into()).index() as i32,
-        },
+        Status::Empty => StatusView { kind: StatusKind::Empty, ..base },
+        Status::Now { block, minutes_left } => {
+            // The next class today that starts once this one is over.
+            let then = todays.iter().filter(|b| b.start >= block.end).min_by_key(|b| b.start);
+            StatusView {
+                kind: StatusKind::Now,
+                course: block.course as i32,
+                minutes_left: fmt.number(minutes_left.into()).into(),
+                start: time(block.start),
+                end: time(block.end),
+                weekday: today.index() as i32,
+                then_course: then.map_or(-1, |b| b.course as i32),
+                then_start: then.map(|b| time(b.start)).unwrap_or_default(),
+                ..base
+            }
+        }
+        Status::Next { block, days_ahead } => {
+            let kind = match days_ahead {
+                0 => StatusKind::NextToday,
+                _ if !todays.is_empty() => StatusKind::DoneToday,
+                _ => StatusKind::DayOff,
+            };
+            let until = if days_ahead == 0 { block.start.minutes() - now.minutes() } else { 0 };
+            StatusView {
+                kind,
+                course: block.course as i32,
+                start: time(block.start),
+                end: time(block.end),
+                days_ahead: days_ahead.into(),
+                weekday: today.plus(days_ahead.into()).index() as i32,
+                until_total: until.into(),
+                until_hours: fmt.number((until / 60).into()).into(),
+                until_minutes: fmt.number(if until >= 60 { until % 60 } else { until }.into()).into(),
+                ..base
+            }
+        }
     }
 }
 
@@ -170,6 +191,34 @@ mod tests {
         let s = sample_for_week(WEEK_PRESETS[1]);
         let days: Vec<_> = s.courses[0].meetings[0].days.clone();
         assert_eq!(days, vec![Weekday::Mon, Weekday::Wed, Weekday::Fri]);
+    }
+
+    fn kind_at(day: Weekday, time: &str) -> StatusView {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        status(&s, day, time.parse().unwrap(), &Format::new("en", None, false), 0)
+    }
+
+    #[test]
+    fn status_says_what_comes_next() {
+        // Sunday 8:20: CS 201 now, then MATH 202 at 9:00.
+        let now = kind_at(Weekday::Sun, "08:20");
+        assert_eq!(now.kind, StatusKind::Now);
+        assert_eq!((now.then_course, now.then_start.as_str()), (1, "9:00 AM"));
+
+        // Sunday 13:20: STAT 210 is the last class today.
+        assert_eq!(kind_at(Weekday::Sun, "13:20").then_course, -1);
+
+        // Sunday 10:00: free until CS 230 at 11:00.
+        let next = kind_at(Weekday::Sun, "10:00");
+        assert_eq!((next.kind, next.until_total, next.until_minutes.as_str()), (StatusKind::NextToday, 60, "0"));
+        assert_eq!(next.until_hours.as_str(), "1");
+
+        // Sunday 15:00: done, next class Monday.
+        let done = kind_at(Weekday::Sun, "15:00");
+        assert_eq!((done.kind, done.days_ahead), (StatusKind::DoneToday, 1));
+
+        // Friday: no classes at all today.
+        assert_eq!(kind_at(Weekday::Fri, "10:00").kind, StatusKind::DayOff);
     }
 
     #[test]

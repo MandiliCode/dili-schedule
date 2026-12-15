@@ -86,13 +86,14 @@ component Notice inherits Rectangle {
 component UndoButton inherits VerticalLayout {
     alignment: center;
     Rectangle {
-        height: 34px;
-        width: lbl.preferred-width + 28px;
-        border-radius: 17px;
-        background: ta.has-hover ? Theme.accent.with-alpha(0.25) : transparent;
+        height: 32px;
+        width: lbl.preferred-width + 26px;
+        border-radius: 7px;
+        background: ta.has-hover ? Theme.toast-action-hover : transparent;
+        animate background { duration: Theme.fast; }
         lbl := Text {
             text: @tr("Undo");
-            color: Theme.dark ? #4a3aa7 : #b8adff;
+            color: Theme.toast-action;
             font-size: 13.5px;
             font-weight: 700;
         }
@@ -486,7 +487,7 @@ export component NameDialogView inherits Dialog {
     }
 }
 
-// "Deleted CS 201 · Undo" at the bottom of the window.
+// "Deleted CS 201 · Undo" at the bottom of the window. Same shape as the class blocks.
 export component Toast inherits Rectangle {
     property <bool> active: App.toast != ToastKind.none;
     property <float> shown: active ? 1 : 0;
@@ -499,42 +500,51 @@ export component Toast inherits Rectangle {
             kind = watched;
         }
     }
-    property <string> message: kind == ToastKind.deleted ? @tr("Deleted {}", App.toast-subject)
-        : kind == ToastKind.moved ? @tr("Moved {}", App.toast-subject)
-        : kind == ToastKind.semester-deleted ? @tr("Deleted {}", App.toast-subject)
+    property <int> v: App.toast-variant;
+    property <string> s: App.toast-subject;
+    property <string> message: kind == ToastKind.deleted
+        ? [@tr("Deleted {}", s), @tr("{} is gone from your schedule", s), @tr("Removed {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.moved
+        ? [@tr("Moved {}", s), @tr("{} has a new time", s), @tr("Done! {} moved", s)][Math.mod(v, 3)]
+        : kind == ToastKind.added
+        ? [@tr("Added {}", s), @tr("{} is on your schedule now", s), @tr("Welcome aboard, {}!", s)][Math.mod(v, 3)]
+        : kind == ToastKind.saved
+        ? [@tr("Saved {}", s), @tr("{} updated", s), @tr("All set, {} is saved", s)][Math.mod(v, 3)]
+        : kind == ToastKind.semester-deleted ? @tr("Deleted {}", s)
         : kind == ToastKind.sample-loaded ? @tr("Sample schedule loaded")
         : kind == ToastKind.cleared ? @tr("Schedule cleared")
         : "";
 
     visible: shown > 0.01;
 
-    pill := Rectangle {
+    box := Rectangle {
         width: row.preferred-width;
-        height: 46px;
+        height: 44px;
         x: (root.width - self.width) / 2;
-        y: root.height - 24px - self.height + (1 - root.shown) * 40px;
+        y: root.height - 24px - self.height + (1 - root.shown) * 30px;
         opacity: root.shown;
-        border-radius: 23px;
-        background: Theme.dark ? #f0efec : #1c1c1b;
-        drop-shadow-blur: 20px;
-        drop-shadow-offset-y: 6px;
+        border-radius: 10px;
+        background: Theme.toast-bg;
+        drop-shadow-blur: 22px;
+        drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.shadow;
+        animate background { duration: Theme.medium; }
 
         TouchArea { }
 
         row := HorizontalLayout {
-            padding-left: 20px;
-            padding-right: App.can-undo ? 6px : 20px;
-            spacing: 14px;
+            padding-left: 18px;
+            padding-right: App.can-undo ? 6px : 18px;
+            spacing: 12px;
             if Theme.rtl && App.can-undo: UndoButton { }
             Text {
                 text: root.message;
-                color: Theme.dark ? #1c1c1b : #f0efec;
+                color: Theme.toast-fg;
                 font-size: 13.5px;
+                font-weight: 500;
                 vertical-alignment: center;
             }
             if !Theme.rtl && App.can-undo: UndoButton { }
         }
     }
 }
-

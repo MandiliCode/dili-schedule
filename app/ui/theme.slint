@@ -31,6 +31,12 @@ export global Theme {
     out property <color> scrim: dark ? #000000a0 : #0b0b0b55;
     out property <color> shadow: dark ? #00000080 : #0b0b0b26;
 
+    // Floating messages (toasts, tooltips): purple in light mode, bright gray in dark mode.
+    out property <color> toast-bg: dark ? #e9e8e4 : #4a3aa7;
+    out property <color> toast-fg: dark ? #151515 : #ffffff;
+    out property <color> toast-action: dark ? #4a3aa7 : #ffffff;
+    out property <color> toast-action-hover: dark ? #4a3aa722 : #ffffff26;
+
     // Course colors, in the same order as `CourseColor::ALL` in the core crate:
     // gray, violet, aqua, orange, magenta, blue, yellow, green, red.
     out property <[color]> fill-light: [#f0efec, #dfdbfd, #bfebdb, #f7d8cb, #f9d4e2, #cde2fb, #f9dca4, #d3efc2, #fbd3d0];
@@ -52,4 +58,10 @@ export global Theme {
     out property <duration> fast: 150ms;
     out property <duration> medium: 260ms;
     out property <duration> slow: 450ms;
+
+    // Hold-to-drag: the ring appears after `hold-ring`, dragging starts after `hold-drag`.
+    out property <duration> hold-ring: 750ms;
+    out property <duration> hold-drag: 2000ms;
+    // Hovering a class this long shows the "hold to move" tooltip.
+    out property <duration> tooltip-delay: 900ms;
 }

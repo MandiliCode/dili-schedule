@@ -27,6 +27,8 @@ struct Options {
     open_course: Option<i32>,
     /// Open the editor: `Some(None)` for a new course, `Some(Some(i))` to edit course i.
     editor: Option<Option<usize>>,
+    /// Show the hold ring and tooltip on this class block (screenshots).
+    demo_block: Option<i32>,
     /// Delete this course right away (to check the undo message).
     delete_course: Option<usize>,
     welcome_step: Option<i32>,
@@ -44,6 +46,7 @@ fn parse_options() -> Result<Options, String> {
             "--open-course" => o.open_course = Some(value()?.parse().map_err(|_| "bad --open-course")?),
             "--edit-course" => o.editor = Some(Some(value()?.parse().map_err(|_| "bad --edit-course")?)),
             "--new-course" => o.editor = Some(None),
+            "--demo-hold" => o.demo_block = Some(value()?.parse().map_err(|_| "bad --demo-hold")?),
             "--delete-course" => o.delete_course = Some(value()?.parse().map_err(|_| "bad --delete-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--now" => {
@@ -109,6 +112,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(course) = options.editor {
         controller.open_editor_for(course);
+    }
+    if let Some(block) = options.demo_block {
+        app.set_demo_block(block);
     }
     if let Some(course) = options.delete_course {
         controller.delete_course_now(course);

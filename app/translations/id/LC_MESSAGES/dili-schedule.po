@@ -114,20 +114,44 @@ msgstr "Buat"
 msgid "Deleted {}"
 msgstr "{} dihapus"
 
+msgid "{} is gone from your schedule"
+msgstr "{} dihapus dari jadwalmu"
+
+msgid "Removed {}"
+msgstr "{} sudah dihapus"
+
 msgid "Moved {}"
 msgstr "{} dipindahkan"
+
+msgid "{} has a new time"
+msgstr "{} punya jam baru"
+
+msgid "Done! {} moved"
+msgstr "Beres! {} dipindahkan"
+
+msgid "Added {}"
+msgstr "{} ditambahkan"
+
+msgid "{} is on your schedule now"
+msgstr "{} sudah masuk jadwalmu"
+
+msgid "Welcome aboard, {}!"
+msgstr "Selamat datang, {}!"
+
+msgid "Saved {}"
+msgstr "{} disimpan"
+
+msgid "{} updated"
+msgstr "{} diperbarui"
+
+msgid "All set, {} is saved"
+msgstr "Beres, {} tersimpan"
 
 msgid "Sample schedule loaded"
 msgstr "Jadwal contoh dimuat"
 
 msgid "Schedule cleared"
 msgstr "Jadwal dikosongkan"
-
-msgid "No classes today"
-msgstr "Tidak ada kelas hari ini"
-
-msgid "Done for today"
-msgstr "Kelas hari ini sudah selesai"
 
 msgid "{n} class left today"
 msgid_plural "{n} classes left today"
@@ -151,20 +175,77 @@ msgstr "Hari ini"
 msgid "Tomorrow"
 msgstr "Besok"
 
-msgid "min left"
-msgstr "menit lagi"
+msgid "{} h"
+msgstr "{} jam"
+
+msgid "{} min"
+msgstr "{} menit"
+
+msgid "{} h {} min"
+msgstr "{} jam {} menit"
 
 msgid "NOW"
 msgstr "SEKARANG"
 
-msgid "NEXT"
+msgid "UP NEXT"
 msgstr "BERIKUTNYA"
 
-msgid "{} min left · ends at {}"
-msgstr "{} menit lagi · selesai pukul {}"
+msgid "DONE FOR TODAY"
+msgstr "SELESAI HARI INI"
 
-msgid "{} at {}"
-msgstr "{} pukul {}"
+msgid "DAY OFF"
+msgstr "LIBUR"
+
+msgid "That's it for today!"
+msgstr "Cukup untuk hari ini!"
+
+msgid "All done for today. Nice work!"
+msgstr "Kelas hari ini beres. Mantap!"
+
+msgid "Classes are over. Time to rest."
+msgstr "Kelas sudah selesai. Waktunya istirahat."
+
+msgid "You're free for the rest of the day."
+msgstr "Sisa harimu bebas."
+
+msgid "No classes today. Enjoy your day!"
+msgstr "Tidak ada kelas hari ini. Nikmati harimu!"
+
+msgid "Day off! Recharge a bit."
+msgstr "Hari libur! Isi ulang tenaga."
+
+msgid "Nothing on today. Your time is yours."
+msgstr "Hari ini kosong. Waktumu milikmu."
+
+msgid "Ends at {} · then {} at {}"
+msgstr "Selesai pukul {} · lalu {} pukul {}"
+
+msgid "Ends at {} · last class today, almost there!"
+msgstr "Selesai pukul {} · kelas terakhir hari ini, sedikit lagi!"
+
+msgid "Ends at {} · then you're free"
+msgstr "Selesai pukul {} · lalu kamu bebas"
+
+msgid "Ends at {} · the last one today"
+msgstr "Selesai pukul {} · yang terakhir hari ini"
+
+msgid "Starts in {} min. Time to head over!"
+msgstr "Mulai {} menit lagi. Ayo berangkat!"
+
+msgid "Only {} min to go. Grab your things!"
+msgstr "Tinggal {} menit. Siapkan barang-barangmu!"
+
+msgid "Starts at {} · in {}"
+msgstr "Mulai pukul {} · {} lagi"
+
+msgid "Next class: {} · {} at {}"
+msgstr "Kelas berikutnya: {} · {} pukul {}"
+
+msgid "min left"
+msgstr "menit lagi"
+
+msgid "in {}"
+msgstr "{} lagi"
 
 msgid "Your week is empty"
 msgstr "Minggumu masih kosong"
@@ -317,6 +398,9 @@ msgstr "Kelas {}"
 msgid "{} units"
 msgstr "{} SKS"
 
+msgid "Tap for details · hold to move"
+msgstr "Ketuk untuk detail · tahan untuk memindahkan"
+
 msgid "Back"
 msgstr "Kembali"
 
@@ -380,8 +464,8 @@ msgstr "Semua siap!"
 msgid "Tap any class, or a course at the top, to see its details and edit it."
 msgstr "Ketuk kelas mana saja, atau mata kuliah di atas, untuk melihat detail dan mengubahnya."
 
-msgid "Drag a class to move it, or drag its bottom edge to change when it ends."
-msgstr "Seret kelas untuk memindahkannya, atau seret tepi bawahnya untuk mengubah jam selesai."
+msgid "Hold a class for a moment to move it, or hold its bottom edge to change when it ends."
+msgstr "Tahan kelas sebentar untuk memindahkannya, atau tahan tepi bawahnya untuk mengubah jam selesai."
 
 msgid "Double-click an empty spot to add a course at that time."
 msgstr "Klik dua kali di tempat kosong untuk menambah mata kuliah pada jam itu."

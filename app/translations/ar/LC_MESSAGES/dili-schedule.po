@@ -114,20 +114,44 @@ msgstr "إنشاء"
 msgid "Deleted {}"
 msgstr "تم حذف {}"
 
+msgid "{} is gone from your schedule"
+msgstr "{} انشالت من جدولك"
+
+msgid "Removed {}"
+msgstr "شلنا {} من الجدول"
+
 msgid "Moved {}"
 msgstr "تم نقل {}"
+
+msgid "{} has a new time"
+msgstr "{} صار لها وقت جديد"
+
+msgid "Done! {} moved"
+msgstr "تم! نقلنا {}"
+
+msgid "Added {}"
+msgstr "تمت إضافة {}"
+
+msgid "{} is on your schedule now"
+msgstr "{} صارت في جدولك"
+
+msgid "Welcome aboard, {}!"
+msgstr "يا هلا بـ {}!"
+
+msgid "Saved {}"
+msgstr "تم حفظ {}"
+
+msgid "{} updated"
+msgstr "تحدّثت {}"
+
+msgid "All set, {} is saved"
+msgstr "تمام، {} انحفظت"
 
 msgid "Sample schedule loaded"
 msgstr "تم تحميل الجدول التجريبي"
 
 msgid "Schedule cleared"
 msgstr "تم مسح الجدول"
-
-msgid "No classes today"
-msgstr "ما عندك محاضرات اليوم"
-
-msgid "Done for today"
-msgstr "خلصت محاضرات اليوم"
 
 msgid "{n} class left today"
 msgid_plural "{n} classes left today"
@@ -156,20 +180,77 @@ msgstr "اليوم"
 msgid "Tomorrow"
 msgstr "بكرة"
 
-msgid "min left"
-msgstr "دقيقة باقية"
+msgid "{} h"
+msgstr "{} ساعة"
+
+msgid "{} min"
+msgstr "{} دقيقة"
+
+msgid "{} h {} min"
+msgstr "{} ساعة و{} دقيقة"
 
 msgid "NOW"
 msgstr "الحين"
 
-msgid "NEXT"
+msgid "UP NEXT"
 msgstr "الجاية"
 
-msgid "{} min left · ends at {}"
-msgstr "باقي {} دقيقة · تخلص الساعة {}"
+msgid "DONE FOR TODAY"
+msgstr "خلصنا اليوم"
 
-msgid "{} at {}"
-msgstr "{} الساعة {}"
+msgid "DAY OFF"
+msgstr "يوم إجازة"
+
+msgid "That's it for today!"
+msgstr "خلاص، كذا خلصت اليوم!"
+
+msgid "All done for today. Nice work!"
+msgstr "خلصت كل محاضرات اليوم. كفو!"
+
+msgid "Classes are over. Time to rest."
+msgstr "خلصت المحاضرات، وقت الراحة."
+
+msgid "You're free for the rest of the day."
+msgstr "باقي يومك كله لك."
+
+msgid "No classes today. Enjoy your day!"
+msgstr "ما عندك محاضرات اليوم، استمتع بيومك!"
+
+msgid "Day off! Recharge a bit."
+msgstr "يوم إجازة! اشحن طاقتك."
+
+msgid "Nothing on today. Your time is yours."
+msgstr "ما وراك شي اليوم، وقتك لك."
+
+msgid "Ends at {} · then {} at {}"
+msgstr "تخلص الساعة {} · وبعدها {} الساعة {}"
+
+msgid "Ends at {} · last class today, almost there!"
+msgstr "تخلص الساعة {} · آخر محاضرة اليوم، قربت!"
+
+msgid "Ends at {} · then you're free"
+msgstr "تخلص الساعة {} · وبعدها أنت فاضي"
+
+msgid "Ends at {} · the last one today"
+msgstr "تخلص الساعة {} · آخر وحدة اليوم"
+
+msgid "Starts in {} min. Time to head over!"
+msgstr "تبدأ بعد {} دقيقة، يلا تحرك!"
+
+msgid "Only {} min to go. Grab your things!"
+msgstr "باقي {} دقيقة بس، جهز أغراضك!"
+
+msgid "Starts at {} · in {}"
+msgstr "تبدأ الساعة {} · بعد {}"
+
+msgid "Next class: {} · {} at {}"
+msgstr "المحاضرة الجاية: {} · {} الساعة {}"
+
+msgid "min left"
+msgstr "دقيقة باقية"
+
+msgid "in {}"
+msgstr "بعد {}"
 
 msgid "Your week is empty"
 msgstr "جدولك فاضي"
@@ -327,6 +408,9 @@ msgstr "الشعبة {}"
 msgid "{} units"
 msgstr "الوحدات: {}"
 
+msgid "Tap for details · hold to move"
+msgstr "اضغط للتفاصيل · اضغط مطوّل للنقل"
+
 msgid "Back"
 msgstr "رجوع"
 
@@ -390,8 +474,8 @@ msgstr "كل شي جاهز!"
 msgid "Tap any class, or a course at the top, to see its details and edit it."
 msgstr "اضغط على أي محاضرة، أو على المادة فوق، عشان تشوف تفاصيلها وتعدّلها."
 
-msgid "Drag a class to move it, or drag its bottom edge to change when it ends."
-msgstr "اسحب المحاضرة عشان تنقلها، أو اسحب طرفها السفلي عشان تغيّر وقت نهايتها."
+msgid "Hold a class for a moment to move it, or hold its bottom edge to change when it ends."
+msgstr "اضغط مطوّل على المحاضرة عشان تنقلها، أو على طرفها السفلي عشان تغيّر وقت نهايتها."
 
 msgid "Double-click an empty spot to add a course at that time."
 msgstr "اضغط مرتين على أي مكان فاضي عشان تضيف مادة في هذا الوقت."

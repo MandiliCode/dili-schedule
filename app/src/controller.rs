@@ -3,7 +3,11 @@
 //! Every change to the schedule goes through [`Controller::commit`], which keeps
 //! an undo snapshot, saves the file and refreshes the screen.
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use dili_core::{Schedule, Semester, Semesters, TimeOfDay, Weekday, hour_range};
 use dili_i18n::Format;
@@ -74,6 +78,8 @@ pub struct Controller {
     draft: RefCell<Option<Draft>>,
     draft_rows: Rc<VecModel<crate::MeetingDraft>>,
     toast_timer: slint::Timer,
+    /// Counts toasts, so each one can use a different phrasing.
+    toast_count: Cell<i32>,
 }
 
 impl Controller {
@@ -86,6 +92,7 @@ impl Controller {
             draft: RefCell::default(),
             draft_rows: Rc::new(VecModel::default()),
             toast_timer: slint::Timer::default(),
+            toast_count: Cell::new(0),
         });
         c.connect(ui);
 
@@ -493,15 +500,21 @@ impl Controller {
                 e.set_show_problem(true);
             }),
             Ok((index, course)) => {
-                self.commit(|s| {
-                    let courses = &mut s.current_mut().schedule.courses;
-                    match index {
-                        Some(i) if i < courses.len() => courses[i] = course,
-                        _ => courses.push(course),
-                    }
-                    true
-                });
+                let code = course.code.clone();
+                let kind = if index.is_some() { ToastKind::Saved } else { ToastKind::Added };
                 self.close_editor();
+                self.commit_with_toast(
+                    |s| {
+                        let courses = &mut s.current_mut().schedule.courses;
+                        match index {
+                            Some(i) if i < courses.len() => courses[i] = course,
+                            _ => courses.push(course),
+                        }
+                        true
+                    },
+                    kind,
+                    &code,
+                );
             }
         }
     }
@@ -551,8 +564,11 @@ impl Controller {
     }
 
     fn show_toast(&self, kind: ToastKind, subject: &str, can_undo: bool) {
+        let variant = self.toast_count.get();
+        self.toast_count.set(variant.wrapping_add(1));
         self.with_ui(|ui| {
             let app = ui.global::<App>();
+            app.set_toast_variant(variant);
             app.set_toast_subject(subject.into());
             app.set_can_undo(can_undo);
             app.set_toast(kind);
@@ -687,7 +703,7 @@ impl Controller {
         let schedule = st.schedule();
         let now = st.clock.now();
         let column = schedule.week.iter().position(|d| *d == now.day).map_or(-1, |c| c as i32);
-        let status = view::status(schedule, now.day, now.time, &fmt);
+        let status = view::status(schedule, now.day, now.time, &fmt, now.date.day_of_year() as u32);
         let today = view::today(schedule, now.day, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         self.with_ui(|ui| {

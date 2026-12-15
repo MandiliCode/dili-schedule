@@ -1,7 +1,7 @@
 // The main screen's pieces: header, warning banner, status card, empty state.
 
 import { Theme } from "theme.slint";
-import { App, Days, StatusKind } from "state.slint";
+import { App, Days, StatusKind, StatusView, CourseView } from "state.slint";
 import { Icon, Icons, IconButton, Button } from "widgets.slint";
 
 component LiveDot inherits Rectangle {
@@ -23,8 +23,8 @@ component Dot inherits Rectangle {
 
 // "Tuesday" + "15 December 2026 · 2 classes left today · free after 3:40 PM"
 component TodayInfo inherits VerticalLayout {
-    property <string> summary: App.today-total == 0 ? @tr("No classes today")
-        : App.today-left == 0 ? @tr("Done for today")
+    // Only while classes are left; "done for today" is said in the status card below.
+    property <string> summary: App.today-left == 0 ? ""
         : @tr("{n} class left today" | "{n} classes left today" % App.today-left)
             + "  ·  " + @tr("free after {}", App.today-free);
 
@@ -42,7 +42,7 @@ component TodayInfo inherits VerticalLayout {
     }
     info := Text {
         text: (App.semesters.length > 1 ? App.semesters[App.active-semester].name + "  ·  " : "")
-            + App.today-date + (App.courses.length > 0 ? "  ·  " + root.summary : "");
+            + App.today-date + (root.summary != "" ? "  ·  " + root.summary : "");
         color: Theme.muted;
         font-size: 12.5px;
         horizontal-alignment: Theme.rtl ? right : left;
@@ -200,15 +200,46 @@ component BigFigure inherits VerticalLayout {
     Text { text: root.caption; color: Theme.muted; font-size: 12px; horizontal-alignment: root.align; }
 }
 
-// "Now: …" or "Next: …". Fixed height, so it never pushes the timetable around.
+// What's happening: the class now, the next one, or a friendly "that's it for today".
+// Always says when the next class is. Fixed height, so it never pushes the timetable around.
 export component StatusCard inherits Rectangle {
-    property <bool> live: App.status.kind == StatusKind.now;
-    property <string> when: App.status.days-ahead == 0 ? @tr("Today")
-        : App.status.days-ahead == 1 ? @tr("Tomorrow")
-        : Days.long(App.status.weekday);
-    property <string> big-value: live ? App.status.minutes-left : App.status.start;
-    property <string> big-caption: live ? @tr("min left") : when;
-    property <int> course: App.status.course;
+    property <StatusView> st: App.status;
+    property <bool> live: st.kind == StatusKind.now;
+    property <bool> resting: st.kind == StatusKind.done-today || st.kind == StatusKind.day-off;
+    property <int> v: st.variant;
+    property <CourseView> course: App.courses[st.course];
+    property <string> when: st.days-ahead == 0 ? @tr("Today")
+        : st.days-ahead == 1 ? @tr("Tomorrow")
+        : Days.long(st.weekday);
+    property <string> until: Math.mod(st.until-total, 60) == 0 && st.until-total >= 60 ? @tr("{} h", st.until-hours)
+        : st.until-total < 60 ? @tr("{} min", st.until-minutes)
+        : @tr("{} h {} min", st.until-hours, st.until-minutes);
+
+    property <string> label: live ? @tr("NOW")
+        : st.kind == StatusKind.next-today ? @tr("UP NEXT")
+        : st.kind == StatusKind.done-today ? @tr("DONE FOR TODAY")
+        : @tr("DAY OFF");
+
+    property <string> title: st.kind == StatusKind.done-today
+        ? [@tr("That's it for today!"), @tr("All done for today. Nice work!"), @tr("Classes are over. Time to rest."), @tr("You're free for the rest of the day.")][Math.mod(v, 4)]
+        : st.kind == StatusKind.day-off
+        ? [@tr("No classes today. Enjoy your day!"), @tr("Day off! Recharge a bit."), @tr("Nothing on today. Your time is yours.")][Math.mod(v, 3)]
+        : course.code + "  ·  " + course.name;
+
+    property <string> detail: live
+        ? (st.then-course >= 0
+            ? @tr("Ends at {} · then {} at {}", st.end, App.courses[st.then-course].code, st.then-start)
+            : [@tr("Ends at {} · last class today, almost there!", st.end), @tr("Ends at {} · then you're free", st.end), @tr("Ends at {} · the last one today", st.end)][Math.mod(v, 3)])
+        : st.kind == StatusKind.next-today
+        ? (st.until-total <= 15
+            ? [@tr("Starts in {} min. Time to head over!", st.until-minutes), @tr("Only {} min to go. Grab your things!", st.until-minutes)][Math.mod(v, 2)]
+            : @tr("Starts at {} · in {}", st.start, until))
+        : @tr("Next class: {} · {} at {}", course.code, when, st.start);
+
+    property <string> big-value: live ? st.minutes-left : st.start;
+    property <string> big-caption: live ? @tr("min left")
+        : st.kind == StatusKind.next-today ? @tr("in {}", until)
+        : when;
 
     height: 88px;
     border-radius: Theme.radius;
@@ -217,22 +248,23 @@ export component StatusCard inherits Rectangle {
     border-color: Theme.line;
     animate background { duration: Theme.fast; }
 
-    // Tap the card to open the course.
+    // Tap the card to open the course it talks about.
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            App.show-course(root.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, true);
+            App.show-course(root.st.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, true);
         }
     }
 
-    // Accent strip in the course's color on the leading edge.
+    // Accent strip: the course's color, or the app's accent when resting.
     Rectangle {
         x: Theme.rtl ? parent.width - self.width - 10px : 10px;
         y: 18px;
         width: 4px;
         height: parent.height - 36px;
         border-radius: 2px;
-        background: Theme.ink(App.courses[root.course].color);
+        background: root.resting ? Theme.accent : Theme.ink(root.course.color);
+        animate background { duration: Theme.medium; }
     }
 
     HorizontalLayout {
@@ -253,8 +285,8 @@ export component StatusCard inherits Rectangle {
 
                 if root.live && !Theme.rtl: VerticalLayout { alignment: center; LiveDot { } }
                 Text {
-                    text: App.status.kind == StatusKind.now ? @tr("NOW") : @tr("NEXT");
-                    color: root.live ? Theme.now : Theme.muted;
+                    text: root.label;
+                    color: root.live ? Theme.now : root.resting ? Theme.accent : Theme.muted;
                     font-size: 11.5px;
                     font-weight: 700;
                     letter-spacing: 1px;
@@ -262,7 +294,7 @@ export component StatusCard inherits Rectangle {
                 if root.live && Theme.rtl: VerticalLayout { alignment: center; LiveDot { } }
             }
             Text {
-                text: App.courses[root.course].code + "  ·  " + App.courses[root.course].name;
+                text: root.title;
                 color: Theme.text;
                 font-size: 18px;
                 font-weight: 600;
@@ -270,8 +302,7 @@ export component StatusCard inherits Rectangle {
                 horizontal-alignment: Theme.rtl ? right : left;
             }
             Text {
-                text: root.live ? @tr("{} min left · ends at {}", App.status.minutes-left, App.status.end)
-                    : @tr("{} at {}", root.when, App.status.start);
+                text: root.detail;
                 color: Theme.text-2;
                 font-size: 13px;
                 overflow: elide;

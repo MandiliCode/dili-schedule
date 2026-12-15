@@ -4,6 +4,57 @@
 import { Theme } from "theme.slint";
 import { App, Days, BlockView, CourseView } from "state.slint";
 
+// Ring that fills while a class is held, before dragging starts.
+component HoldRing inherits Rectangle {
+    in property <float> progress;
+    in property <color> ink;
+    property <angle> sweep: min(progress, 0.999) * 360deg;
+
+    border-radius: self.width / 2;
+    background: Theme.surface.with-alpha(0.9);
+    drop-shadow-blur: 8px;
+    drop-shadow-color: Theme.shadow;
+
+    // Track
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: 3px;
+        border-color: root.ink.with-alpha(0.22);
+    }
+    // Progress, clockwise from the top
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 30;
+        viewbox-height: 30;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 3px;
+        stroke-line-cap: round;
+        commands: root.progress <= 0.01 ? "M 15 1.5"
+            : "M 15 1.5 A 13.5 13.5 0 " + (root.progress > 0.5 ? "1" : "0") + " 1 "
+                + (15 + 13.5 * Math.sin(root.sweep)) + " " + (15 - 13.5 * Math.cos(root.sweep));
+    }
+}
+
+// Small dark/purple label that follows the mouse.
+component Tooltip inherits Rectangle {
+    in property <string> text;
+    width: label.preferred-width + 20px;
+    height: 28px;
+    border-radius: 7px;
+    background: Theme.toast-bg;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow;
+    label := Text {
+        text: root.text;
+        color: Theme.toast-fg;
+        font-size: 12px;
+        font-weight: 500;
+    }
+}
+
 component ClassBlock inherits Rectangle {
     in property <BlockView> block;
     in property <CourseView> course;
@@ -28,8 +79,45 @@ component ClassBlock inherits Rectangle {
 
     property <float> dim: dimmed ? 0.22 : 1;
     animate dim { duration: Theme.medium; }
-    property <length> lift: ta.has-hover && mode == 0 ? 2px : 0px;
+    property <length> lift: (ta.has-hover && mode == 0) || mode != 0 ? 2px : 0px;
     animate lift { duration: Theme.fast; easing: ease-out; }
+
+    // ----- Hold to drag -----
+    // Press and hold: a ring appears after 0.75 s and fills; at 2 s the class is picked up.
+    // Holding near the bottom edge changes when it ends instead of moving it.
+    // Moving the mouse before that cancels (so the grid can still scroll).
+    property <bool> demo: root.index == App.demo-block;   // screenshots only
+    property <bool> holding;
+    property <bool> ring-shown;
+    property <int> hold-target: 1;          // 1 = move, 2 = resize
+    property <length> press-x;
+    property <length> press-y;
+    // Fills from the moment the ring appears until dragging starts. Reads the animation
+    // clock only while the ring is shown, so nothing redraws the rest of the time.
+    property <duration> ring-start;
+    property <float> ring-progress: ring-shown
+        ? clamp((animation-tick() - ring-start) / (Theme.hold-drag - Theme.hold-ring), 0, 1)
+        : 0;
+
+    Timer {
+        interval: Theme.hold-ring;
+        running: root.holding && !root.ring-shown;
+        triggered => {
+            root.ring-start = animation-tick();
+            root.ring-shown = true;
+        }
+    }
+    Timer {
+        interval: Theme.hold-drag;
+        running: root.holding;
+        triggered => {
+            root.holding = false;
+            root.ring-shown = false;
+            root.mode = root.hold-target;
+            App.block-pressed = true;
+            App.picked = -1;
+        }
+    }
 
     // Dragging. mode: 0 = none, 1 = moving the block, 2 = resizing its end.
     // Snaps to 5 minutes and whole day columns.
@@ -45,17 +133,38 @@ component ClassBlock inherits Rectangle {
         : mode == 2 ? clamp(block.end + shift-min, block.start + 10, 24 * 60)
         : block.end;
 
-    function finish() {
-        if mode != 0 && (new-start != block.start || new-end != block.end || col-shift != 0) {
-            root.moved(block.column + col-shift, new-start, new-end);
-        }
+    function reset() {
         mode = 0;
+        holding = false;
+        ring-shown = false;
         dx = 0;
         dy = 0;
         App.block-pressed = false;
     }
 
-    z: mode != 0 ? 10 : 0;
+    function finish() {
+        if mode != 0 && (new-start != block.start || new-end != block.end || col-shift != 0) {
+            root.moved(block.column + col-shift, new-start, new-end);
+        }
+        reset();
+    }
+
+    // Tooltip after hovering a moment.
+    property <bool> hovering: ta.has-hover;
+    property <bool> tip-ready;
+    changed hovering => {
+        if !hovering {
+            tip-ready = false;
+        }
+    }
+    Timer {
+        interval: Theme.tooltip-delay;
+        running: ta.has-hover && !ta.pressed && root.mode == 0 && !root.tip-ready;
+        triggered => { root.tip-ready = true; }
+    }
+    property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0) || demo;
+
+    z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
     opacity: pop * dim;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
@@ -122,7 +231,7 @@ component ClassBlock inherits Rectangle {
             background: Theme.now;
         }
 
-        // Grip shown on the bottom edge while hovering: drag it to change the end time.
+        // Grip on the bottom edge while hovering: hold it to change when the class ends.
         Rectangle {
             y: parent.height - 7px;
             x: (parent.width - self.width) / 2;
@@ -130,28 +239,35 @@ component ClassBlock inherits Rectangle {
             height: 3px;
             border-radius: 1.5px;
             background: Theme.ink(root.course.color);
-            opacity: (ta.has-hover || grip.has-hover || root.mode == 2) && root.height > 30px ? 0.5 : 0;
+            opacity: (ta.has-hover || root.mode == 2) && root.height > 30px ? 0.5 : 0;
             animate opacity { duration: Theme.fast; }
         }
     }
 
-    // Tap: open details. Drag: move to another day or time.
     ta := TouchArea {
-        mouse-cursor: root.mode == 1 ? move : pointer;
+        property <bool> on-grip: self.mouse-y > root.height - 9px && root.height > 30px;
+        mouse-cursor: root.mode == 1 ? move
+            : root.mode == 2 || (self.has-hover && self.on-grip) ? ns-resize
+            : pointer;
         pointer-event(e) => {
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                App.block-pressed = true;
+                root.press-x = self.mouse-x;
+                root.press-y = self.mouse-y;
+                root.hold-target = self.on-grip ? 2 : 1;
+                root.holding = true;
             }
             if e.kind == PointerEventKind.cancel {
-                root.mode = 0;
-                App.block-pressed = false;
+                root.reset();
             }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                if root.mode == 0 {
-                    App.block-pressed = false;
-                    root.clicked();
-                } else {
+                if root.mode != 0 {
                     root.finish();
+                } else {
+                    // A quick tap opens the details; letting go mid-hold just cancels.
+                    if root.holding && !root.ring-shown {
+                        root.clicked();
+                    }
+                    root.reset();
                 }
             }
         }
@@ -159,38 +275,30 @@ component ClassBlock inherits Rectangle {
             if self.pressed {
                 root.dx = self.mouse-x - self.pressed-x;
                 root.dy = self.mouse-y - self.pressed-y;
-                if root.mode == 0 && (abs(root.dx) > 6px || abs(root.dy) > 6px) {
-                    root.mode = 1;
-                    App.picked = -1;
+                if root.holding && root.mode == 0 && (abs(root.dx) > 6px || abs(root.dy) > 6px) {
+                    root.holding = false;
+                    root.ring-shown = false;
                 }
             }
         }
     }
 
-    // Bottom edge: drag to change when the class ends.
-    grip := TouchArea {
-        y: parent.height - 8px;
-        height: 8px;
-        mouse-cursor: ns-resize;
-        pointer-event(e) => {
-            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                App.block-pressed = true;
-                App.picked = -1;
-                root.mode = 2;
-            }
-            if e.kind == PointerEventKind.cancel {
-                root.mode = 0;
-                App.block-pressed = false;
-            }
-            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                root.finish();
-            }
-        }
-        moved => {
-            if self.pressed {
-                root.dy = self.mouse-y - self.pressed-y;
-            }
-        }
+    ring := HoldRing {
+        width: root.ring-shown || root.demo ? 30px : 16px;
+        height: self.width;
+        x: (root.demo ? root.width / 2 : root.press-x) - self.width / 2;
+        y: (root.demo ? root.height / 2 : root.press-y) - self.height / 2;
+        progress: root.demo ? 0.62 : root.ring-progress;
+        ink: Theme.ink(root.course.color);
+        opacity: root.ring-shown || root.demo ? 1 : 0;
+        animate width { duration: 160ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        animate opacity { duration: 120ms; }
+    }
+
+    if root.tip-shown: Tooltip {
+        text: @tr("Tap for details · hold to move");
+        x: root.demo ? root.width / 2 - self.width / 2 : Theme.rtl ? ta.mouse-x - self.width - 4px : ta.mouse-x + 4px;
+        y: root.demo ? root.height + 6px : ta.mouse-y + 20px;
     }
 }
 

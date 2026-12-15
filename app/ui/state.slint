@@ -32,16 +32,27 @@ export struct BlockView {
     clash: bool,
 }
 
-export enum StatusKind { empty, now, next }
+// What the status card says:
+// now          a class is running
+// next-today   between classes, more later today
+// done-today   today's classes are over
+// day-off      no classes today at all
+export enum StatusKind { empty, now, next-today, done-today, day-off }
 
 export struct StatusView {
     kind: StatusKind,
-    course: int,
-    minutes-left: string,
+    course: int,          // the running class, or the next one
+    minutes-left: string, // now: until it ends
     start: string,
     end: string,
-    days-ahead: int,
+    days-ahead: int,      // for the next class: 0 = today, 1 = tomorrow, …
     weekday: int,
+    then-course: int,     // now: the class after this one today, -1 if none
+    then-start: string,
+    until-total: int,     // next-today: minutes until it starts
+    until-hours: string,
+    until-minutes: string,
+    variant: int,         // picks one of several friendly phrasings (changes daily)
 }
 
 export struct SemesterView {
@@ -50,7 +61,7 @@ export struct SemesterView {
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
-export enum ToastKind { none, deleted, moved, semester-deleted, sample-loaded, cleared }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared }
 
 export struct LanguageView {
     code: string,
@@ -110,10 +121,12 @@ export global App {
     in-out property <bool> anchor-below;  // open under the anchor (chips) instead of beside it (blocks)
 
     in property <bool> intro: true;      // true just after start: blocks pop in one by one
-    in-out property <bool> block-pressed;  // a class block is held (stops the grid from scrolling)
+    in-out property <bool> block-pressed;  // a class block is being dragged (stops the grid from scrolling)
+    in property <int> demo-block: -1;    // screenshots: show the hold ring and tooltip on this block
 
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
+    in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;
 
     // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.

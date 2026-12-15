@@ -25,9 +25,9 @@
 ## Features
 
 - 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, and a live red line marks the current time.
-- ⏱️ **Now and next.** See the class you're in and the minutes left, or what's coming up and when.
+- ⏱️ **Now and next.** The class you're in and what comes after, a countdown to the next one, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
-- ✏️ **Edit right in the app.** Add and change courses, drag classes to another day or time, double-click an empty spot to add one, and undo anything.
+- ✏️ **Edit right in the app.** Add and change courses, hold a class to move it to another day or time, double-click an empty spot to add one, and undo anything.
 - 🔎 **Course details on tap.** Tap a class or a course chip to see its CRN, section, instructor, rooms and times in a popup.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red.
@@ -65,7 +65,7 @@ Works on Windows 10 (1809) and newer, 64-bit. Designed for Windows 11.
 
 On first launch, a short tour asks for your language, look and study week. You can start with a sample schedule to try things out.
 
-**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Drag a class to move it, or drag its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z.
+**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Hold a class for 2 seconds to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
 
 **Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 

@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- The status card now tells the whole story of the day: what's after the current class, a countdown to the next one, and a friendly "that's it for today" or "day off" with the next class's time.
+- Messages come in several phrasings, so the app doesn't repeat itself (in all three languages).
+- Toasts when a course is added or saved.
+- Tooltip on class blocks: "Tap for details · hold to move".
+- Escape shows or hides the settings panel.
+
+### Changed
+- Moving a class is now deliberate: hold it for 2 seconds (a ring appears and fills) before it can be dragged. A quick tap still opens its details.
+- Toasts and tooltips share one look: rounded like the class blocks, purple in light mode and bright gray in dark mode.
+- The header no longer says "done for today"; the status card does, more visibly.
+
 ## [0.2.0] - 2026-12-15
 
 Edit your schedule right in the app.
