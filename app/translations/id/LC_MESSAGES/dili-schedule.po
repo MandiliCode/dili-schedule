@@ -42,6 +42,21 @@ msgstr "Jadwal kelas"
 msgid "Add a class time"
 msgstr "Tambah jadwal"
 
+msgid "Reminders"
+msgstr "Pengingat"
+
+msgid "Default ({} min)"
+msgstr "Bawaan ({} menit)"
+
+msgid "Custom"
+msgstr "Atur sendiri"
+
+msgid "Off"
+msgstr "Mati"
+
+msgid "Minutes before class, e.g. 30, 10"
+msgstr "Menit sebelum kelas, mis. 30, 10"
+
 msgid "CRN"
 msgstr "CRN"
 
@@ -77,6 +92,9 @@ msgstr "Periksa waktunya. Tulis seperti 8:00, 13:30, atau 1:30 PM."
 
 msgid "A class has to end after it starts."
 msgstr "Kelas harus selesai setelah dimulai."
+
+msgid "Write reminder times as minutes, like 30, 10."
+msgstr "Tulis waktu pengingat dalam menit, seperti 30, 10."
 
 msgid "Units must be a whole number."
 msgstr "SKS harus berupa bilangan bulat."
@@ -287,6 +305,75 @@ msgstr "Gelap"
 msgid "More themes are coming in version 0.6."
 msgstr "Tema lainnya hadir di versi 0.6."
 
+msgid "REMINDERS"
+msgstr "PENGINGAT"
+
+msgid "Remind me before class"
+msgstr "Ingatkan aku sebelum kelas"
+
+msgid "How early (pick one or more)"
+msgstr "Seberapa awal (pilih satu atau lebih)"
+
+msgid "Style"
+msgstr "Gaya"
+
+msgid "Notification"
+msgstr "Notifikasi"
+
+msgid "Alarm"
+msgstr "Alarm"
+
+msgid "A pop-up with a short sound."
+msgstr "Pop-up dengan suara singkat."
+
+msgid "Stays on screen and rings until you snooze or dismiss it."
+msgstr "Tetap di layar dan berbunyi sampai kamu tunda atau tutup."
+
+msgid "Sound"
+msgstr "Suara"
+
+msgid "Default"
+msgstr "Bawaan"
+
+msgid "Reminder"
+msgstr "Pengingat"
+
+msgid "Chime"
+msgstr "Denting"
+
+msgid "Silent"
+msgstr "Senyap"
+
+msgid "Beacon"
+msgstr "Suar"
+
+msgid "Pulse"
+msgstr "Denyut"
+
+msgid "Ring"
+msgstr "Dering"
+
+msgid "Snooze for"
+msgstr "Tunda selama"
+
+msgid "Resume reminders"
+msgstr "Lanjutkan pengingat"
+
+msgid "Pause for today"
+msgstr "Jeda hari ini"
+
+msgid "Send a test"
+msgstr "Kirim percobaan"
+
+msgid "Reminders are paused until tomorrow."
+msgstr "Pengingat dijeda sampai besok."
+
+msgid "Windows is blocking notifications from Dili Schedule, so reminders can't appear."
+msgstr "Windows memblokir notifikasi dari Dili Schedule, jadi pengingat tidak bisa muncul."
+
+msgid "Open Windows notification settings"
+msgstr "Buka pengaturan notifikasi Windows"
+
 msgid "TIME FORMAT"
 msgstr "FORMAT WAKTU"
 
@@ -313,6 +400,18 @@ msgstr "Sen – Jum"
 
 msgid "Mon – Sat"
 msgstr "Sen – Sab"
+
+msgid "WINDOWS"
+msgstr "WINDOWS"
+
+msgid "Start with Windows"
+msgstr "Mulai bersama Windows"
+
+msgid "Keep running in the tray when closed"
+msgstr "Tetap berjalan di tray saat ditutup"
+
+msgid "Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."
+msgstr "Pengingat hanya datang saat Dili Schedule berjalan. Dengan pilihan ini, aplikasi menunggu diam-diam di tray."
 
 msgid "SCHEDULE FILE"
 msgstr "FILE JADWAL"
@@ -398,8 +497,56 @@ msgstr "Kelas {}"
 msgid "{} units"
 msgstr "{} SKS"
 
+msgid "{} has already started"
+msgstr "{} sudah dimulai"
+
+msgid "{} starts now"
+msgstr "{} mulai sekarang"
+
+msgid "{} is starting. Go go go!"
+msgstr "{} dimulai. Ayo ayo!"
+
+msgid "{} starts in {} min"
+msgstr "{} mulai {} menit lagi"
+
+msgid "Heads up: {} in {} min"
+msgstr "Siap-siap: {} dalam {} menit"
+
+msgid "{} in {} min. Time to get going!"
+msgstr "{} dalam {} menit. Waktunya berangkat!"
+
+msgid "Snooze {} min"
+msgstr "Tunda {} menit"
+
+msgid "This is how your reminders will look"
+msgstr "Begini tampilan pengingatmu"
+
+msgid "Dili Schedule will remind you before each class."
+msgstr "Dili Schedule akan mengingatkanmu sebelum setiap kelas."
+
+msgid "Dili Schedule is still running"
+msgstr "Dili Schedule masih berjalan"
+
+msgid "It's in the tray, so your reminders keep coming. Right-click the icon to quit."
+msgstr "Ada di tray, jadi pengingat tetap datang. Klik kanan ikonnya untuk keluar."
+
+msgid "Now: {} · ends at {}"
+msgstr "Sekarang: {} · selesai pukul {}"
+
+msgid "Next: {} · {} at {}"
+msgstr "Berikutnya: {} · {} pukul {}"
+
 msgid "Tap for details · hold to move"
 msgstr "Ketuk untuk detail · tahan untuk memindahkan"
+
+msgid "Open Dili Schedule"
+msgstr "Buka Dili Schedule"
+
+msgid "Pause reminders for today"
+msgstr "Jeda pengingat hari ini"
+
+msgid "Quit"
+msgstr "Keluar"
 
 msgid "Back"
 msgstr "Kembali"

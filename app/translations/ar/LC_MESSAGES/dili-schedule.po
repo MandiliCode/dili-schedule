@@ -42,6 +42,21 @@ msgstr "مواعيد المحاضرات"
 msgid "Add a class time"
 msgstr "أضف موعد ثاني"
 
+msgid "Reminders"
+msgstr "التنبيهات"
+
+msgid "Default ({} min)"
+msgstr "الافتراضي ({} دقيقة)"
+
+msgid "Custom"
+msgstr "مخصص"
+
+msgid "Off"
+msgstr "بدون"
+
+msgid "Minutes before class, e.g. 30, 10"
+msgstr "كم دقيقة قبل المحاضرة، مثلًا 30، 10"
+
 msgid "CRN"
 msgstr "الرقم المرجعي"
 
@@ -77,6 +92,9 @@ msgstr "تأكد من الأوقات. اكتبها مثل 8:00 أو 13:30 أو 1
 
 msgid "A class has to end after it starts."
 msgstr "لازم المحاضرة تخلص بعد ما تبدأ."
+
+msgid "Write reminder times as minutes, like 30, 10."
+msgstr "اكتب أوقات التنبيه بالدقايق، مثل 30، 10."
 
 msgid "Units must be a whole number."
 msgstr "الوحدات لازم تكون رقم صحيح."
@@ -297,6 +315,75 @@ msgstr "داكن"
 msgid "More themes are coming in version 0.6."
 msgstr "ثيمات أكثر جاية في الإصدار 0.6."
 
+msgid "REMINDERS"
+msgstr "التنبيهات"
+
+msgid "Remind me before class"
+msgstr "نبهني قبل المحاضرة"
+
+msgid "How early (pick one or more)"
+msgstr "قبلها بكم (اختر واحد أو أكثر)"
+
+msgid "Style"
+msgstr "النوع"
+
+msgid "Notification"
+msgstr "إشعار"
+
+msgid "Alarm"
+msgstr "منبّه"
+
+msgid "A pop-up with a short sound."
+msgstr "إشعار صغير مع صوت قصير."
+
+msgid "Stays on screen and rings until you snooze or dismiss it."
+msgstr "يظل على الشاشة ويرن لين تأجله أو تقفله."
+
+msgid "Sound"
+msgstr "الصوت"
+
+msgid "Default"
+msgstr "الافتراضي"
+
+msgid "Reminder"
+msgstr "تذكير"
+
+msgid "Chime"
+msgstr "رنّة"
+
+msgid "Silent"
+msgstr "صامت"
+
+msgid "Beacon"
+msgstr "إشارة"
+
+msgid "Pulse"
+msgstr "نبض"
+
+msgid "Ring"
+msgstr "رنين"
+
+msgid "Snooze for"
+msgstr "التأجيل لمدة"
+
+msgid "Resume reminders"
+msgstr "رجّع التنبيهات"
+
+msgid "Pause for today"
+msgstr "أوقفها اليوم"
+
+msgid "Send a test"
+msgstr "جرّب تنبيه"
+
+msgid "Reminders are paused until tomorrow."
+msgstr "التنبيهات موقفة لين بكرة."
+
+msgid "Windows is blocking notifications from Dili Schedule, so reminders can't appear."
+msgstr "ويندوز مانع إشعارات Dili Schedule، فالتنبيهات ما راح تطلع."
+
+msgid "Open Windows notification settings"
+msgstr "افتح إعدادات الإشعارات في ويندوز"
+
 msgid "TIME FORMAT"
 msgstr "صيغة الوقت"
 
@@ -323,6 +410,18 @@ msgstr "الاثنين – الجمعة"
 
 msgid "Mon – Sat"
 msgstr "الاثنين – السبت"
+
+msgid "WINDOWS"
+msgstr "ويندوز"
+
+msgid "Start with Windows"
+msgstr "يشتغل مع تشغيل ويندوز"
+
+msgid "Keep running in the tray when closed"
+msgstr "يظل شغال في شريط المهام إذا قفلته"
+
+msgid "Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."
+msgstr "التنبيهات توصلك بس إذا Dili Schedule شغال. مع هذي الخيارات، يظل ينتظر بهدوء في شريط المهام."
 
 msgid "SCHEDULE FILE"
 msgstr "ملف الجدول"
@@ -408,8 +507,56 @@ msgstr "الشعبة {}"
 msgid "{} units"
 msgstr "الوحدات: {}"
 
+msgid "{} has already started"
+msgstr "{} بدأت خلاص"
+
+msgid "{} starts now"
+msgstr "{} تبدأ الحين"
+
+msgid "{} is starting. Go go go!"
+msgstr "{} بدأت. يلا يلا!"
+
+msgid "{} starts in {} min"
+msgstr "{} تبدأ بعد {} دقيقة"
+
+msgid "Heads up: {} in {} min"
+msgstr "انتبه: {} بعد {} دقيقة"
+
+msgid "{} in {} min. Time to get going!"
+msgstr "{} بعد {} دقيقة. يلا تحرّك!"
+
+msgid "Snooze {} min"
+msgstr "أجّل {} دقيقة"
+
+msgid "This is how your reminders will look"
+msgstr "كذا بتطلع لك التنبيهات"
+
+msgid "Dili Schedule will remind you before each class."
+msgstr "Dili Schedule بينبهك قبل كل محاضرة."
+
+msgid "Dili Schedule is still running"
+msgstr "Dili Schedule لسه شغال"
+
+msgid "It's in the tray, so your reminders keep coming. Right-click the icon to quit."
+msgstr "هو في شريط المهام عشان توصلك التنبيهات. اضغط على الأيقونة بالزر الأيمن عشان تقفله."
+
+msgid "Now: {} · ends at {}"
+msgstr "الحين: {} · تخلص الساعة {}"
+
+msgid "Next: {} · {} at {}"
+msgstr "الجاية: {} · {} الساعة {}"
+
 msgid "Tap for details · hold to move"
 msgstr "اضغط للتفاصيل · اضغط مطوّل للنقل"
+
+msgid "Open Dili Schedule"
+msgstr "افتح Dili Schedule"
+
+msgid "Pause reminders for today"
+msgstr "أوقف التنبيهات اليوم"
+
+msgid "Quit"
+msgstr "خروج"
 
 msgid "Back"
 msgstr "رجوع"

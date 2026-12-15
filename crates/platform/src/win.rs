@@ -65,7 +65,7 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
             && let Ok(args) = args.cast::<ToastActivatedEventArgs>()
             && let Ok(argument) = args.Arguments()
         {
-            on_activated(argument.to_string());
+            on_activated(argument.to_string_lossy());
         }
         Ok(())
     });
