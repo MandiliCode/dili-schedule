@@ -13,6 +13,11 @@ pub struct Settings {
     pub arabic_digits: bool,
     /// False until the welcome screens have been completed.
     pub onboarded: bool,
+    pub reminders: ReminderSettings,
+    /// Closing the window keeps the app running in the tray (so reminders still arrive).
+    pub close_to_tray: bool,
+    /// Whether the "still running in the tray" tip has been shown.
+    pub tray_tip_shown: bool,
 }
 
 impl Default for Settings {
@@ -23,7 +28,76 @@ impl Default for Settings {
             time_format: TimeFormat::Auto,
             arabic_digits: false,
             onboarded: false,
+            reminders: ReminderSettings::default(),
+            close_to_tray: true,
+            tray_tip_shown: false,
         }
+    }
+}
+
+/// How and when to remind the student before class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReminderSettings {
+    pub enabled: bool,
+    /// Minutes before class, e.g. `[30, 10]` for two reminders. Courses can override this.
+    pub before: Vec<u16>,
+    pub style: ReminderStyle,
+    pub sound: ReminderSound,
+    /// Minutes the Snooze button waits.
+    pub snooze: u16,
+    /// Reminders are paused for this date ("2026-12-15"), set from the tray.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused_on: Option<String>,
+}
+
+impl Default for ReminderSettings {
+    fn default() -> Self {
+        ReminderSettings {
+            enabled: true,
+            before: vec![10],
+            style: ReminderStyle::Notification,
+            sound: ReminderSound::Default,
+            snooze: 5,
+            paused_on: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReminderStyle {
+    /// A normal Windows notification with a short sound.
+    #[default]
+    Notification,
+    /// Stays on screen and rings until dismissed or snoozed.
+    Alarm,
+}
+
+/// Windows' built-in notification sounds. The first four suit notifications, the rest loop as alarms.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReminderSound {
+    #[default]
+    Default,
+    Reminder,
+    Chime,
+    Silent,
+    Alarm,
+    Beacon,
+    Pulse,
+    Ring,
+}
+
+impl ReminderSound {
+    pub const NOTIFICATION: [ReminderSound; 4] =
+        [ReminderSound::Default, ReminderSound::Reminder, ReminderSound::Chime, ReminderSound::Silent];
+    pub const ALARM: [ReminderSound; 4] =
+        [ReminderSound::Alarm, ReminderSound::Beacon, ReminderSound::Pulse, ReminderSound::Ring];
+
+    /// Whether this sound belongs to the alarm set.
+    pub fn is_alarm(self) -> bool {
+        Self::ALARM.contains(&self)
     }
 }
 

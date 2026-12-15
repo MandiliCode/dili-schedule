@@ -65,7 +65,7 @@ Works on Windows 10 (1809) and newer, 64-bit. Designed for Windows 11.
 
 On first launch, a short tour asks for your language, look and study week. You can start with a sample schedule to try things out.
 
-**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Hold a class for 2 seconds to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
+**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Hold a class for a second to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
 
 **Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 

@@ -1,0 +1,91 @@
+//! Windows integration for Dili Schedule: notifications, app identity,
+//! start with Windows, and "only one copy running".
+//!
+//! Every function has a do-nothing fallback on other systems, so the rest of
+//! the app (and its tests) build and run anywhere.
+
+mod toast_xml;
+#[cfg(windows)]
+mod windows;
+
+use std::{path::Path, sync::Arc};
+
+pub use toast_xml::toast_xml;
+
+/// The identity Windows uses to group the app's notifications, taskbar button and shortcuts.
+/// The installer puts the same value on its Start menu shortcut.
+pub const APP_ID: &str = "MandiliCode.DiliSchedule";
+
+/// A button on a notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Action {
+    pub label: String,
+    /// Passed back to the app when pressed. `None` makes it Windows' own Dismiss button.
+    pub argument: Option<String>,
+}
+
+/// A Windows notification ("toast").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toast {
+    /// Notifications with the same tag replace each other (e.g. two reminders for one class).
+    pub tag: String,
+    pub title: String,
+    pub body: String,
+    /// Passed back to the app when the notification itself is clicked.
+    pub launch: String,
+    /// Alarm: stays on screen and loops its sound until dismissed or snoozed.
+    pub alarm: bool,
+    /// A Windows sound like `ms-winsoundevent:Notification.Reminder`; `None` = silent.
+    pub sound: Option<String>,
+    pub actions: Vec<Action>,
+}
+
+/// Called with the `launch` or action argument when the user clicks a notification.
+pub type OnActivated = Arc<dyn Fn(String) + Send + Sync>;
+
+// The real thing on Windows; quiet stand-ins elsewhere (development and tests).
+#[cfg(not(windows))]
+mod fallback;
+#[cfg(not(windows))]
+use fallback as imp;
+#[cfg(windows)]
+use windows as imp;
+
+/// Registers the app's name and icon for notifications. Call once at startup.
+pub fn register_identity(icon_png: &Path) -> Result<(), String> {
+    imp::register_identity(icon_png)
+}
+
+/// Shows a notification. Clicks are reported to `on_activated` (on a background thread).
+pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String> {
+    imp::show_toast(toast, on_activated)
+}
+
+/// True when Windows is set to block this app's notifications.
+pub fn notifications_blocked() -> bool {
+    imp::notifications_blocked()
+}
+
+/// Starts the app (in the tray) when the user signs in to Windows.
+pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
+    imp::set_start_with_windows(enabled)
+}
+
+pub fn starts_with_windows() -> bool {
+    imp::starts_with_windows()
+}
+
+/// Keeps the app to one running copy. Starting it again shows the running copy instead.
+pub struct SingleInstance(imp::Instance);
+
+impl SingleInstance {
+    /// `None` when another copy is already running; that copy has been asked to show its window.
+    pub fn acquire() -> Option<SingleInstance> {
+        imp::Instance::acquire().map(SingleInstance)
+    }
+
+    /// Calls `show` (on a background thread) whenever another copy asks this one to come forward.
+    pub fn on_show_requested(&self, show: impl Fn() + Send + 'static) {
+        self.0.on_show_requested(show);
+    }
+}

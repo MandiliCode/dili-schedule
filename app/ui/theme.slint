@@ -60,8 +60,9 @@ export global Theme {
     out property <duration> slow: 450ms;
 
     // Hold-to-drag: the ring appears after `hold-ring`, dragging starts after `hold-drag`.
-    out property <duration> hold-ring: 750ms;
-    out property <duration> hold-drag: 2000ms;
+    // Releasing before the ring appears counts as a tap.
+    out property <duration> hold-ring: 300ms;
+    out property <duration> hold-drag: 1000ms;
     // Hovering a class this long shows the "hold to move" tooltip.
     out property <duration> tooltip-delay: 900ms;
 }

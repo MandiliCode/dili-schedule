@@ -117,6 +117,7 @@ mod tests {
             section: None,
             units: None,
             instructor: None,
+            reminders: None,
             meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None }],
         }
     }

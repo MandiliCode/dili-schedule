@@ -134,6 +134,9 @@ pub struct Course {
     pub units: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructor: Option<String>,
+    /// Minutes before class to remind. `None` = the app's default; empty = no reminders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminders: Option<Vec<u16>>,
     #[serde(default)]
     pub meetings: Vec<Meeting>,
 }
@@ -293,6 +296,7 @@ mod tests {
             section: None,
             units: None,
             instructor: None,
+            reminders: None,
             meetings: vec![Meeting {
                 days: vec![Weekday::Fri],
                 start: "10:00".parse().unwrap(),

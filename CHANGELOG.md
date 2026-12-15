@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Escape shows or hides the settings panel.
 
 ### Changed
-- Moving a class is now deliberate: hold it for 2 seconds (a ring appears and fills) before it can be dragged. A quick tap still opens its details.
+- Moving a class is now deliberate: hold it for a second (a ring appears and fills) before it can be dragged. A quick tap still opens its details.
 - Toasts and tooltips share one look: rounded like the class blocks, purple in light mode and bright gray in dark mode.
 - The header no longer says "done for today"; the status card does, more visibly.
 

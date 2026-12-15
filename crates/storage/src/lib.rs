@@ -26,7 +26,7 @@ use std::{
 use dili_core::{Schedule, Semesters};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-pub use settings::{Settings, ThemeMode, TimeFormat};
+pub use settings::{ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, TimeFormat};
 
 /// Format version of `schedule.toml` written by this build.
 pub const SCHEDULE_VERSION: u32 = 2;
@@ -265,6 +265,18 @@ mod tests {
     }
 
     #[test]
+    fn old_settings_files_get_reminder_defaults() {
+        let store = temp_store("oldsettings");
+        fs::create_dir_all(store.dir()).unwrap();
+        fs::write(store.settings_path(), "version = 1\nlanguage = \"ar\"\nonboarded = true\n").unwrap();
+        let s = store.load_settings().value;
+        assert_eq!(s.language.as_deref(), Some("ar"));
+        assert_eq!(s.reminders, ReminderSettings::default());
+        assert!(s.close_to_tray);
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
     fn missing_files_give_defaults_without_warnings() {
         let store = temp_store("missing");
         let s = store.load_settings();
@@ -276,7 +288,9 @@ mod tests {
     #[test]
     fn round_trips_settings_and_schedule() {
         let store = temp_store("roundtrip");
-        let settings = Settings { onboarded: true, theme: ThemeMode::Dark, ..Settings::default() };
+        let mut settings = Settings { onboarded: true, theme: ThemeMode::Dark, ..Settings::default() };
+        settings.reminders.before = vec![30, 10];
+        settings.reminders.style = ReminderStyle::Alarm;
         store.save_settings(&settings).unwrap();
         assert_eq!(store.load_settings().value, settings);
 

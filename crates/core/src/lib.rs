@@ -7,11 +7,13 @@
 
 mod edit;
 mod model;
+mod reminders;
 mod schedule;
 mod time;
 
 pub use edit::CourseProblem;
 pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule, Semester, Semesters};
+pub use reminders::{DueReminder, due_reminders};
 pub use schedule::{Block, Clash, Status, clashes, hour_range, status};
 pub use time::{TimeOfDay, Weekday};
 
