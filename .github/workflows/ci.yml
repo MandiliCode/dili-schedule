@@ -1,8 +1,9 @@
 name: CI
 
 # Every push and pull request: checks, tests and Windows builds.
-# Pushing a version tag (v0.1.0, …) also drafts a GitHub Release with the
-# installer and the portable zip; publish it from the Releases page.
+# To release: Actions → CI → Run workflow → tick "Draft a release". CI drafts a
+# GitHub Release for the version in Cargo.toml with the installer and portable
+# zip; pressing Publish on the Releases page creates the v* tag.
 
 on:
   push:
@@ -10,6 +11,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Draft a GitHub Release for the version in Cargo.toml
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,6 +64,8 @@ jobs:
   windows:
     name: Windows build
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -110,7 +118,7 @@ jobs:
 
   release:
     name: Draft GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
     needs: [check, dependencies, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -122,8 +130,11 @@ jobs:
           name: dili-schedule-windows-x64
           path: dist
       - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.windows.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$VERSION"
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
           awk -v v="$version" '
             /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
             found { print }
@@ -133,6 +144,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
-          name: Dili Schedule ${{ github.ref_name }}
+          tag_name: v${{ needs.windows.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Dili Schedule ${{ needs.windows.outputs.version }}
           body_path: notes.md
           files: dist/*

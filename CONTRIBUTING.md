@@ -57,8 +57,9 @@ Keep the library crates free of `unsafe` code (they `#![forbid(unsafe_code)]`).
 
 1. Move the **Unreleased** notes in `CHANGELOG.md` under a new version heading.
 2. Set the same version in `Cargo.toml` (`[workspace.package] version`).
-3. Commit, then push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
-4. CI builds the installer and portable zip and drafts a GitHub Release. Review it on the Releases page and press **Publish**.
+3. Commit and push to `main`.
+4. On GitHub: **Actions → CI → Run workflow**, tick **Draft a release**, and run it.
+5. CI checks everything, builds the installer and portable zip, and drafts a GitHub Release. Review it on the Releases page and press **Publish release**; that creates the `v0.2.0` tag.
 
 ## Code of conduct
 
