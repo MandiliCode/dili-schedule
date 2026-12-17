@@ -1,6 +1,6 @@
 # Dili Schedule roadmap
 
-Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. (The course editor moved ahead of notifications, so it became v0.2.) Each one lists what to try on a real Windows 11 PC, because tray, notifications and Mica can't be tested in CI.
+Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. (The course editor moved ahead of notifications, so it became v0.2.) Each one lists what to try on a real Windows 11 PC, because tray, notifications and Mica can't be tested in CI. Version numbers are the plan, not a promise.
 
 ## M0 — Project setup ✅
 
@@ -41,33 +41,62 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 - [x] Notification-blocked warning, test button
 - [ ] Later: reminders while the app is fully closed (Windows scheduled notifications). With the tray and start-with-Windows, the app is normally running anyway.
 
-## M4 — v0.4: Calendar and exams
+## M4 — v0.4: Redesign and layout refresh
 
-- [ ] Month and week calendar views
-- [ ] Events: Quiz, Midterm, Final, Assignment, Holiday, Personal, linked to courses
-- [ ] Several reminders per event (1 week, 1 day, 2 hours, custom); countdown chips on the main screen
-- [ ] Holidays silence class reminders
-- [ ] New `import` crate: `.ics` import/export (Google Calendar, Outlook)
+A new "paper & ink" look and a new layout, shipped together.
 
-## M5 — v0.5: Attendance and "Can I skip?"
+- [ ] New look: creamy light mode and near-black dark mode, ink buttons instead of purple, flat class blocks, Schibsted Grotesk + IBM Plex Mono (IBM Plex Sans Arabic stays for Arabic), new app icon
+- [ ] Sidebar (left of the timetable in English, right of it in Arabic): Week/Day switch, Now card, course list with total units, Add course
+- [ ] Hide a course for a while, with a reason; it stays greyed out in the list and skips the timetable, reminders and the Now card
+- [ ] Narrow navigation bar on the right edge: Schedule, Undo, Settings (new sections appear only when they ship)
+- [ ] Timetable scrolls by default and opens at the current time; "Fit to window" option in Settings
+- [ ] Day view: one day with wide blocks, ‹ › to move between days, W / D shortcuts, its own sidebar (day strip + today's classes); switches on by itself in narrow windows
+- [ ] Now pill on the hour axis, today's date in an ink block, finished classes fade
+- [ ] Restyled popup, editor, toasts, Settings and welcome tour
+
+**Try on Windows:** the new fonts and icon (taskbar, tray, installer), Arabic layout order, narrow window → Day view, scrolling to now, hiding a course.
+
+## M5 — v0.5: Week tweaks
+
+- [ ] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)
+- [ ] Clash warning while dragging, plus a short sound and a "Keep both / Undo" toast on drop or save
+- [ ] Optional emoji per course (bundled Fluent Emoji images, curated picker)
+
+## M6 — v0.6: Sounds and fun
+
+- [ ] Custom sounds for reminders and alarms (built-in or your own MP3/WAV), volume, preview
+- [ ] Short class started / ended animations with silly phrases (off switch, follows Windows' reduce-animations setting)
+- [ ] Emoji animations
+
+## M7 — v0.7: Calendar, plans and checklist
+
+- [ ] Semester start and end dates, date picker
+- [ ] Calendar (month and week): Quiz, Midterm, Final, Assignment, Holiday, Personal; several reminders per event; countdowns; holidays silence class reminders; `.ics` import/export
+- [ ] Plans: dashed blocks for things other than classes (study, gym, work, outings), weekly or on chosen dates, with templates
+- [ ] Checklist in the sidebar: deadlines, "before my next class", repeating items
+- [ ] Online class links (Blackboard, Moodle, Canvas, Teams, Zoom, Meet)
+
+## M8 — v0.8: Attendance and "Can I skip?"
 
 - [ ] After each class: *"Were you there?"* notification with Attended / Absent / Cancelled
 - [ ] Ignored questions become *Unconfirmed* (never counted as absent); catch-up list on next open
-- [ ] Per-course limit (count or % of classes), lates (e.g. 3 lates = 1 absence), excused absences
-- [ ] "Can I skip?" panel with warnings near the limit
+- [ ] Per-course limit (count or % of classes), lates, excused absences; absences left shown in the course list
 
-## M6 — v0.6: Themes
+## M9 — v0.9: Themes
 
-- [ ] Theme files (`.toml` in a `themes` folder) and built-ins: Default, Mica, OLED Black, Paper, High Contrast, Retro Pixel (unlocked with the Konami code)
-- [ ] Mica backdrop, Windows accent color
-- [ ] Title bar blended into the app (same color as the background, or a custom title bar that keeps Windows 11 snap layouts)
-- [ ] In-app theme editor, import/export
+- [ ] Theme files and built-ins: Default (paper & ink), Mica, OLED Black, High Contrast, Retro Pixel (Konami code)
+- [ ] Windows accent color, title bar blended into the app, in-app theme editor
 
-## M7 — v1.0: Extras and release
+## M10 — v1.0: Extras and release
 
-- [ ] Fun: daily pain meter 💀, weekend confetti, early-morning teasing lines, Konami code
-- [ ] Gap finder, compact always-on-top mini window, global show/hide hotkey, keyboard navigation
-- [ ] Export the week as a PNG wallpaper, print to PDF, Hijri date option
-- [ ] Code signing (e.g. SignPath's free program for open-source projects), so SmartScreen stops warning
-- [ ] In-app updates: check GitHub Releases (asked once, can be turned off), download the installer, verify its checksum, install and restart
-- [ ] Full check on Windows 11, then release
+- [ ] Fun pack: daily pain meter 💀, weekend confetti, early-morning teasing lines
+- [ ] Gap finder (free-time boxes, time in class, longest break, "tomorrow starts at…")
+- [ ] Mini window, global show/hide hotkey, keyboard navigation
+- [ ] Export the week as PNG, print to PDF, Hijri date option
+- [ ] Code signing (e.g. SignPath for open-source projects), so SmartScreen stops warning
+- [ ] In-app updates (opt-in): check GitHub Releases, verify the checksum, install and restart
+- [ ] Reminders while the app is fully closed (scheduled notifications)
+
+## Later — Android
+
+- [ ] Phone layout built on the Day view, Android notifications and alarms, syncing with the PC
