@@ -80,6 +80,34 @@ pub fn week_offsets(week: &[Weekday], today: Weekday) -> Vec<i64> {
     week.iter().map(|d| pos(*d) - today_pos + shift).collect()
 }
 
+/// One day as the UI sees it: its date, whether it's past, and its classes.
+/// `column` is its column in the week, or `None` for a day without classes (e.g. Friday).
+fn day_info(
+    column: Option<usize>,
+    offset: i64,
+    today: Weekday,
+    date: jiff::civil::Date,
+    blocks: &[BlockView],
+    fmt: &Format,
+) -> DayInfo {
+    let d = date.checked_add(jiff::Span::new().days(offset)).unwrap_or(date);
+    let mut on_day: Vec<i32> = match column {
+        Some(c) => (0..blocks.len()).filter(|&i| blocks[i].column == c as i32).map(|i| i as i32).collect(),
+        None => Vec::new(),
+    };
+    on_day.sort_by_key(|&i| blocks[i as usize].start);
+    let agenda: Vec<i32> = on_day.iter().copied().filter(|&i| !blocks[i as usize].hidden).collect();
+    DayInfo {
+        weekday: today.plus(offset.rem_euclid(7) as usize).index() as i32,
+        number: fmt.number(d.day().into()).into(),
+        date: fmt.date(d.year().into(), d.month() as u8, d.day() as u8).into(),
+        state: offset.signum() as i32,
+        column: column.map_or(-1, |c| c as i32),
+        blocks: model(on_day),
+        agenda: model(agenda),
+    }
+}
+
 /// The columns of the week with their dates, and which classes fall on each.
 /// `blocks` is the list given to the UI (see [`blocks`]).
 pub fn days(
@@ -91,32 +119,40 @@ pub fn days(
 ) -> Vec<DayInfo> {
     week_offsets(&schedule.week, today)
         .into_iter()
-        .zip(&schedule.week)
         .enumerate()
-        .map(|(column, (offset, day))| {
-            let d = date.checked_add(jiff::Span::new().days(offset)).unwrap_or(date);
-            let mut on_day: Vec<i32> =
-                (0..blocks.len()).filter(|&i| blocks[i].column == column as i32).map(|i| i as i32).collect();
-            on_day.sort_by_key(|&i| blocks[i as usize].start);
-            DayInfo {
-                weekday: day.index() as i32,
-                number: fmt.number(d.day().into()).into(),
-                date: fmt.date(d.year().into(), d.month() as u8, d.day() as u8).into(),
-                state: offset.signum() as i32,
-                blocks: model(on_day),
-            }
-        })
+        .map(|(column, offset)| day_info(Some(column), offset, today, date, blocks, fmt))
         .collect()
 }
 
+/// The Day view's seven days: from the day after the previous week's last study day
+/// to this week's last one (Sun–Thu: Friday … Thursday). Always contains today.
+/// Returns the days and today's position among them.
+pub fn day_window(
+    schedule: &Schedule,
+    blocks: &[BlockView],
+    today: Weekday,
+    date: jiff::civil::Date,
+    fmt: &Format,
+) -> (Vec<DayInfo>, usize) {
+    let offsets = week_offsets(&schedule.week, today);
+    let last = offsets.iter().copied().max().unwrap_or(6);
+    let days = (last - 6..=last)
+        .map(|offset| {
+            let column = offsets.iter().position(|o| *o == offset);
+            day_info(column, offset, today, date, blocks, fmt)
+        })
+        .collect();
+    (days, (6 - last) as usize)
+}
+
 /// Class blocks on days that are part of the week, with overlapping ones flagged.
-pub fn blocks(schedule: &Schedule, fmt: &Format) -> Vec<BlockView> {
+/// `with_hidden`: include hidden courses (shown faded).
+pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool) -> Vec<BlockView> {
     let clashing: HashSet<(usize, usize, Weekday)> =
         clashes(schedule).iter().flat_map(|c| [c.a, c.b]).map(|b| (b.course, b.meeting, b.day)).collect();
 
-    schedule
-        .blocks()
-        .into_iter()
+    let all = if with_hidden { schedule.all_blocks() } else { schedule.blocks() };
+    all.into_iter()
         .filter_map(|b| {
             let column = schedule.week.iter().position(|d| *d == b.day)?;
             let meeting = &schedule.courses[b.course].meetings[b.meeting];
@@ -129,6 +165,7 @@ pub fn blocks(schedule: &Schedule, fmt: &Format) -> Vec<BlockView> {
                 time: range(fmt, b.start, b.end).into(),
                 room: meeting.room.as_deref().unwrap_or("").into(),
                 clash: clashing.contains(&(b.course, b.meeting, b.day)),
+                hidden: schedule.courses[b.course].is_hidden(),
             })
         })
         .collect()
@@ -309,7 +346,7 @@ mod tests {
     fn days_list_their_classes_in_order() {
         let s = sample_for_week(WEEK_PRESETS[0]);
         let fmt = Format::new("en", None, false);
-        let blocks = blocks(&s, &fmt);
+        let blocks = blocks(&s, &fmt, false);
         let date = jiff::civil::date(2026, 12, 15); // a Tuesday
         let days = days(&s, &blocks, Weekday::Tue, date, &fmt);
         assert_eq!(days.len(), 5);
@@ -318,6 +355,35 @@ mod tests {
         let starts: Vec<i32> = days[2].blocks.iter().map(|i| blocks[i as usize].start).collect();
         assert!(starts.windows(2).all(|w| w[0] <= w[1]) && !starts.is_empty());
         assert!(days[2].blocks.iter().all(|i| blocks[i as usize].column == 2));
+    }
+
+    #[test]
+    fn day_window_runs_from_friday_to_thursday() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let fmt = Format::new("en", None, false);
+        let blocks = blocks(&s, &fmt, false);
+        // Friday 18 Dec: the week on screen is next week, so Fri 18 … Thu 24, today first.
+        let (days, today) = day_window(&s, &blocks, Weekday::Fri, jiff::civil::date(2026, 12, 18), &fmt);
+        let nums: Vec<&str> = days.iter().map(|d| d.number.as_str()).collect();
+        assert_eq!(nums, ["18", "19", "20", "21", "22", "23", "24"]);
+        assert_eq!((today, days[0].column, days[1].column, days[2].column), (0, -1, -1, 0));
+        assert!(days[0].blocks.row_count() == 0 && days[2].blocks.row_count() > 0);
+        // Tuesday 15 Dec: Fri 11 … Thu 17, today in the middle.
+        let (days, today) = day_window(&s, &blocks, Weekday::Tue, jiff::civil::date(2026, 12, 15), &fmt);
+        assert_eq!((days[0].number.as_str(), today, days[today].state), ("11", 4, 0));
+        assert_eq!(days[0].weekday, Weekday::Fri.index() as i32);
+    }
+
+    #[test]
+    fn hidden_blocks_are_faded_not_in_the_agenda() {
+        let mut s = sample_for_week(WEEK_PRESETS[0]);
+        s.courses[0].hidden = Some("finished".into());
+        let fmt = Format::new("en", None, false);
+        assert_eq!(blocks(&s, &fmt, false).iter().filter(|b| b.course == 0).count(), 0);
+        let with = blocks(&s, &fmt, true);
+        assert!(with.iter().filter(|b| b.course == 0).all(|b| b.hidden));
+        let days = days(&s, &with, Weekday::Sun, jiff::civil::date(2026, 12, 13), &fmt);
+        assert_eq!(days[0].blocks.row_count(), days[0].agenda.row_count() + 1);
     }
 
     #[test]

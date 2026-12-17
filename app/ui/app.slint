@@ -21,12 +21,53 @@ import { CoursePopup } from "popup.slint";
 import { AppTray } from "tray.slint";
 import { CourseEditor, NameDialogView, HideDialogView, Toast, Editor, NameDialog, HideDialog, MeetingDraft, EditorProblem } from "editor.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
+import { TimePicker, TimePickerView } from "picker.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, MeetingDraft, EditorProblem }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, TimePicker, MeetingDraft, EditorProblem }
+
+// The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
+// double-click it to go back to the default width.
+component SidebarHandle inherits Rectangle {
+    in property <length> limit: 420px;
+    property <length> start-width;
+    property <length> start-x;
+    property <bool> dragging;
+    width: 1px;
+    background: ta.has-hover || dragging ? Theme.line-strong.mix(Theme.text, 0.6) : Theme.divider;
+    animate background { duration: Theme.fast; }
+
+    ta := TouchArea {
+        x: -4px;
+        width: 9px;
+        mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.start-width = App.sidebar-width;
+                root.start-x = self.absolute-position.x + self.mouse-x;
+                root.dragging = true;
+            }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.dragging {
+                root.dragging = false;
+                App.set-sidebar-width(App.sidebar-width / 1px);
+            }
+        }
+        moved => {
+            if root.dragging {
+                // Measured in window coordinates: the handle itself moves while dragging.
+                let delta = (self.absolute-position.x + self.mouse-x - root.start-x) * (Theme.rtl ? -1 : 1);
+                App.sidebar-width = clamp(root.start-width + delta, 260px, max(260px, min(420px, root.limit)));
+            }
+        }
+        double-clicked => {
+            App.sidebar-width = 312px;
+            App.set-sidebar-width(312);
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "Dili Schedule";
@@ -41,9 +82,11 @@ export component AppWindow inherits Window {
 
     // Narrow windows fold the sidebar away; even narrower ones show the Day view.
     property <length> nav-w: 64px;
-    property <length> side-w: 288px;
+    property <length> side-w: App.sidebar-width;
+    // The timetable never gets narrower than this; below it the sidebar folds away.
+    property <length> min-table: 640px;
     function update-width() {
-        App.narrow = root.width < 1000px;
+        App.narrow = root.width < root.side-w + root.nav-w + 1px + root.min-table;
         App.compact = root.width < 860px;
         if !App.narrow {
             App.sidebar-open = false;
@@ -51,6 +94,7 @@ export component AppWindow inherits Window {
     }
     init => { update-width(); }
     changed width => { update-width(); }
+    changed side-w => { update-width(); }
 
     // Tapping empty space closes the course popup.
     TouchArea {
@@ -104,7 +148,7 @@ export component AppWindow inherits Window {
     // English: sidebar | timetable | nav bar.  Arabic: timetable | sidebar | nav bar.
     HorizontalLayout {
         if !Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
-        if !Theme.rtl && !App.narrow: Rectangle { width: 1px; background: Theme.divider; }
+        if !Theme.rtl && !App.narrow: SidebarHandle { limit: root.width - root.nav-w - 1px - root.min-table; }
 
         VerticalLayout {
             horizontal-stretch: 1;
@@ -127,7 +171,7 @@ export component AppWindow inherits Window {
             if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
         }
 
-        if Theme.rtl && !App.narrow: Rectangle { width: 1px; background: Theme.divider; }
+        if Theme.rtl && !App.narrow: SidebarHandle { limit: root.width - root.nav-w - 1px - root.min-table; }
         if Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
         Rectangle { width: 1px; background: Theme.divider; }
         NavBar { width: root.nav-w; }
@@ -171,9 +215,19 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
-    CourseEditor {
+    course-editor := CourseEditor {
         width: root.width;
         height: root.height;
+    }
+
+    TimePickerView {
+        width: root.width;
+        height: root.height;
+        closed => {
+            if Editor.open {
+                course-editor.focus-keys();
+            }
+        }
     }
 
     NameDialogView {

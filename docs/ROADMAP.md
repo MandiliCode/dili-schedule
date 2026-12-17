@@ -56,6 +56,17 @@ A new "paper & ink" look and a new layout, shipped together.
 
 **Try on Windows:** the new fonts and icon (taskbar, tray, installer), Arabic layout order, narrow window → Day view, scrolling to now, hiding a course.
 
+## v0.4.1: Easier editing ✅
+
+- [x] Time picker (number blocks with + / −, AM/PM, typing), credit hours − / +, reminder chips
+- [x] Double-click a class to edit it, with that class time highlighted
+- [x] Names in other languages (optional)
+- [x] Resizable sidebar (260–420 px, remembered)
+- [x] Hidden courses shown faded (setting to remove them completely)
+- [x] Day view covers seven days (weekends reachable); Arabic wording "الساعات"; Arabic messages laid out right to left
+
+Guiding rule from here on: easy configuration over typing.
+
 ## M5 — v0.5: Week tweaks
 
 - [ ] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)

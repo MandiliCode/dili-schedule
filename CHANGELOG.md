@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+Easier editing and polish, from feedback on 0.4.0.
+
+### Added
+- Time picker in the course editor: tap a time to get number blocks with + above and − below (minutes in steps of 5, hold to repeat), an AM/PM switch for 12-hour time, and tap a number to type it.
+- Credit hours have − / + buttons (and can still be typed).
+- Custom reminders are chips: 5, 10, 15 minutes, plus "Other time" with the same picker.
+- Double-click a class (or a row in the Day view's list) to open the editor with that class time highlighted for a moment. Double-click a course in the course list to edit it.
+- Names in other languages: an optional, folded section in the editor. Empty ones use the main name.
+- The sidebar can be resized by dragging its edge (260–420 px); the width is remembered, and double-clicking the edge resets it.
+- Hidden courses stay on the timetable, faded and tap-only (no reminders, Now card or clashes). Settings → Appearance can remove them completely, as before.
+
+### Changed
+- Arabic says "الساعات" and "مجموع الساعات" instead of "الوحدات" and "مجموع الفصل"; English says "Credit hours".
+- The Day view covers seven days, from the day after the last study day to the last one (Sun–Thu: Friday to Thursday), so weekends are reachable and today is never skipped. The arrows stop at both ends. The day strip shows the study days plus today.
+- Time boxes in the editor are wider and centered; the room has its own line.
+- The sidebar is a little wider by default (312 px).
+
+### Fixed
+- Arabic messages that start with a course code (e.g. the undo toast) put the code in the wrong place.
+- In the Day view on a day without classes (e.g. Friday), going to another day meant you couldn't get back.
+
 ## [0.4.0] - 2026-12-17
 
 A new look ("paper & ink") and a new layout.
@@ -94,7 +117,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.1.0...v0.2.0

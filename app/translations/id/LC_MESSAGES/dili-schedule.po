@@ -9,14 +9,32 @@ msgstr ""
 msgid "Undo"
 msgstr "Urungkan"
 
-msgid "Room (optional)"
-msgstr "Ruang (opsional)"
-
 msgid "Remove this class time"
 msgstr "Hapus jadwal ini"
 
+msgid "Starts"
+msgstr "Mulai"
+
+msgid "Ends"
+msgstr "Selesai"
+
+msgid "Room (optional)"
+msgstr "Ruang (opsional)"
+
+msgid "Add a class time"
+msgstr "Tambah jadwal"
+
 msgid "Close"
 msgstr "Tutup"
+
+msgid "Other time"
+msgstr "Waktu lain"
+
+msgid "Credit hours"
+msgstr "SKS"
+
+msgid "Save"
+msgstr "Simpan"
 
 msgid "New course"
 msgstr "Mata kuliah baru"
@@ -33,14 +51,17 @@ msgstr "Nama mata kuliah"
 msgid "e.g. Data Structures"
 msgstr "mis. Struktur Data"
 
+msgid "Name in other languages"
+msgstr "Nama dalam bahasa lain"
+
+msgid "Optional: the main name is used if empty"
+msgstr "Opsional: kalau kosong, nama utama yang dipakai"
+
 msgid "Color"
 msgstr "Warna"
 
 msgid "Class times"
 msgstr "Jadwal kelas"
-
-msgid "Add a class time"
-msgstr "Tambah jadwal"
 
 msgid "Reminders"
 msgstr "Pengingat"
@@ -54,8 +75,8 @@ msgstr "Atur sendiri"
 msgid "Off"
 msgstr "Mati"
 
-msgid "Minutes before class, e.g. 30, 10"
-msgstr "Menit sebelum kelas, mis. 30, 10"
+msgid "{} min"
+msgstr "{} menit"
 
 msgid "CRN"
 msgstr "CRN"
@@ -65,9 +86,6 @@ msgstr "Opsional"
 
 msgid "Section"
 msgstr "Kelas"
-
-msgid "Units"
-msgstr "SKS"
 
 msgid "Instructor"
 msgstr "Dosen"
@@ -96,11 +114,8 @@ msgstr "Kelas harus selesai setelah dimulai."
 msgid "Write reminder times as minutes, like 30, 10."
 msgstr "Tulis waktu pengingat dalam menit, seperti 30, 10."
 
-msgid "Units must be a whole number."
+msgid "Credit hours must be a whole number."
 msgstr "SKS harus berupa bilangan bulat."
-
-msgid "Save"
-msgstr "Simpan"
 
 msgid "Cancel"
 msgstr "Batal"
@@ -265,6 +280,21 @@ msgstr "Coba contoh"
 msgid "Add a course"
 msgstr "Tambah mata kuliah"
 
+msgid "Remind me before class"
+msgstr "Ingatkan aku sebelum kelas"
+
+msgid "min"
+msgstr "menit"
+
+msgid "Add"
+msgstr "Tambah"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "Show again"
+msgstr "Tampilkan lagi"
+
 msgid "Hide for now"
 msgstr "Sembunyikan dulu"
 
@@ -302,17 +332,17 @@ msgstr "Muatkan semua jam di jendela"
 msgid "Off: the timetable scrolls and opens at the current time."
 msgstr "Kalau mati: jadwal bisa digulir dan terbuka di jam sekarang."
 
+msgid "Show hidden courses faded"
+msgstr "Tampilkan mata kuliah tersembunyi dengan pudar"
+
+msgid "Off: hidden courses leave the timetable completely."
+msgstr "Kalau mati: mata kuliah tersembunyi hilang sepenuhnya dari jadwal."
+
 msgid "REMINDERS"
 msgstr "PENGINGAT"
 
-msgid "Remind me before class"
-msgstr "Ingatkan aku sebelum kelas"
-
 msgid "How early (pick one or more)"
 msgstr "Seberapa awal (pilih satu atau lebih)"
-
-msgid "{} min"
-msgstr "{} menit"
 
 msgid "Style"
 msgstr "Gaya"
@@ -539,14 +569,14 @@ msgstr "disembunyikan"
 msgid "Courses"
 msgstr "Mata kuliah"
 
-msgid "Total this semester"
-msgstr "Total semester ini"
+msgid "Hours"
+msgstr "SKS"
+
+msgid "Total credit hours"
+msgstr "Total SKS"
 
 msgid "{} min left"
 msgstr "{} menit lagi"
-
-msgid "Done"
-msgstr "Selesai"
 
 msgid "{n} class"
 msgid_plural "{n} classes"
@@ -606,7 +636,7 @@ msgstr "CRN {}"
 msgid "Section {}"
 msgstr "Kelas {}"
 
-msgid "{} units"
+msgid "{} credit hours"
 msgstr "{} SKS"
 
 msgid "{} has already started"

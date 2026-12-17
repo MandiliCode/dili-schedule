@@ -1,7 +1,8 @@
 // Course editor, the semester name dialog, and the undo toast.
 
 import { Theme } from "theme.slint";
-import { App, Days, ToastKind } from "state.slint";
+import { App, Days, ToastKind, LeadView } from "state.slint";
+import { TimePicker } from "picker.slint";
 import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox } from "widgets.slint";
 
 export struct MeetingDraft {
@@ -12,6 +13,8 @@ export struct MeetingDraft {
     start-ok: bool,
     end-ok: bool,
     order-ok: bool,   // ends after it starts
+    start-min: int,   // the times in minutes since midnight, -1 if they can't be read
+    end-min: int,
 }
 
 export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units, bad-reminders }
@@ -28,7 +31,15 @@ export global Editor {
     in-out property <int> color;
     in property <[MeetingDraft]> meetings;
     in-out property <int> reminder-mode;       // 0 = the app's default, 1 = custom, 2 = off
-    in-out property <string> reminder-custom;  // "30, 10" 
+    in-out property <string> reminder-custom;  // "30, 10"
+    in property <[LeadView]> reminder-chips;   // 5, 10, 15 + any other chosen time
+    // Optional names in the other languages (the main name is in the app's language).
+    in-out property <string> name-en;
+    in-out property <string> name-ar;
+    in-out property <string> name-id;
+    in-out property <bool> names-open;
+    // The class time to highlight for a moment (opened by double-clicking a class), -1 = none.
+    in-out property <int> flash-row: -1;
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -46,6 +57,7 @@ export global Editor {
     callback set-end(int, string);
     callback set-room(int, string);
     callback add-meeting();
+    callback toggle-reminder(int /* minutes */);
     callback remove-meeting(int);
     callback save();
     callback cancel();
@@ -146,15 +158,62 @@ component RemoveButton inherits Rectangle {
     }
 }
 
+// A class time's start or end. Tap it to open the time picker.
+component TimeChip inherits Rectangle {
+    in property <int> meeting-row;
+    in property <int> which;     // 0 = start, 1 = end
+    in property <string> text;
+    in property <int> minutes;   // -1 if it can't be read (or is empty)
+    in property <bool> invalid;
+    property <bool> active: TimePicker.open && TimePicker.mode == 0 && TimePicker.row == meeting-row && TimePicker.which == which;
+    height: 40px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    background: active ? Theme.surface : ta.has-hover ? Theme.field.mix(Theme.text, 0.96) : Theme.field;
+    border-width: active || invalid ? 1.5px : 1px;
+    border-color: invalid ? Theme.danger : active ? Theme.accent : Theme.line-strong;
+    animate border-color, background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: (which == 0 ? @tr("Starts") : @tr("Ends")) + " " + text;
+    Text {
+        text: root.text == "" ? "– – : – –" : root.text;
+        color: root.text == "" ? Theme.faint : Theme.text;
+        font-family: Theme.mono;
+        font-size: 14px;
+        font-weight: 500;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            // An empty or unreadable time starts the picker at 8:00 (start) or 8:50 (end).
+            let start-at = root.minutes >= 0 ? root.minutes : root.which == 0 ? 8 * 60 : 8 * 60 + 50;
+            TimePicker.show-time(root.meeting-row, root.which, start-at, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            if root.minutes < 0 {
+                TimePicker.set(start-at);
+            }
+        }
+    }
+}
+
 // One class time in its own box: day blocks and a remove button, then start → end and room.
+// Flashes for a moment when the editor was opened by double-clicking this class.
 component MeetingRow inherits Rectangle {
     in property <int> index;
     in property <MeetingDraft> m;
     in property <bool> removable;
+    property <bool> flashing: Editor.flash-row == index;
     border-radius: 11px;
-    border-width: 1px;
-    border-color: Theme.line-strong;
+    border-width: flashing ? 2px : 1px;
+    border-color: flashing ? Theme.accent : Theme.line-strong;
+    background: flashing ? Theme.accent-fill : transparent;
+    animate border-color, background { duration: 300ms; }
     min-height: lay.preferred-height;
+    Timer {
+        // A bit over a second, counted after the dialog has faded in.
+        interval: 1500ms;
+        running: root.flashing;
+        triggered => { Editor.flash-row = -1; }
+    }
 
     lay := VerticalLayout {
         padding: 10px;
@@ -173,55 +232,30 @@ component MeetingRow inherits Rectangle {
             if !Theme.rtl: RemoveButton { enabled: root.removable; clicked => { Editor.remove-meeting(root.index); } }
         }
 
+        // Start → end, centered and wide; tap a time to pick it.
         HorizontalLayout {
             spacing: 8px;
-            if Theme.rtl: TextField {
-                horizontal-stretch: 1;
-                text: root.m.room;
-                placeholder: @tr("Room (optional)");
-                edited(t) => { Editor.set-room(root.index, t); }
-                accepted => { Editor.save(); }
-            }
-            TextField {
-                width: 104px;
-                mono: true;
-                align: left;
+            TimeChip {
+                meeting-row: root.index;
+                which: Theme.rtl ? 1 : 0;
                 text: Theme.rtl ? root.m.end : root.m.start;
-                placeholder: Theme.rtl ? "08:50" : "08:00";
+                minutes: Theme.rtl ? root.m.end-min : root.m.start-min;
                 invalid: Theme.rtl ? (!root.m.end-ok || !root.m.order-ok) : (!root.m.start-ok || !root.m.order-ok);
-                edited(t) => {
-                    if Theme.rtl {
-                        Editor.set-end(root.index, t);
-                    } else {
-                        Editor.set-start(root.index, t);
-                    }
-                }
-                accepted => { Editor.save(); }
             }
-            Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; vertical-alignment: center; }
-            TextField {
-                width: 104px;
-                mono: true;
-                align: left;
+            Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; font-size: 15px; vertical-alignment: center; }
+            TimeChip {
+                meeting-row: root.index;
+                which: Theme.rtl ? 0 : 1;
                 text: Theme.rtl ? root.m.start : root.m.end;
-                placeholder: Theme.rtl ? "08:00" : "08:50";
+                minutes: Theme.rtl ? root.m.start-min : root.m.end-min;
                 invalid: Theme.rtl ? (!root.m.start-ok || !root.m.order-ok) : (!root.m.end-ok || !root.m.order-ok);
-                edited(t) => {
-                    if Theme.rtl {
-                        Editor.set-start(root.index, t);
-                    } else {
-                        Editor.set-end(root.index, t);
-                    }
-                }
-                accepted => { Editor.save(); }
             }
-            if !Theme.rtl: TextField {
-                horizontal-stretch: 1;
-                text: root.m.room;
-                placeholder: @tr("Room (optional)");
-                edited(t) => { Editor.set-room(root.index, t); }
-                accepted => { Editor.save(); }
-            }
+        }
+        TextField {
+            text: root.m.room;
+            placeholder: @tr("Room (optional)");
+            edited(t) => { Editor.set-room(root.index, t); }
+            accepted => { Editor.save(); }
         }
     }
 }
@@ -246,6 +280,9 @@ component Dialog inherits Rectangle {
     in property <length> dialog-width: 560px;
     callback dismissed();
     callback save-key();   // Ctrl+S
+    public function focus-keys() {
+        keys.focus();
+    }
 
     property <float> shown: open ? 1 : 0;
     animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -274,7 +311,7 @@ component Dialog inherits Rectangle {
 
         TouchArea { }
 
-        FocusScope {
+        keys := FocusScope {
             key-pressed(event) => {
                 if event.text == Key.Escape {
                     root.dismissed();
@@ -328,6 +365,63 @@ component DialogHeader inherits HorizontalLayout {
     if !Theme.rtl: EscButton { clicked => { root.close(); } }
 }
 
+// "+ Other" among the reminder chips: pick any number of minutes.
+component OtherReminderChip inherits Rectangle {
+    height: 32px;
+    width: other-text.preferred-width + 20px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    background: ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: @tr("Other time");
+    other-text := Text { text: "+ " + @tr("Other time"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { TimePicker.show-reminder(root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+    }
+}
+
+// Credit hours: − [3] +, and the number can still be typed.
+component HoursStepper inherits HorizontalLayout {
+    spacing: 4px;
+    pure function value() -> int {
+        return Editor.units.is-float() ? round(Editor.units.to-float()) : 0;
+    }
+    for k in 3: Rectangle {
+        // In Arabic the + sits on the left (start of the reading line is on the right).
+        property <int> kind: Theme.rtl ? 2 - k : k;   // 0 = −, 1 = the number, 2 = +
+        width: kind == 1 ? 64px : 40px;
+        height: 40px;
+        border-radius: 9px;
+        background: kind == 1 ? Theme.field : step-ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.92) : Theme.surface-2;
+        border-width: kind == 1 ? 1px : 0px;
+        border-color: Editor.show-problem && Editor.problem == EditorProblem.bad-units ? Theme.danger : Theme.line-strong;
+        accessible-role: button;
+        accessible-label: kind == 0 ? "−" : kind == 2 ? "+" : @tr("Credit hours");
+        if kind != 1: Icon { commands: parent.kind == 2 ? "M12 6V18 M6 12H18" : "M6 12H18"; color: Theme.text-2; width: 16px; height: 16px; stroke-width: 2.2px; }
+        step-ta := TouchArea {
+            enabled: parent.kind != 1;
+            mouse-cursor: pointer;
+            clicked => {
+                Editor.units = "" + clamp(root.value() + (parent.kind == 2 ? 1 : -1), 0, 30);
+                Editor.field-changed();
+            }
+        }
+        if kind == 1: TextInput {
+            text <=> Editor.units;
+            width: parent.width - 8px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text;
+            font-family: Theme.mono;
+            font-size: 14px;
+            single-line: true;
+            edited => { Editor.field-changed(); }
+        }
+    }
+}
+
 // Save, with its keyboard shortcut.
 component SaveButton inherits Rectangle {
     height: 38px;
@@ -352,7 +446,14 @@ component SaveButton inherits Rectangle {
 export component CourseEditor inherits Dialog {
     open: Editor.open;
     dialog-width: 560px;
-    dismissed => { Editor.cancel(); }
+    // Esc closes the time picker first, then the editor.
+    dismissed => {
+        if TimePicker.open {
+            TimePicker.open = false;
+        } else {
+            Editor.cancel();
+        }
+    }
     save-key => { Editor.save(); }
 
     property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
@@ -429,6 +530,42 @@ export component CourseEditor inherits Dialog {
                 }
             }
 
+            // Optional names in the other languages (folded away until needed).
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: Theme.rtl ? end : start;
+                    Rectangle {
+                        height: 24px;
+                        width: names-row.preferred-width;
+                        accessible-role: button;
+                        accessible-label: @tr("Name in other languages");
+                        names-row := HorizontalLayout {
+                            spacing: 6px;
+                            if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.back; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+                            Text { text: @tr("Name in other languages"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
+                            if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.forward; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Editor.names-open = !Editor.names-open; }
+                        }
+                    }
+                }
+                if Editor.names-open && App.language != "en": Field {
+                    label: "English";
+                    TextField { text <=> Editor.name-en; align: left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+                }
+                if Editor.names-open && App.language != "ar": Field {
+                    label: "العربية";
+                    TextField { text <=> Editor.name-ar; align: right; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+                }
+                if Editor.names-open && App.language != "id": Field {
+                    label: "Bahasa Indonesia";
+                    TextField { text <=> Editor.name-id; align: Theme.rtl ? right : left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+                }
+            }
+
             Field {
                 label: @tr("Color");
                 ColorPicker {
@@ -467,12 +604,18 @@ export component CourseEditor inherits Dialog {
                             Editor.field-changed();
                         }
                     }
-                    if Editor.reminder-mode == 1: TextField {
-                        text <=> Editor.reminder-custom;
-                        placeholder: @tr("Minutes before class, e.g. 30, 10");
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-reminders;
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
+                    if Editor.reminder-mode == 1: HorizontalLayout {
+                        spacing: 6px;
+                        alignment: Theme.rtl ? end : start;
+                        if Theme.rtl: OtherReminderChip { }
+                        for k in Editor.reminder-chips.length: Chip {
+                            property <LeadView> lead: Editor.reminder-chips[Theme.rtl ? Editor.reminder-chips.length - 1 - k : k];
+                            text: @tr("{} min", self.lead.label);
+                            on: self.lead.on;
+                            mono: true;
+                            clicked => { Editor.toggle-reminder(self.lead.minutes); }
+                        }
+                        if !Theme.rtl: OtherReminderChip { }
                     }
                 }
             }
@@ -485,25 +628,15 @@ export component CourseEditor inherits Dialog {
                 Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
                 Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
                 Field {
-                    label: @tr("Units");
-                    TextField {
-                        text <=> Editor.units;
-                        placeholder: @tr("Optional");
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-units;
-                        edited => { Editor.field-changed(); }
-                    }
+                    label: @tr("Credit hours");
+                    HoursStepper { }
                 }
             }
             if Theme.rtl: HorizontalLayout {
                 spacing: 12px;
                 Field {
-                    label: @tr("Units");
-                    TextField {
-                        text <=> Editor.units;
-                        placeholder: @tr("Optional");
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.bad-units;
-                        edited => { Editor.field-changed(); }
-                    }
+                    label: @tr("Credit hours");
+                    HoursStepper { }
                 }
                 Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
                 Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
@@ -535,7 +668,7 @@ export component CourseEditor inherits Dialog {
                 : Editor.problem == EditorProblem.bad-time ? @tr("Check the times. Write them like 8:00, 13:30 or 1:30 PM.")
                 : Editor.problem == EditorProblem.end-before-start ? @tr("A class has to end after it starts.")
                 : Editor.problem == EditorProblem.bad-reminders ? @tr("Write reminder times as minutes, like 30, 10.")
-                : @tr("Units must be a whole number.");
+                : @tr("Credit hours must be a whole number.");
         }
     }
 

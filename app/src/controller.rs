@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use dili_core::{Schedule, Semester, Semesters, TimeOfDay, Weekday, hour_range};
+use dili_core::{Schedule, Semester, Semesters, TimeOfDay, Weekday, hour_range, hour_range_of};
 use dili_i18n::Format;
 use dili_platform::{Action, Toast};
 use dili_storage::{ReminderSound, ReminderStyle, Settings, Store, ThemeMode, TimeFormat};
@@ -20,8 +20,18 @@ use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
 use crate::reminders::{Engine, Fire};
 use crate::{
     App, AppTray, AppWindow, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView,
-    StatusKind, StatusView, Theme, ThemeChoice, ToastKind, system, view,
+    StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
 };
+
+/// The editor's reminder chips, labelled in the current language's digits.
+fn reminder_chips_view(custom: &str, fmt: &Format) -> slint::ModelRc<LeadView> {
+    view::model(
+        crate::editor::reminder_chips(custom)
+            .into_iter()
+            .map(|(minutes, on)| LeadView { minutes: minutes.into(), label: fmt.number(minutes.into()).into(), on })
+            .collect(),
+    )
+}
 
 /// The "how early" choices offered in Settings (minutes before class).
 const LEAD_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
@@ -136,6 +146,7 @@ impl Controller {
         let app = ui.global::<App>();
         let editor = ui.global::<Editor>();
         let names = ui.global::<NameDialog>();
+        let picker = ui.global::<TimePicker>();
         macro_rules! on {
             ($global:ident . $setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
                 let $c = Rc::clone(self);
@@ -163,6 +174,13 @@ impl Controller {
             }
         });
         on!(app.on_set_fit_to_window, |c, on| c.update_settings(|s| s.fit_to_window = on));
+        on!(app.on_set_hidden_faded, |c, on| c.update_settings(|s| s.hidden_faded = on));
+        on!(app.on_set_sidebar_width, |c, width| {
+            let width = width.round().clamp(260.0, 420.0) as u16;
+            if c.state.borrow().settings.sidebar_width != width {
+                c.update_settings(|s| s.sidebar_width = width);
+            }
+        });
         on!(app.on_finish_welcome, |c, start| c.finish_welcome(start));
         on!(app.on_load_sample, |c| c.load_sample());
         on!(app.on_open_schedule_file, |c| c.open_schedule_file());
@@ -229,6 +247,10 @@ impl Controller {
             c.open_editor(None, day.map(|d| (d, TimeOfDay::from_minutes(minutes as u16))));
         });
         on!(app.on_edit_course, |c, i| c.open_editor(Some(i as usize), None));
+        on!(app.on_edit_class, |c, course, meeting| {
+            c.open_editor(Some(course as usize), None);
+            c.with_ui(|ui| ui.global::<Editor>().set_flash_row(meeting));
+        });
         on!(app.on_delete_course, |c, i| c.delete_course(i as usize));
         on!(app.on_hide_course, |c, i, reason| c.set_hidden(i as usize, Some(reason.trim().to_owned())));
         on!(app.on_unhide_course, |c, i| c.set_hidden(i as usize, None));
@@ -287,6 +309,12 @@ impl Controller {
             }
         });
         on!(editor.on_save, |c| c.save_draft());
+        on!(editor.on_toggle_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, None));
+        on!(picker.on_add_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, Some(true)));
+        on!(picker.on_changed_time, |c, row, which, minutes| {
+            let text = c.format().time(minutes.clamp(0, 24 * 60 - 1) as u32);
+            c.edit_row(row, |m| if which == 0 { m.start = text } else { m.end = text });
+        });
         on!(editor.on_cancel, |c| c.close_editor());
         on!(editor.on_delete, |c| {
             let index = c.draft.borrow().as_ref().and_then(|d| d.index);
@@ -477,6 +505,12 @@ impl Controller {
                 Some((i, course)) => {
                     let (draft, mut fields) = Draft::edit_course(i, course, &fmt);
                     fields.name = course.name.get(lang).to_owned();
+                    // Names written for the other languages (not the fallback).
+                    fields.other_names = dili_i18n::LANGUAGES
+                        .iter()
+                        .filter(|l| l.code != lang)
+                        .map(|l| (l.code.to_owned(), course.name.exact(l.code).unwrap_or("").to_owned()))
+                        .collect();
                     (draft, fields)
                 }
                 None => {
@@ -501,7 +535,16 @@ impl Controller {
             e.set_units(fields.units.into());
             e.set_instructor(fields.instructor.into());
             e.set_reminder_mode(fields.reminder_mode);
-            e.set_reminder_custom(fields.reminder_custom.into());
+            e.set_reminder_custom(fields.reminder_custom.as_str().into());
+            e.set_reminder_chips(reminder_chips_view(&fields.reminder_custom, &fmt));
+            let other = |code: &str| {
+                fields.other_names.iter().find(|(l, _)| l == code).map(|(_, n)| n.clone()).unwrap_or_default()
+            };
+            e.set_name_en(other("en").into());
+            e.set_name_ar(other("ar").into());
+            e.set_name_id(other("id").into());
+            e.set_names_open(fields.other_names.iter().any(|(_, n)| !n.is_empty()));
+            e.set_flash_row(-1);
             e.set_show_problem(false);
             e.set_problem(EditorProblem::None);
             e.set_open(true);
@@ -511,7 +554,22 @@ impl Controller {
 
     fn close_editor(&self) {
         *self.draft.borrow_mut() = None;
-        self.with_ui(|ui| ui.global::<Editor>().set_open(false));
+        self.with_ui(|ui| {
+            ui.global::<TimePicker>().set_open(false);
+            ui.global::<Editor>().set_open(false);
+        });
+    }
+
+    /// Turns a custom reminder time on or off (`on = None` toggles) from the chips or the picker.
+    fn set_reminder_chip(&self, minutes: u16, on: Option<bool>) {
+        let fmt = self.format();
+        self.with_ui(|ui| {
+            let e = ui.global::<Editor>();
+            let text = crate::editor::set_reminder(&e.get_reminder_custom(), minutes, on);
+            e.set_reminder_chips(reminder_chips_view(&text, &fmt));
+            e.set_reminder_custom(text.into());
+        });
+        self.check_draft();
     }
 
     fn fields(&self) -> DraftFields {
@@ -527,6 +585,11 @@ impl Controller {
             instructor: e.get_instructor().into(),
             reminder_mode: e.get_reminder_mode(),
             reminder_custom: e.get_reminder_custom().into(),
+            other_names: vec![
+                ("en".into(), e.get_name_en().into()),
+                ("ar".into(), e.get_name_ar().into()),
+                ("id".into(), e.get_name_id().into()),
+            ],
         }
     }
 
@@ -754,10 +817,15 @@ impl Controller {
             app.set_on_windows(cfg!(windows));
             app.set_close_to_tray(settings.close_to_tray);
             app.set_fit_to_window(settings.fit_to_window);
+            app.set_hidden_faded(settings.hidden_faded);
+            app.set_sidebar_width(f32::from(settings.sidebar_width.clamp(260, 420)));
             app.set_start_with_windows(dili_platform::starts_with_windows());
             app.set_notifications_blocked(dili_platform::notifications_blocked());
 
             let example = |h24| SharedString::from(Format { h24, ..fmt }.time(13 * 60 + 30));
+            app.set_h24(fmt.h24);
+            app.set_am_text(fmt.language.am.into());
+            app.set_pm_text(fmt.language.pm.into());
             app.set_example_12h(example(false));
             app.set_example_24h(example(true));
         });
@@ -771,13 +839,15 @@ impl Controller {
         let rtl = fmt.language.right_to_left;
         let st = self.state.borrow();
         let schedule = st.schedule();
-        let (first, last) = hour_range(schedule);
+        let faded = st.settings.hidden_faded;
+        // Hidden courses shown faded still need their hours.
+        let (first, last) = if faded { hour_range_of(&schedule.all_blocks()) } else { hour_range(schedule) };
         let clash_count = dili_core::clashes(schedule).len();
         let undo_available = !self.undo.borrow().is_empty();
         self.with_ui(|ui| {
             let app = ui.global::<App>();
             app.set_courses(view::model(view::courses(schedule, lang, &fmt, rtl)));
-            app.set_blocks(view::model(view::blocks(schedule, &fmt)));
+            app.set_blocks(view::model(view::blocks(schedule, &fmt, faded)));
             let week: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
             let mut display = week.clone();
             if rtl {
@@ -823,14 +893,19 @@ impl Controller {
         let now = st.clock.now();
         // Today's column, if today is a study day of the week on screen.
         let column = view::week_offsets(&schedule.week, now.day).iter().position(|o| *o == 0).map_or(-1, |c| c as i32);
-        let blocks = view::blocks(schedule, &fmt);
+        let blocks = view::blocks(schedule, &fmt, st.settings.hidden_faded);
         let days = view::days(schedule, &blocks, now.day, now.date, &fmt);
+        let (window, today_slot) = view::day_window(schedule, &blocks, now.day, now.date, &fmt);
+        let key = |days: &[crate::DayInfo]| {
+            days.iter().map(|d| (d.state, d.column, d.blocks.iter().collect::<Vec<_>>())).collect::<Vec<_>>()
+        };
         let days_key = format!(
-            "{}|{}|{column}|{}|{:?}",
+            "{}|{}|{column}|{}|{:?}|{:?}",
             fmt.language.code,
             fmt.arabic_digits,
             now.date,
-            days.iter().map(|d| (d.state, d.blocks.iter().collect::<Vec<_>>())).collect::<Vec<_>>()
+            key(&days),
+            key(&window)
         );
         let days_changed = *self.days_key.borrow() != days_key;
         if days_changed {
@@ -852,6 +927,8 @@ impl Controller {
             app.set_now_short(fmt.clock(now.time.minutes().into()).into());
             if days_changed {
                 app.set_days(view::model(days));
+                app.set_window(view::model(window));
+                app.set_today_slot(today_slot as i32);
             }
             app.set_status(status.clone());
         });

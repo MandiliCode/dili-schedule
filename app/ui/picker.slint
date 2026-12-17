@@ -1,0 +1,327 @@
+// Number pickers: blocks with + above and − below. Tap a number to type it.
+// Used for class times (hour, minute, AM/PM) and for custom reminder minutes.
+
+import { Theme } from "theme.slint";
+import { App, Words } from "state.slint";
+import { Icon, Icons, Caps } from "widgets.slint";
+
+// The time picker that pops up from a time chip in the course editor.
+export global TimePicker {
+    in-out property <bool> open;
+    in-out property <int> mode;      // 0 = a class time, 1 = minutes before class (reminder)
+    in-out property <int> row;       // class time being edited (mode 0)
+    in-out property <int> which;     // 0 = start, 1 = end (mode 0)
+    in-out property <int> minutes;   // mode 0: minutes since midnight; mode 1: minutes before class
+    // The chip it points at, in window coordinates.
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+
+    // Called with the new value while the student changes it (the editor saves it live).
+    callback changed-time(int /* row */, int /* which */, int /* minutes */);
+    callback add-reminder(int /* minutes */);
+
+    public function show-time(r: int, w: int, value: int, x: length, y: length, cw: length, ch: length) {
+        mode = 0;
+        row = r;
+        which = w;
+        minutes = value;
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = cw;
+        anchor-h = ch;
+        open = true;
+    }
+    public function show-reminder(x: length, y: length, cw: length, ch: length) {
+        mode = 1;
+        minutes = 30;
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = cw;
+        anchor-h = ch;
+        open = true;
+    }
+    public function set(value: int) {
+        if mode == 0 {
+            minutes = Math.mod(value + 24 * 60, 24 * 60);
+            changed-time(row, which, minutes);
+        } else {
+            minutes = clamp(value, 1, 24 * 60);
+        }
+    }
+}
+
+// + or −. Holding it repeats.
+component StepButton inherits Rectangle {
+    in property <bool> plus;
+    callback step();
+    width: 56px;
+    height: 28px;
+    border-radius: 8px;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: plus ? "+" : "−";
+    accessible-action-default => { root.step(); }
+    Icon {
+        commands: root.plus ? "M12 6V18 M6 12H18" : "M6 12H18";
+        color: Theme.text-2;
+        width: 16px;
+        height: 16px;
+        stroke-width: 2.2px;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.step(); }
+    }
+    // Hold to repeat: after a short pause, about ten steps a second.
+    property <bool> repeating;
+    Timer {
+        interval: 400ms;
+        running: ta.pressed && !root.repeating;
+        triggered => { root.repeating = true; }
+    }
+    Timer {
+        interval: 90ms;
+        running: ta.pressed && root.repeating;
+        triggered => { root.step(); }
+    }
+    property <bool> held: ta.pressed;
+    changed held => {
+        if !held {
+            repeating = false;
+        }
+    }
+}
+
+// One number block: + above, the number, − below. Tap the number to type.
+export component NumberBlock inherits VerticalLayout {
+    in property <string> text;       // as shown (formatted, padded)
+    in property <int> width-chars: 2;
+    callback step(int /* +1 or -1 */);
+    callback typed(int);             // a number was typed and confirmed
+    callback finished-typing();      // the typing box closed (give the keyboard back)
+    property <bool> editing;
+    spacing: 4px;
+    alignment: center;
+
+    StepButton { plus: true; step => { root.step(1); } }
+    Rectangle {
+        width: 56px;
+        height: 50px;
+        border-radius: 10px;
+        background: root.editing ? Theme.surface : Theme.surface-2;
+        border-width: root.editing ? 1.5px : 0px;
+        border-color: Theme.accent;
+        if !root.editing: Text {
+            text: root.text;
+            color: Theme.text;
+            font-family: Theme.mono;
+            font-size: 24px;
+            font-weight: 600;
+        }
+        if !root.editing: TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { root.editing = true; }
+        }
+        if root.editing: input := TextInput {
+            width: parent.width - 8px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text;
+            font-family: Theme.mono;
+            font-size: 24px;
+            font-weight: 600;
+            single-line: true;
+            input-type: number;
+            init => {
+                self.text = root.text;
+                self.focus();
+                self.select-all();
+            }
+            accepted => {
+                if self.text.is-float() {
+                    root.typed(round(self.text.to-float()));
+                }
+                root.editing = false;
+                root.finished-typing();
+            }
+            changed has-focus => {
+                if !self.has-focus && root.editing {
+                    if self.text.is-float() {
+                        root.typed(round(self.text.to-float()));
+                    }
+                    root.editing = false;
+                }
+            }
+        }
+    }
+    StepButton { plus: false; step => { root.step(-1); } }
+}
+
+// AM / PM, stacked.
+component HalfDay inherits VerticalLayout {
+    in property <bool> pm;
+    callback picked(bool /* pm */);
+    spacing: 4px;
+    alignment: center;
+    for half in 2: Rectangle {
+        width: 50px;
+        height: 36px;
+        border-radius: 9px;
+        background: (half == 1) == root.pm ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.92) : Theme.surface-2;
+        accessible-role: button;
+        accessible-label: half == 0 ? App.am-text : App.pm-text;
+        Text {
+            text: half == 0 ? App.am-text : App.pm-text;
+            color: (half == 1) == root.pm ? Theme.on-accent : Theme.text-2;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(half == 1); }
+        }
+    }
+}
+
+export component TimePickerView inherits Rectangle {
+    callback closed();   // give the keyboard back to whatever opened the picker
+    property <float> shown: TimePicker.open ? 1 : 0;
+    property <bool> is-open: TimePicker.open;
+    changed is-open => {
+        if is-open {
+            keys.focus();
+        } else {
+            root.closed();
+        }
+    }
+    animate shown { duration: 160ms; easing: ease-out; }
+    visible: shown > 0.01;
+
+    property <int> m: TimePicker.minutes;
+    property <int> h24: floor(m / 60);
+    property <int> mm: Math.mod(m, 60);
+    property <bool> pm: h24 >= 12;
+    property <int> h12: Math.mod(h24 + 11, 12) + 1;
+    pure function two(n: int) -> string {
+        return n < 10 ? App.format-number(0) + App.format-number(n) : App.format-number(n);
+    }
+
+    // A tap outside closes it.
+    TouchArea { clicked => { TimePicker.open = false; } }
+
+    card := Rectangle {
+        width: lay.preferred-width;
+        height: lay.preferred-height;
+        x: clamp(TimePicker.anchor-x + TimePicker.anchor-w / 2 - self.width / 2, 12px, root.width - self.width - 12px);
+        y: TimePicker.anchor-y + TimePicker.anchor-h + 8px + self.height + 12px > root.height
+            ? TimePicker.anchor-y - self.height - 8px
+            : TimePicker.anchor-y + TimePicker.anchor-h + 8px + (1 - root.shown) * 6px;
+        opacity: root.shown;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+
+        TouchArea { }  // taps inside don't close it
+
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Return {
+                    TimePicker.open = false;
+                    return accept;
+                }
+                reject
+            }
+            lay := VerticalLayout {
+                padding: 14px;
+                padding-top: 12px;
+                spacing: 8px;
+
+                Caps {
+                    text: Words.caps(TimePicker.mode == 1 ? @tr("Remind me before class")
+                        : TimePicker.which == 0 ? @tr("Starts") : @tr("Ends"));
+                    horizontal-alignment: center;
+                }
+
+                // A class time: hour : minute (AM/PM). Kept left-to-right in Arabic too, like a clock.
+                if TimePicker.mode == 0: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    NumberBlock {
+                        finished-typing => { keys.focus(); }
+                        text: App.h24 ? root.two(root.h24) : App.format-number(root.h12);
+                        step(d) => { TimePicker.set(root.m + d * 60); }
+                        typed(n) => {
+                            if App.h24 {
+                                TimePicker.set(clamp(n, 0, 23) * 60 + root.mm);
+                            } else {
+                                TimePicker.set((Math.mod(clamp(n, 1, 12), 12) + (root.pm ? 12 : 0)) * 60 + root.mm);
+                            }
+                        }
+                    }
+                    Text { text: ":"; color: Theme.text-2; font-family: Theme.mono; font-size: 24px; font-weight: 600; vertical-alignment: center; }
+                    NumberBlock {
+                        finished-typing => { keys.focus(); }
+                        text: root.two(root.mm);
+                        // Steps of 5 minutes; an odd time snaps to the 5 below or above first.
+                        step(d) => {
+                            TimePicker.set(d > 0 ? (floor(root.m / 5) + 1) * 5 : (Math.mod(root.m, 5) == 0 ? root.m - 5 : floor(root.m / 5) * 5));
+                        }
+                        typed(n) => { TimePicker.set(root.h24 * 60 + clamp(n, 0, 59)); }
+                    }
+                    if !App.h24: Rectangle { width: 4px; }
+                    if !App.h24: HalfDay {
+                        pm: root.pm;
+                        picked(p) => {
+                            if p != root.pm {
+                                TimePicker.set(root.m + (p ? 720 : -720));
+                            }
+                        }
+                    }
+                }
+
+                // Minutes before class (custom reminder).
+                if TimePicker.mode == 1: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    NumberBlock {
+                        finished-typing => { keys.focus(); }
+                        text: App.format-number(root.m);
+                        step(d) => { TimePicker.set(d > 0 ? (floor(root.m / 5) + 1) * 5 : max(5, (Math.mod(root.m, 5) == 0 ? root.m - 5 : floor(root.m / 5) * 5))); }
+                        typed(n) => { TimePicker.set(n); }
+                    }
+                    Text { text: @tr("min"); color: Theme.text-2; font-size: 14px; vertical-alignment: center; }
+                }
+
+                // Done / Add
+                Rectangle {
+                    height: 34px;
+                    border-radius: 9px;
+                    background: done-ta.has-hover ? Theme.accent.mix(Theme.bg, 0.9) : Theme.accent;
+                    accessible-role: button;
+                    accessible-label: done-text.text;
+                    done-text := Text {
+                        text: TimePicker.mode == 1 ? @tr("Add") : @tr("Done");
+                        color: Theme.on-accent;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    done-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if TimePicker.mode == 1 {
+                                TimePicker.add-reminder(TimePicker.minutes);
+                            }
+                            TimePicker.open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

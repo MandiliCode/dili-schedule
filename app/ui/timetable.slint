@@ -72,6 +72,7 @@ component ClassBlock inherits Rectangle {
     in property <length> hour-h;
     in property <int> columns;
     callback clicked;
+    callback double-clicked;
     callback moved(int /* column */, int /* start */, int /* end */);
 
     // Pop-in: staggered when the app opens, a quick fade after edits.
@@ -84,7 +85,9 @@ component ClassBlock inherits Rectangle {
     }
     init => { appeared = true; }
 
-    property <float> dim: dimmed ? 0.22 : done && mode == 0 ? (Theme.dark ? 0.42 : 0.45) : 1;
+    // Hidden courses (shown faded) can only be tapped: no dragging, no tooltip.
+    property <bool> faded: block.hidden;
+    property <float> dim: dimmed ? 0.22 : faded ? 0.3 : done && mode == 0 ? (Theme.dark ? 0.42 : 0.45) : 1;
     animate dim { duration: Theme.medium; }
     property <length> lift: (ta.has-hover && mode == 0) || mode != 0 ? 2px : 0px;
     animate lift { duration: Theme.fast; easing: ease-out; }
@@ -95,6 +98,7 @@ component ClassBlock inherits Rectangle {
     // Moving the mouse before that cancels (so the grid can still scroll).
     property <bool> demo: root.index == App.demo-block;   // screenshots only
     property <bool> holding;
+    property <bool> skip-tap;   // the click that completed a double-click
     property <bool> ring-shown;
     property <int> hold-target: 1;          // 1 = move, 2 = resize
     property <length> press-x;
@@ -108,7 +112,7 @@ component ClassBlock inherits Rectangle {
 
     Timer {
         interval: Theme.hold-ring;
-        running: root.holding && !root.ring-shown;
+        running: root.holding && !root.ring-shown && !root.faded;
         triggered => {
             root.ring-start = animation-tick();
             root.ring-shown = true;
@@ -116,7 +120,7 @@ component ClassBlock inherits Rectangle {
     }
     Timer {
         interval: Theme.hold-drag;
-        running: root.holding;
+        running: root.holding && !root.faded;
         triggered => {
             root.holding = false;
             root.ring-shown = false;
@@ -169,7 +173,7 @@ component ClassBlock inherits Rectangle {
         running: ta.has-hover && !ta.pressed && root.mode == 0 && !root.tip-ready;
         triggered => { root.tip-ready = true; }
     }
-    property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0) || demo;
+    property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
     opacity: pop * dim;
@@ -319,7 +323,7 @@ component ClassBlock inherits Rectangle {
             height: 3px;
             border-radius: 1.5px;
             background: root.ink;
-            opacity: (ta.has-hover || root.mode == 2) && root.height > 30px ? 0.5 : 0;
+            opacity: (ta.has-hover || root.mode == 2) && root.height > 30px && !root.faded ? 0.5 : 0;
             animate opacity { duration: Theme.fast; }
         }
     }
@@ -344,12 +348,19 @@ component ClassBlock inherits Rectangle {
                     root.finish();
                 } else {
                     // A quick tap opens the details; letting go mid-hold just cancels.
-                    if root.holding && !root.ring-shown {
+                    if root.holding && !root.ring-shown && !root.skip-tap {
                         root.clicked();
                     }
+                    root.skip-tap = false;
                     root.reset();
                 }
             }
+        }
+        double-clicked => {
+            // The release of this second click must not reopen the popup.
+            root.skip-tap = true;
+            App.picked = -1;
+            root.double-clicked();
         }
         moved => {
             if self.pressed {
@@ -568,12 +579,13 @@ export component Timetable inherits Rectangle {
             col-w: root.col-w;
             hour-h: root.hour-h;
             columns: root.columns;
-            done: self.state < 0 || (self.state == 0 && b.end <= App.now-minutes);
-            live: self.state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
+            done: !b.hidden && (self.state < 0 || (self.state == 0 && b.end <= App.now-minutes));
+            live: !b.hidden && self.state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
             progress: (App.now-minutes - b.start) / max(1, b.end - b.start);
             dimmed: App.picked >= 0 && App.picked != b.course;
             focused: App.picked == b.course;
             clicked => { App.show-course(b.course, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
+            double-clicked => { App.edit-class(b.course, b.meeting); }
             moved(column, start, end) => { App.move-class(b.course, b.meeting, b.column, column, start, end); }
         }
 
@@ -594,9 +606,11 @@ export component Timetable inherits Rectangle {
 
 // One day: wide blocks with room for the details. Shows the "now" line on today.
 export component DayTimetable inherits Rectangle {
-    property <int> column: App.day-column;
-    property <bool> is-today: App.day-pick < 0 || App.day-column == App.today-column;
-    property <[int]> todays: column >= 0 && column < App.days.length ? App.days[column].blocks : [];
+    property <int> slot: App.day-slot;
+    property <int> column: App.day-column;   // -1 on a day that isn't a study day
+    property <bool> is-today: App.day-pick < 0;
+    property <int> state: slot < App.window.length ? App.window[slot].state : 1;
+    property <[int]> todays: slot < App.window.length ? App.window[slot].blocks : [];
     property <int> hours: max(1, App.last-hour - App.first-hour);
     property <length> label-w: 72px;
     property <length> pad: 8px;
@@ -611,7 +625,7 @@ export component DayTimetable inherits Rectangle {
 
     // Open at the current time on today, otherwise at the day's first class. Again whenever the day changes.
     property <bool> scrolled;
-    changed column => { scrolled = false; }
+    changed slot => { scrolled = false; }
     helper := ScrollHelper { view-h: root.height; body-h: root.body-h; }
     Timer {
         interval: 30ms;
@@ -678,12 +692,13 @@ export component DayTimetable inherits Rectangle {
             col-w: root.col-w;
             hour-h: root.hour-h;
             columns: 1;
-            done: App.days[root.column].state < 0 || (App.days[root.column].state == 0 && self.b.end <= App.now-minutes);
-            live: App.days[root.column].state == 0 && self.b.start <= App.now-minutes && App.now-minutes < self.b.end;
+            done: !self.b.hidden && (root.state < 0 || (root.state == 0 && self.b.end <= App.now-minutes));
+            live: !self.b.hidden && root.state == 0 && self.b.start <= App.now-minutes && App.now-minutes < self.b.end;
             progress: (App.now-minutes - self.b.start) / max(1, self.b.end - self.b.start);
             dimmed: App.picked >= 0 && App.picked != self.b.course;
             focused: App.picked == self.b.course;
             clicked => { App.show-course(self.b.course, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
+            double-clicked => { App.edit-class(self.b.course, self.b.meeting); }
             moved(column, start, end) => { App.move-class(self.b.course, self.b.meeting, self.b.column, self.b.column, start, end); }
         }
 
@@ -711,7 +726,7 @@ export component DayTimetable inherits Rectangle {
             font-weight: 600;
             horizontal-alignment: center;
         }
-        Text {
+        if root.column >= 0: Text {
             text: @tr("Double-click anywhere to add a class.");
             color: Theme.muted;
             font-size: 12.5px;

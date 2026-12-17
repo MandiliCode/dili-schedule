@@ -21,11 +21,17 @@ impl Block {
 impl Schedule {
     /// All class blocks of courses that aren't hidden, sorted by day of week then start time.
     pub fn blocks(&self) -> Vec<Block> {
+        let mut blocks = self.all_blocks();
+        blocks.retain(|b| !self.courses[b.course].is_hidden());
+        blocks
+    }
+
+    /// All class blocks, hidden courses included (to show them faded), sorted like [`Schedule::blocks`].
+    pub fn all_blocks(&self) -> Vec<Block> {
         let mut blocks: Vec<Block> = self
             .courses
             .iter()
             .enumerate()
-            .filter(|(_, c)| !c.is_hidden())
             .flat_map(|(course, c)| {
                 c.meetings.iter().enumerate().flat_map(move |(meeting, m)| {
                     m.days.iter().map(move |&day| Block { course, meeting, day, start: m.start, end: m.end })
@@ -91,7 +97,11 @@ pub fn clashes(schedule: &Schedule) -> Vec<Clash> {
 /// Whole hours the timetable should show: (first, last), e.g. (8, 17).
 /// Falls back to 8–16 when there are no classes.
 pub fn hour_range(schedule: &Schedule) -> (u16, u16) {
-    let blocks = schedule.blocks();
+    hour_range_of(&schedule.blocks())
+}
+
+/// The hours the timetable needs to show these blocks.
+pub fn hour_range_of(blocks: &[Block]) -> (u16, u16) {
     let first = blocks.iter().map(|b| b.start.minutes()).min();
     let last = blocks.iter().map(|b| b.end.minutes()).max();
     match (first, last) {
@@ -204,5 +214,8 @@ mod tests {
         assert_eq!(clashes(&s).len(), 1);
         s.courses[3].hidden = Some(String::new());
         assert!(clashes(&s).is_empty());
+        // Shown faded, they still need their hours.
+        assert_eq!(s.all_blocks().len(), s.blocks().len() + 2);
+        assert_eq!(hour_range_of(&s.all_blocks()), (9, 15));
     }
 }

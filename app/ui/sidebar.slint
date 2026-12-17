@@ -273,6 +273,7 @@ component CourseRow inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.show-course(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
+        double-clicked => { App.edit-course(root.index); }
     }
 
     HorizontalLayout {
@@ -374,13 +375,13 @@ export component CourseList inherits VerticalLayout {
             padding-right: 4px;
             padding-bottom: 6px;
             spacing: 6px;
-            if Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Units")); }
+            if Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Hours")); }
             if Theme.rtl: Rectangle { horizontal-stretch: 1; }
             if Theme.rtl: Fold { folded: App.courses-folded; }
             Caps { text: Words.caps(@tr("Courses")); }
             if !Theme.rtl: Fold { folded: App.courses-folded; }
             if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-            if !Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Units")); }
+            if !Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Hours")); }
         }
     }
 
@@ -413,7 +414,7 @@ export component CourseList inherits VerticalLayout {
             padding-right: 4px;
             if Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
             Text {
-                text: @tr("Total this semester");
+                text: @tr("Total credit hours");
                 vertical-alignment: center;
                 color: Theme.text-2;
                 font-size: Theme.rtl ? 13px : 12.5px;
@@ -428,56 +429,65 @@ export component CourseList inherits VerticalLayout {
 
 // ----- Day view: the week as a strip, and the chosen day's classes -----
 
-export component DayStrip inherits HorizontalLayout {
-    spacing: 4px;
-    for k in App.days.length: Rectangle {
-        property <int> column: Theme.rtl ? App.days.length - 1 - k : k;
-        property <DayInfo> d: App.days[column];
-        property <bool> selected: column == App.day-column;
-        height: 62px;
-        horizontal-stretch: 1;
-        border-radius: 9px;
-        background: selected ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
-        animate background { duration: Theme.fast; }
-        accessible-role: button;
-        accessible-label: Days.long(d.weekday) + " " + d.number;
+component StripDay inherits Rectangle {
+    in property <int> slot;
+    property <DayInfo> d: App.window[slot];
+    property <bool> selected: slot == App.day-slot;
+    height: 62px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    background: selected ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: Days.long(d.weekday) + " " + d.number;
 
-        ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { App.day-pick = parent.column == App.today-column ? -1 : parent.column; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.day-pick = root.slot == App.today-slot ? -1 : root.slot; }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        Text {
+            text: Words.caps(Days.short(d.weekday));
+            color: selected ? Theme.on-accent : Theme.text;
+            opacity: 0.75;
+            font-size: Theme.rtl ? 11px : 10.5px;
+            font-weight: 600;
+            letter-spacing: Theme.rtl ? 0px : 0.8px;
+            horizontal-alignment: center;
         }
-        VerticalLayout {
+        Text {
+            text: d.number;
+            color: selected ? Theme.on-accent : Theme.text;
+            font-family: Theme.mono;
+            font-size: 17px;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
             alignment: center;
-            spacing: 3px;
-            Text {
-                text: Words.caps(Days.short(d.weekday));
-                color: selected ? Theme.on-accent : Theme.text;
-                opacity: 0.75;
-                font-size: Theme.rtl ? 11px : 10.5px;
-                font-weight: 600;
-                letter-spacing: Theme.rtl ? 0px : 0.8px;
-                horizontal-alignment: center;
-            }
-            Text {
-                text: d.number;
-                color: selected ? Theme.on-accent : Theme.text;
-                font-family: Theme.mono;
-                font-size: 17px;
-                font-weight: 500;
-                horizontal-alignment: center;
-            }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 2px;
+            spacing: 2px;
+            height: 4px;
+            for b[n] in d.agenda: Rectangle {
+                width: n < 5 ? 4px : 0px;
                 height: 4px;
-                for b[n] in d.blocks: Rectangle {
-                    width: n < 5 ? 4px : 0px;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: Theme.dot(App.courses[App.blocks[b].course].color);
-                }
+                border-radius: 2px;
+                background: Theme.dot(App.courses[App.blocks[b].course].color);
             }
         }
+    }
+}
+
+// The study days, plus today when it isn't one (e.g. Friday), so you can see where you are.
+export component DayStrip inherits HorizontalLayout {
+    spacing: 0px;
+    for k in App.window.length: HorizontalLayout {
+        property <int> slot: Theme.rtl ? App.window.length - 1 - k : k;
+        horizontal-stretch: App.window[slot].column >= 0 || slot == App.today-slot ? 1 : 0;
+        padding-left: Theme.rtl || k == 0 ? 0px : 2px;
+        padding-right: !Theme.rtl || k == 0 ? 0px : 2px;
+        if App.window[slot].column >= 0 || slot == App.today-slot: StripDay { slot: slot; }
     }
 }
 
@@ -506,6 +516,7 @@ component AgendaRow inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.show-course(root.b.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
+        double-clicked => { App.edit-class(root.b.course, root.b.meeting); }
     }
 
     HorizontalLayout {
@@ -528,14 +539,14 @@ component AgendaRow inherits Rectangle {
 }
 
 export component DayAgenda inherits VerticalLayout {
-    property <int> column: App.day-column;
-    property <bool> has-day: column >= 0 && column < App.days.length;
-    property <int> count: has-day ? App.days[column].blocks.length : 0;
+    property <int> slot: App.day-slot;
+    property <bool> has-day: slot < App.window.length;
+    property <int> count: has-day ? App.window[slot].agenda.length : 0;
     property <bool> is-today: App.day-pick < 0;
     spacing: 4px;
 
     Caps {
-        text: Words.caps((root.is-today ? @tr("Today") : Days.long(App.days[root.column].weekday))
+        text: Words.caps((root.is-today ? @tr("Today") : Days.long(App.window[root.slot].weekday))
             + " · " + @tr("{n} class" | "{n} classes" % root.count));
     }
     Rectangle { height: 2px; }
@@ -549,7 +560,7 @@ export component DayAgenda inherits VerticalLayout {
             spacing: 2px;
             if root.has-day: VerticalLayout {
                 spacing: 2px;
-                for i in App.days[root.column].blocks: AgendaRow { block-index: i; state: App.days[root.column].state; }
+                for i in App.window[root.slot].agenda: AgendaRow { block-index: i; state: App.window[root.slot].state; }
             }
             if root.count == 0: Text {
                 text: @tr("Nothing on this day.");
@@ -600,7 +611,7 @@ export component Sidebar inherits Rectangle {
         if !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
         if !App.show-day && App.courses.length > 0: CourseList { vertical-stretch: 1; }
         if !App.show-day && App.courses.length == 0: Rectangle { vertical-stretch: 1; }
-        if App.show-day && App.days.length > 0: DayStrip { }
+        if App.show-day && App.window.length > 0: DayStrip { }
         if App.show-day: DayAgenda { vertical-stretch: 1; }
         AddCourseButton { }
     }

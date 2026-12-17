@@ -191,6 +191,12 @@ export component SettingsSheet inherits Rectangle {
                             toggled(on) => { App.set-fit-to-window(on); }
                         }
                         Caption { text: @tr("Off: the timetable scrolls and opens at the current time."); }
+                        ToggleRow {
+                            text: @tr("Show hidden courses faded");
+                            checked: App.hidden-faded;
+                            toggled(on) => { App.set-hidden-faded(on); }
+                        }
+                        Caption { text: @tr("Off: hidden courses leave the timetable completely."); }
                     }
 
                     Section {

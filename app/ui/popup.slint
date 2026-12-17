@@ -42,28 +42,33 @@ component DetailPair inherits HorizontalLayout {
     }
 }
 
-// "Hide for now", quietly at the end of the popup's buttons.
+// "Hide for now" (or "Show again" for a hidden course), quietly at the end of the popup's buttons.
 component HideLink inherits Rectangle {
+    property <bool> is-hidden: App.picked >= 0 && App.courses[App.picked].hidden;
     height: 38px;
     width: row.preferred-width + 16px;
     border-radius: 9px;
     background: ta.has-hover ? Theme.hover : transparent;
     accessible-role: button;
-    accessible-label: @tr("Hide for now");
+    accessible-label: is-hidden ? @tr("Show again") : @tr("Hide for now");
     row := HorizontalLayout {
         x: 8px;
         spacing: 6px;
         alignment: center;
-        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
-        Text { text: @tr("Hide for now"); color: Theme.text-2; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.is-hidden ? Icons.eye : Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+        Text { text: root.is-hidden ? @tr("Show again") : @tr("Hide for now"); color: Theme.text-2; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.is-hidden ? Icons.eye : Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
             let i = App.picked;
             App.picked = -1;
-            HideDialog.show(i, App.courses[i].code);
+            if root.is-hidden {
+                App.unhide-course(i);
+            } else {
+                HideDialog.show(i, App.courses[i].code);
+            }
         }
     }
 }
@@ -159,7 +164,7 @@ export component CoursePopup inherits Rectangle {
             // Instructor, units, CRN, section (only the ones filled in).
             if root.course.instructor != "" || root.course.units != "": DetailPair {
                 a-label: @tr("Instructor"); a: root.course.instructor;
-                b-label: @tr("Units"); b: root.course.units;
+                b-label: @tr("Credit hours"); b: root.course.units;
             }
             if root.course.crn != "" || root.course.section != "": DetailPair {
                 a-label: @tr("CRN"); a: root.course.crn;

@@ -20,6 +20,10 @@ pub struct Settings {
     pub tray_tip_shown: bool,
     /// Squeeze all hours into the window instead of scrolling (the pre-0.4 behaviour).
     pub fit_to_window: bool,
+    /// Width of the side panel in pixels (260–420).
+    pub sidebar_width: u16,
+    /// Show hidden courses faded on the timetable (false: leave them out completely).
+    pub hidden_faded: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +38,8 @@ impl Default for Settings {
             close_to_tray: true,
             tray_tip_shown: false,
             fit_to_window: false,
+            sidebar_width: 312,
+            hidden_faded: true,
         }
     }
 }

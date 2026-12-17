@@ -32,6 +32,7 @@ export struct BlockView {
     time: string,
     room: string,
     clash: bool,
+    hidden: bool,     // a hidden course, shown faded (tap only)
 }
 
 // One column of the week as it is shown now (the current study week, or the next
@@ -41,7 +42,9 @@ export struct DayInfo {
     number: string,   // day of the month, formatted ("15" or "١٥")
     date: string,     // "15 December 2026"
     state: int,       // -1 already past, 0 today, 1 still to come
-    blocks: [int],    // indices into App.blocks, by start time
+    column: int,      // column in `week`, -1 for a day that isn't a study day
+    blocks: [int],    // indices into App.blocks, by start time (hidden courses included)
+    agenda: [int],    // the same without hidden courses
 }
 
 // What the status card says:
@@ -114,6 +117,8 @@ export global App {
     in property <string> now-short;     // "11:20", for the pill on the hour axis
     in property <StatusView> status;
     in property <[DayInfo]> days;        // one per column of `week`
+    in property <[DayInfo]> window;      // the Day view's 7 days (Sun–Thu week: Friday … Thursday)
+    in property <int> today-slot;        // today's position in `window`
     in property <string> total-units;   // sum of all courses' units, "" if none have units
 
     // ----- Settings -----
@@ -121,10 +126,15 @@ export global App {
     in property <[LanguageView]> languages;
     in property <int> time-format;       // 0 = language default, 1 = 12-hour, 2 = 24-hour
     in property <bool> arabic-digits;
+    in property <bool> h24;              // the times shown are in 24-hour format
+    in property <string> am-text: "AM";  // in the current language
+    in property <string> pm-text: "PM";
     in property <string> example-12h;    // "1:30 PM" in the current language
     in property <string> example-24h;    // "13:30"
     in property <int> week-preset;       // 0 Sun–Thu, 1 Mon–Fri, 2 Mon–Sat
     in property <bool> fit-to-window;    // squeeze all hours in instead of scrolling
+    in property <bool> hidden-faded;     // hidden courses stay on the timetable, faded
+    in-out property <length> sidebar-width: 312px;  // dragged by the student (260–420), saved in settings
 
     // ----- App info -----
     in property <string> version;
@@ -143,10 +153,11 @@ export global App {
     in-out property <bool> narrow;       // set by the window: the sidebar folds away
     in-out property <bool> compact;      // set by the window: too narrow for the Week view
     out property <bool> show-day: view-day || compact;
-    // The day shown in the Day view: a column of `week`, or -1 for today.
+    // The day shown in the Day view: a position in `window`, or -1 for today.
     in-out property <int> day-pick: -1;
-    // The column shown in the Day view; -1 when it shows today and today isn't a study day.
-    out property <int> day-column: day-pick >= 0 ? day-pick : today-column;
+    out property <int> day-slot: day-pick >= 0 ? day-pick : today-slot;
+    // Its column in the week; -1 on a day that isn't a study day.
+    out property <int> day-column: day-slot < window.length ? window[day-slot].column : -1;
     in-out property <bool> sidebar-open; // narrow windows: the sidebar slid in over the timetable
     in-out property <bool> now-folded;   // sidebar sections folded away
     in-out property <bool> courses-folded;
@@ -158,20 +169,10 @@ export global App {
     public function open-week-view() {
         view-day = false;
     }
-    // Step through the study days (and from a non-study today to the first or last one).
+    // Step through the Day view's seven days; stops at both ends.
     public function step-day(delta: int) {
-        if week.length == 0 {
-            return;
-        }
-        if day-column < 0 {
-            day-pick = delta > 0 ? 0 : week.length - 1;
-        } else {
-            day-pick = clamp(day-column + delta, 0, week.length - 1);
-        }
-        // Back on today: follow the real today again (it moves at midnight).
-        if day-pick == today-column {
-            day-pick = -1;
-        }
+        let slot = clamp(day-slot + delta, 0, max(0, window.length - 1));
+        day-pick = slot == today-slot ? -1 : slot;
     }
 
     // Where the popup points: the tapped block or chip, in window coordinates.
@@ -225,6 +226,8 @@ export global App {
     callback set-arabic-digits(bool);
     callback set-week-preset(int);
     callback set-fit-to-window(bool);
+    callback set-hidden-faded(bool);
+    callback set-sidebar-width(float /* px */);
     /// start: 0 = keep current schedule, 1 = sample, 2 = empty
     callback finish-welcome(int);
     callback load-sample();
@@ -238,6 +241,8 @@ export global App {
     callback new-course();
     callback new-course-at(int /* column */, int /* minutes */);
     callback edit-course(int);
+    /// Double-clicked class: open the editor and highlight that class time (course, meeting).
+    callback edit-class(int, int);
     callback delete-course(int);
     callback hide-course(int, string /* reason */);
     callback unhide-course(int);
@@ -311,7 +316,7 @@ export global Words {
     public pure function course-meta(c: CourseView) -> string {
         let crn = c.crn == "" ? "" : @tr("CRN {}", c.crn);
         let section = c.section == "" ? "" : @tr("Section {}", c.section);
-        let units = c.units == "" ? "" : @tr("{} units", c.units);
+        let units = c.units == "" ? "" : @tr("{} credit hours", c.units);
         return join(join(join(crn, section), units), c.instructor);
     }
 }

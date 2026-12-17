@@ -194,6 +194,33 @@ impl LocalizedText {
     }
 }
 
+impl LocalizedText {
+    /// The text written for exactly this language (no fallback); `None` for a single text.
+    pub fn exact(&self, lang: &str) -> Option<&str> {
+        match self {
+            LocalizedText::Plain(_) => None,
+            LocalizedText::PerLanguage(map) => map.get(lang).map(String::as_str),
+        }
+    }
+
+    /// A course name from the editor: `main` in `lang`, plus names typed for other languages.
+    /// Empty ones are dropped (they fall back to another name). One name left → a single text.
+    pub fn with_names(original: Option<&LocalizedText>, lang: &str, main: &str, others: &[(&str, &str)]) -> Self {
+        let mut map = match original {
+            Some(LocalizedText::PerLanguage(map)) => map.clone(),
+            _ => BTreeMap::new(),
+        };
+        map.insert(lang.to_owned(), main.trim().to_owned());
+        for (other, text) in others {
+            match text.trim() {
+                "" => map.remove(*other),
+                text => map.insert((*other).to_owned(), text.to_owned()),
+            };
+        }
+        if map.len() == 1 { LocalizedText::Plain(main.trim().to_owned()) } else { LocalizedText::PerLanguage(map) }
+    }
+}
+
 impl From<&str> for LocalizedText {
     fn from(s: &str) -> Self {
         LocalizedText::Plain(s.to_owned())
@@ -294,6 +321,25 @@ mod tests {
         assert_eq!(s.courses[0].color, CourseColor::Violet);
         assert_eq!(s.courses[0].meetings[0].end.to_string(), "09:50");
         assert!(s.validate().is_empty());
+    }
+
+    #[test]
+    fn names_per_language() {
+        // A single name gets an Arabic one next to it.
+        let n = LocalizedText::with_names(
+            Some(&"Data Structures".into()),
+            "en",
+            "Data Structures",
+            &[("ar", "هياكل البيانات"), ("id", " ")],
+        );
+        assert_eq!((n.get("en"), n.get("ar"), n.get("id")), ("Data Structures", "هياكل البيانات", "Data Structures"));
+        assert_eq!(n.exact("id"), None);
+        // Clearing the other names makes it a single text again.
+        let back = LocalizedText::with_names(Some(&n), "en", "Data Structures", &[("ar", ""), ("id", "")]);
+        assert_eq!(back, LocalizedText::Plain("Data Structures".into()));
+        // Editing in Arabic keeps the English name.
+        let ar = LocalizedText::with_names(Some(&n), "ar", "هياكل", &[("en", "Data Structures"), ("id", "")]);
+        assert_eq!((ar.get("ar"), ar.get("en")), ("هياكل", "Data Structures"));
     }
 
     #[test]

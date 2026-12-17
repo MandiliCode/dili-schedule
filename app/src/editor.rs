@@ -41,6 +41,8 @@ impl DraftMeeting {
             start: self.start.as_str().into(),
             end: self.end.as_str().into(),
             room: self.room.as_str().into(),
+            start_min: start.map_or(-1, |t| t.minutes().into()),
+            end_min: end.map_or(-1, |t| t.minutes().into()),
             // An empty box isn't an error until Save is pressed.
             start_ok: self.start.trim().is_empty() || start.is_some(),
             end_ok: self.end.trim().is_empty() || end.is_some(),
@@ -78,6 +80,8 @@ pub struct DraftFields {
     /// 0 = the app's default, 1 = custom (`reminder_custom`), 2 = off.
     pub reminder_mode: i32,
     pub reminder_custom: String,
+    /// Names typed for the other languages: (language code, name). Empty = not set.
+    pub other_names: Vec<(String, String)>,
 }
 
 /// Everything the editor is working on.
@@ -131,6 +135,7 @@ impl Draft {
                 .map(|m| fmt.number((*m).into()))
                 .collect::<Vec<_>>()
                 .join(", "),
+            other_names: Vec::new(), // filled by the caller
         };
         (draft, fields)
     }
@@ -148,14 +153,9 @@ impl Draft {
             "" => None,
             u => Some(u.parse::<u8>().map_err(|_| EditorProblem::BadUnits)?),
         };
-        let name = match &self.original_name {
-            Some(original) => {
-                let mut name = original.clone();
-                name.set(lang, f.name.trim());
-                name
-            }
-            None => LocalizedText::from(f.name.trim()),
-        };
+        let others: Vec<(&str, &str)> =
+            f.other_names.iter().filter(|(l, _)| l != lang).map(|(l, n)| (l.as_str(), n.as_str())).collect();
+        let name = LocalizedText::with_names(self.original_name.as_ref(), lang, f.name.trim(), &others);
         let reminders = match f.reminder_mode {
             1 => Some(parse_minutes(&f.reminder_custom).ok_or(EditorProblem::BadReminders)?),
             2 => Some(Vec::new()),
@@ -231,6 +231,29 @@ pub fn unused_color(schedule: &Schedule) -> usize {
 
 /// "30, 10" → [30, 10] (largest first, no repeats). Accepts Arabic digits and commas.
 /// `None` if empty or anything isn't a number from 1 to 1440 (a day).
+/// The reminder chips in the editor: 5, 10 and 15 minutes plus any other time already chosen.
+/// Returns (minutes, chosen), shortest first.
+pub fn reminder_chips(custom: &str) -> Vec<(u16, bool)> {
+    let chosen = parse_minutes(custom).unwrap_or_default();
+    let mut all: Vec<u16> = [5, 10, 15].into_iter().chain(chosen.iter().copied()).collect();
+    all.sort_unstable();
+    all.dedup();
+    all.into_iter().map(|m| (m, chosen.contains(&m))).collect()
+}
+
+/// Turns one reminder time on or off (`on = None` toggles) and writes the list back, e.g. "30, 10".
+pub fn set_reminder(custom: &str, minutes: u16, on: Option<bool>) -> String {
+    let mut chosen = parse_minutes(custom).unwrap_or_default();
+    let has = chosen.contains(&minutes);
+    match on.unwrap_or(!has) {
+        true if !has => chosen.push(minutes),
+        false => chosen.retain(|m| *m != minutes),
+        _ => {}
+    }
+    chosen.sort_unstable_by(|a, b| b.cmp(a));
+    chosen.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")
+}
+
 pub fn parse_minutes(text: &str) -> Option<Vec<u16>> {
     let text = digits_to_ascii(text);
     let mut out: Vec<u16> = text
@@ -358,5 +381,27 @@ mod tests {
         let schedule = crate::view::sample_for_week(&week());
         // The sample uses violet, blue, orange, aqua, magenta, green and yellow.
         assert_eq!(CourseColor::ALL[unused_color(&schedule)], CourseColor::Red);
+    }
+
+    #[test]
+    fn reminder_chips_toggle() {
+        assert_eq!(reminder_chips(""), vec![(5, false), (10, false), (15, false)]);
+        let s = set_reminder("", 10, None);
+        assert_eq!(s, "10");
+        let s = set_reminder(&s, 45, Some(true));
+        assert_eq!(s, "45, 10");
+        assert_eq!(reminder_chips(&s), vec![(5, false), (10, true), (15, false), (45, true)]);
+        assert_eq!(set_reminder(&s, 10, None), "45");
+        assert_eq!(set_reminder("45", 45, Some(true)), "45");
+    }
+
+    #[test]
+    fn other_names_are_kept() {
+        let (mut d, mut f) = (Draft::new_course(Some(Mon), None, &fmt()), fields("CS 1", "Data Structures"));
+        d.meetings[0].start = "10:00".into();
+        d.meetings[0].end = "10:50".into();
+        f.other_names = vec![("ar".into(), "هياكل".into()), ("id".into(), String::new())];
+        let c = d.build(&f, "en", &week()).unwrap();
+        assert_eq!((c.name.get("ar"), c.name.get("id")), ("هياكل", f.name.as_str()));
     }
 }

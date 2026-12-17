@@ -72,16 +72,16 @@ component TodayTag inherits VerticalLayout {
 export component TopBar inherits HorizontalLayout {
     property <bool> day-view: App.show-day;
     property <bool> on-today: !day-view || App.day-pick < 0;
-    property <bool> has-column: App.day-column >= 0 && App.day-column < App.days.length;
+    property <bool> has-slot: App.day-slot < App.window.length;
     property <string> date: (App.semesters.length > 1 ? App.semesters[App.active-semester].name + "  ·  " : "")
-        + (on-today || !has-column ? App.today-date : App.days[App.day-column].date);
-    property <string> weekday: on-today || !has-column ? Days.long(App.today-weekday) : Days.long(App.days[App.day-column].weekday);
+        + (on-today || !has-slot ? App.today-date : App.window[App.day-slot].date);
+    property <string> weekday: on-today || !has-slot ? Days.long(App.today-weekday) : Days.long(App.window[App.day-slot].weekday);
     // Only while classes are left; "done for today" is in the Now card.
     property <string> summary: !on-today || App.today-left == 0 ? ""
         : @tr("{n} class left today" | "{n} classes left today" % App.today-left)
             + "  ·  " + @tr("free after {}", App.today-free);
-    property <bool> can-back: App.week.length > 0 && (App.day-column < 0 || App.day-column > 0);
-    property <bool> can-forward: App.week.length > 0 && (App.day-column < 0 || App.day-column < App.week.length - 1);
+    property <bool> can-back: App.day-slot > 0;
+    property <bool> can-forward: App.day-slot < App.window.length - 1;
 
     height: 58px;
     spacing: 14px;
