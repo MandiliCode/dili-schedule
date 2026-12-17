@@ -21,13 +21,12 @@ pub fn open_folder(path: &Path) -> io::Result<()> {
     opener::open(path).map_err(io::Error::other)
 }
 
-/// Font for each language: Windows 11's own font for Latin text, the bundled
-/// IBM Plex Sans Arabic for Arabic.
+/// Font for each language, all bundled: Schibsted Grotesk for Latin text,
+/// IBM Plex Sans Arabic for Arabic. (Times and codes use IBM Plex Mono, see `Theme.mono`.)
 pub fn font_family(lang: &str) -> &'static str {
     match lang {
         "ar" => "IBM Plex Sans Arabic",
-        _ if cfg!(windows) => "Segoe UI Variable Text",
-        _ => "",
+        _ => "Schibsted Grotesk",
     }
 }
 

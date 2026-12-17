@@ -312,8 +312,8 @@ msgstr "فاتح"
 msgid "Dark"
 msgstr "داكن"
 
-msgid "More themes are coming in version 0.6."
-msgstr "ثيمات أكثر جاية في الإصدار 0.6."
+msgid "More themes are coming in version 0.9."
+msgstr "ثيمات أكثر جاية في الإصدار 0.9."
 
 msgid "REMINDERS"
 msgstr "التنبيهات"
@@ -455,6 +455,9 @@ msgstr "مجاني ومفتوح المصدر (رخصة MIT)"
 
 msgid "Report a problem"
 msgstr "بلّغ عن مشكلة"
+
+msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
+msgstr "الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Arabic (رخصة SIL Open Font)"
 
 msgid "Sun"
 msgstr "الأحد"

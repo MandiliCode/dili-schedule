@@ -163,7 +163,7 @@ export component SettingsSheet inherits Rectangle {
                             selected: Theme.choice == ThemeChoice.light ? 1 : Theme.choice == ThemeChoice.dark ? 2 : 0;
                             picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
                         }
-                        Label { text: @tr("More themes are coming in version 0.6."); color: Theme.muted; font-size: 12px; }
+                        Label { text: @tr("More themes are coming in version 0.9."); color: Theme.muted; font-size: 12px; }
                     }
 
                     Section {
@@ -411,6 +411,12 @@ export component SettingsSheet inherits Rectangle {
                             if Theme.rtl: Button { text: @tr("Report a problem"); clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule/issues/new/choose"); } }
                             Button { icon: Icons.github; text: "GitHub"; clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule"); } }
                             if !Theme.rtl: Button { text: @tr("Report a problem"); clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule/issues/new/choose"); } }
+                        }
+                        Label {
+                            text: @tr("Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)");
+                            color: Theme.muted;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
                         }
                         HorizontalLayout { alignment: center; AboutSlint { max-width: 220px; } }
                     }

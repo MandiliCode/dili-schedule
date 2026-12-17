@@ -179,7 +179,7 @@ component ClassBlock inherits Rectangle {
         background: Theme.fill(root.course.color);
         border-width: root.mode != 0 ? 2px : root.block.clash ? 1.5px : 1px;
         border-color: root.mode != 0 ? Theme.ink(root.course.color)
-            : root.block.clash ? Theme.now : Theme.ink(root.course.color).transparentize(0.65);
+            : root.block.clash ? Theme.danger : Theme.ink(root.course.color).transparentize(0.65);
         drop-shadow-blur: root.mode != 0 ? 22px : ta.has-hover || root.focused ? 14px : 0px;
         drop-shadow-offset-y: root.mode != 0 ? 10px : 5px;
         drop-shadow-color: root.mode != 0 || ta.has-hover || root.focused

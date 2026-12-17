@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+A new look: "paper & ink".
+
+### Changed
+- New colors: creamy paper and near-black ink in light mode, a true near-black dark mode. Buttons, switches and selections use ink instead of purple; purple is now only a course color.
+- New fonts, bundled with the app: Schibsted Grotesk for text and IBM Plex Mono for times and course codes. Arabic keeps IBM Plex Sans Arabic.
+- New app icon: a class block.
+- Toasts and tooltips use ink (light mode) or a light gray (dark mode); Undo is a small filled button.
+
 ## [0.3.0] - 2026-12-15
 
 Reminders before class, and a home in the tray.

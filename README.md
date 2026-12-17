@@ -105,7 +105,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, translations and how r
 
 - UI built with [Slint](https://slint.dev).<br>
   <a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" height="44"></a>
-- Arabic font: [IBM Plex Sans Arabic](https://github.com/IBM/plex), SIL Open Font License.
+- Fonts: [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), [IBM Plex Mono and IBM Plex Sans Arabic](https://github.com/IBM/plex), all under the SIL Open Font License (see `app/ui/fonts`).
 
 ## License
 

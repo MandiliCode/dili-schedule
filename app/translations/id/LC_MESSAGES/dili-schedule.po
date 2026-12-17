@@ -302,8 +302,8 @@ msgstr "Terang"
 msgid "Dark"
 msgstr "Gelap"
 
-msgid "More themes are coming in version 0.6."
-msgstr "Tema lainnya hadir di versi 0.6."
+msgid "More themes are coming in version 0.9."
+msgstr "Tema lainnya hadir di versi 0.9."
 
 msgid "REMINDERS"
 msgstr "PENGINGAT"
@@ -445,6 +445,9 @@ msgstr "Gratis dan sumber terbuka (lisensi MIT)"
 
 msgid "Report a problem"
 msgstr "Laporkan masalah"
+
+msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
+msgstr "Font: Schibsted Grotesk, IBM Plex Mono dan IBM Plex Sans Arabic (SIL Open Font License)"
 
 msgid "Sun"
 msgstr "Min"

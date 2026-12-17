@@ -1,5 +1,5 @@
 // Colors, sizes and fonts. Every screen reads from here, so changing a value
-// restyles the whole app. Full theme files (Paper, OLED Black, …) build on this in v0.6.
+// restyles the whole app. Full theme files (Mica, OLED Black, …) build on this in v0.9.
 
 import { Palette } from "std-widgets.slint";
 
@@ -13,36 +13,71 @@ export global Theme {
     in property <bool> rtl: false;
     in property <string> font-family: "";
 
-    // Page colors
-    out property <color> bg: dark ? #131313 : #f6f6f4;
-    out property <color> surface: dark ? #1c1c1b : #ffffff;
-    out property <color> surface-2: dark ? #262624 : #efeeea;
-    out property <color> text: dark ? #f0efec : #0b0b0b;
-    out property <color> text-2: dark ? #c3c2b7 : #52514e;
-    out property <color> muted: dark ? #8f8d86 : #898781;
-    out property <color> line: dark ? #ffffff17 : #0b0b0b12;
-    out property <color> line-strong: dark ? #ffffff2e : #0b0b0b29;
-    out property <color> accent: dark ? #a99ff0 : #4a3aa7;
-    out property <color> accent-fill: dark ? #241c58 : #e6e2fe;
-    out property <color> on-accent: dark ? #120d33 : #ffffff;
-    out property <color> now: #e5484d;
-    out property <color> warn-fill: dark ? #3a2a05 : #fdf1d3;
-    out property <color> warn-ink: dark ? #f0bf5a : #6e4a00;
-    out property <color> scrim: dark ? #000000a0 : #0b0b0b55;
-    out property <color> shadow: dark ? #00000080 : #0b0b0b26;
+    // "Paper & ink" (v0.4): creamy paper and near-black ink in light mode,
+    // near-black paper and pale ink in dark mode. Values come from the design canvas.
 
-    // Floating messages (toasts, tooltips): purple in light mode, bright gray in dark mode.
-    out property <color> toast-bg: dark ? #e9e8e4 : #4a3aa7;
-    out property <color> toast-fg: dark ? #151515 : #ffffff;
-    out property <color> toast-action: dark ? #4a3aa7 : #ffffff;
-    out property <color> toast-action-hover: dark ? #4a3aa722 : #ffffff26;
+    // Surfaces
+    out property <color> bg: dark ? #0F0F11 : #F5F4F0;          // window
+    out property <color> sidebar: dark ? #131316 : #F5F4F0;
+    out property <color> divider: dark ? #1F1F23 : #E2DFD8;     // between sidebar, timetable and nav bar
+    out property <color> surface: dark ? #18181B : #FFFFFF;     // cards, popup, dialogs
+    out property <color> card-edge: dark ? #232327 : #E2DFD8;   // dark: border; light: 1px line under the card
+    out property <color> surface-2: dark ? #1F1F24 : #F2F0EB;   // small filled controls (close button, time chips)
+    out property <color> track: dark ? #1C1C20 : #E8E6E0;       // segmented control track
+    out property <color> thumb: dark ? #2C2C31 : #FFFFFF;       // segmented control thumb
+    out property <color> field: dark ? #141417 : #FAF9F7;       // text boxes
+
+    // Text
+    out property <color> text: dark ? #ECEBE6 : #141416;
+    out property <color> text-2: dark ? #9B9890 : #5E5C57;
+    out property <color> muted: dark ? #8C897F : #6F6C66;
+    out property <color> faint: dark ? #77746C : #8A877F;
+
+    // Lines
+    out property <color> line: dark ? #232327 : #E3E0D9;        // hour lines, light separators
+    out property <color> line-strong: dark ? #2A2A2F : #DDD9D1; // borders of fields and buttons
+    out property <color> col-line: dark ? #1D1D21 : #E8E5DF;    // between day columns
+    out property <color> today-col: dark ? #151518 : #EFEDE7;
+    out property <color> progress-track: dark ? #26262B : #EFEDE8;
+
+    // Ink: buttons, selected states, toggles. `on-accent` is the text on top of it.
+    out property <color> accent: dark ? #ECEBE6 : #141416;
+    out property <color> on-accent: dark ? #0F0F11 : #F5F4F0;
+    out property <color> accent-fill: dark ? #232328 : #EAE8E2;  // soft selected background
+    out property <color> hover: dark ? #ffffff0d : #1414160a;
+    out property <color> pressed: dark ? #ffffff17 : #14141614;
+
+    // Signal: the "now" line, time pill and live dot.
+    out property <color> now: dark ? #FF5B3D : #E0442A;
+    out property <color> on-now: dark ? #0F0F11 : #FFFFFF;
+    out property <color> danger: dark ? #F2786C : #B3261E;
+
+    out property <color> warn-fill: dark ? #3F2D05 : #F5E3B5;
+    out property <color> warn-ink: dark ? #F0C35A : #694700;
+    out property <color> scrim: dark ? #000000a0 : #14141655;
+    out property <color> shadow: dark ? #00000080 : #1414161f;
+
+    // Floating messages (toasts, tooltips): ink with cream text in light mode,
+    // light with ink text in dark mode. The action button uses the opposite colors.
+    out property <color> toast-bg: dark ? #ECEBE6 : #141416;
+    out property <color> toast-fg: dark ? #141416 : #F5F4F0;
+    out property <color> toast-action: dark ? #141416 : #F5F4F0;
+    out property <color> toast-action-fg: dark ? #ECEBE6 : #141416;
+
+    // Fonts. `font-family` (set from Rust) is Schibsted Grotesk, or IBM Plex Sans Arabic for Arabic.
+    out property <string> mono: "IBM Plex Mono";
+    // Letter-spacing for small uppercase labels. Arabic gets none: it breaks the joined letters.
+    out property <length> caps-spacing: rtl ? 0px : 1.3px;
 
     // Course colors, in the same order as `CourseColor::ALL` in the core crate:
     // gray, violet, aqua, orange, magenta, blue, yellow, green, red.
-    out property <[color]> fill-light: [#f0efec, #dfdbfd, #bfebdb, #f7d8cb, #f9d4e2, #cde2fb, #f9dca4, #d3efc2, #fbd3d0];
-    out property <[color]> fill-dark: [#242423, #221a52, #04302a, #3c1709, #3f1123, #062550, #362003, #13300b, #42110e];
-    out property <[color]> ink-light: [#52514e, #4a3aa7, #065f49, #863311, #862a4c, #184f95, #734500, #2c6612, #9a2420];
-    out property <[color]> ink-dark: [#c3c2b7, #aaa0f0, #3bbd8c, #ec835a, #e87ba4, #6da7ec, #e0a12a, #7ccc54, #f07a72];
+    // fill = block background, ink = text on it, dot = small color squares (course list, swatches).
+    out property <[color]> fill-light: [#E8E6E0, #DEDAF7, #CDEBE0, #F5D6C6, #F4D3DF, #D3E3F5, #F5E3B5, #DCEBC9, #F6D5D1];
+    out property <[color]> fill-dark: [#26262A, #2B2560, #0D3A30, #4A2010, #47162B, #13305A, #3F2D05, #1C3510, #4A1714];
+    out property <[color]> ink-light: [#45433F, #3A2F86, #0E5541, #85310F, #7A2343, #1B4675, #694700, #335A15, #8A1F17];
+    out property <[color]> ink-dark: [#D4D2CB, #CFC8FF, #86DDBC, #F7AA86, #F4A5C4, #A3C8F7, #F0C35A, #AEDC93, #F7A59D];
+    out property <[color]> dot-light: [#B9B6AE, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #9CC983, #E0665C];
+    out property <[color]> dot-dark: [#8C897F, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #8CC870, #E0665C];
 
     public pure function fill(i: int) -> color {
         return dark ? fill-dark[i] : fill-light[i];
@@ -52,9 +87,14 @@ export global Theme {
         return dark ? ink-dark[i] : ink-light[i];
     }
 
+    public pure function dot(i: int) -> color {
+        return dark ? dot-dark[i] : dot-light[i];
+    }
+
     // Shapes and motion
-    out property <length> radius: 12px;
-    out property <length> radius-small: 8px;
+    out property <length> radius: 14px;        // cards
+    out property <length> radius-small: 9px;   // buttons, fields
+    out property <length> radius-block: 7px;   // class blocks, tooltips
     out property <duration> fast: 150ms;
     out property <duration> medium: 260ms;
     out property <duration> slow: 450ms;

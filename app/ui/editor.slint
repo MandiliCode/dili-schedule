@@ -64,39 +64,40 @@ component Notice inherits Rectangle {
     in property <string> text;
     in property <bool> warning;
     border-radius: 10px;
-    background: warning ? Theme.warn-fill : Theme.now.with-alpha(0.12);
+    background: warning ? Theme.warn-fill : Theme.danger.with-alpha(0.12);
     min-height: lay.preferred-height;
     lay := HorizontalLayout {
         padding: 10px;
         padding-left: 12px;
         padding-right: 12px;
         spacing: 8px;
-        if !Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.now; y: 10px; }
+        if !Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.danger; y: 10px; }
         Text {
             text: root.text;
-            color: root.warning ? Theme.warn-ink : Theme.now;
+            color: root.warning ? Theme.warn-ink : Theme.danger;
             font-size: 13px;
             wrap: word-wrap;
             horizontal-stretch: 1;
             horizontal-alignment: Theme.rtl ? right : left;
             vertical-alignment: center;
         }
-        if Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.now; y: 10px; }
+        if Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.danger; y: 10px; }
     }
 }
 
 component UndoButton inherits VerticalLayout {
     alignment: center;
     Rectangle {
-        height: 32px;
-        width: lbl.preferred-width + 26px;
+        height: 30px;
+        width: lbl.preferred-width + 22px;
         border-radius: 7px;
-        background: ta.has-hover ? Theme.toast-action-hover : transparent;
-        animate background { duration: Theme.fast; }
+        background: ta.pressed ? Theme.toast-action.darker(0.1) : Theme.toast-action;
+        opacity: ta.has-hover ? 0.9 : 1;
+        animate opacity { duration: Theme.fast; }
         lbl := Text {
             text: @tr("Undo");
-            color: Theme.toast-action;
-            font-size: 13.5px;
+            color: Theme.toast-action-fg;
+            font-size: 12.5px;
             font-weight: 700;
         }
         ta := TouchArea {
