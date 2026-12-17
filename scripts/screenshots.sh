@@ -47,3 +47,11 @@ shot hold-to-move    en light sample "Tue 11:20" --demo-hold 9
 shot done-for-today  en light sample "Sun 15:00"
 shot day-off-arabic  ar dark  sample "Fri 11:00"
 shot empty           en light empty  "Tue 11:20"
+shot day-light       en light sample "Tue 11:20" --day-view
+shot day-dark        en dark  sample "Tue 11:20" --day-view
+shot day-arabic      ar light sample "Mon 10:40" --day-view
+shot hidden-course   en light sample "Tue 11:20" --hide-course 6
+shot hidden-arabic   ar dark  sample "Tue 11:20" --hide-course 6
+shot hide-dialog     en light sample "Tue 11:20" --hide-dialog 6
+shot narrow          en light sample "Tue 11:20" --size 940x720
+shot compact-arabic  ar dark  sample "Tue 11:20" --size 820x700

@@ -275,6 +275,7 @@ export component TextField inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     in property <bool> invalid;
+    in property <bool> mono;      // times
     in property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
     out property <bool> has-focus: input.has-focus;
     // Takes the keyboard focus whenever this turns true (e.g. bind it to "dialog is open").
@@ -291,7 +292,7 @@ export component TextField inherits Rectangle {
         input.select-all();
     }
 
-    height: 38px;
+    height: 40px;
     min-width: 60px;
     border-radius: 9px;
     background: input.has-focus ? Theme.surface : Theme.field;
@@ -309,8 +310,9 @@ export component TextField inherits Rectangle {
         x: 12px;
         width: parent.width - 24px;
         text: root.placeholder;
-        color: Theme.muted;
-        font-size: 14px;
+        color: Theme.faint;
+        font-family: root.mono ? Theme.mono : "";
+        font-size: root.mono ? 13px : 13.5px;
         vertical-alignment: center;
         horizontal-alignment: root.align;
         overflow: elide;
@@ -321,7 +323,8 @@ export component TextField inherits Rectangle {
         width: parent.width - 24px;
         height: parent.height;
         color: Theme.text;
-        font-size: 14px;
+        font-family: root.mono ? Theme.mono : "";
+        font-size: root.mono ? 13px : 13.5px;
         single-line: true;
         vertical-alignment: center;
         horizontal-alignment: root.align;
@@ -346,52 +349,53 @@ export component Field inherits VerticalLayout {
     @children
 }
 
-// The nine course colors as round swatches.
+// The nine course colors as square-ish swatches; the selected one gets an ink ring.
 export component ColorPicker inherits HorizontalLayout {
     in property <int> selected;
     callback picked(int);
-    spacing: 8px;
+    spacing: 7px;
     alignment: Theme.rtl ? end : start;
 
-    for i in 9: Rectangle {
+    for i in 9: sw := Rectangle {
         property <int> swatch: Theme.rtl ? 8 - i : i;
-        width: 30px;
-        height: 30px;
-        border-radius: 15px;
-        background: Theme.fill(swatch);
-        border-width: root.selected == swatch ? 3px : 1.5px;
-        border-color: Theme.ink(swatch);
+        property <bool> on: root.selected == swatch;
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        border-width: on ? 2px : 0px;
+        border-color: Theme.accent;
         accessible-role: button;
         accessible-label: "color " + swatch;
         accessible-action-default => { root.picked(swatch); }
-        animate border-width { duration: Theme.fast; }
-        if root.selected == swatch: Rectangle {
-            width: 10px;
-            height: 10px;
-            border-radius: 5px;
-            background: Theme.ink(parent.swatch);
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: Theme.dot(sw.swatch);
+            opacity: ta.has-hover && !sw.on ? 0.85 : 1;
+            // A gap between the swatch and its ring, in the dialog's color.
+            border-width: sw.on ? 2px : 0px;
+            border-color: Theme.surface;
         }
-        TouchArea {
+        ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { root.picked(parent.swatch); }
+            clicked => { root.picked(sw.swatch); }
         }
     }
 }
 
-// A day you can switch on or off (class times in the editor).
+// A day you can switch on or off (class times in the editor): a small block, ink when on.
 export component DayToggle inherits Rectangle {
     in property <string> text;
     in property <bool> on;
-    in property <int> course-color;
+    in property <int> course-color;   // unused since 0.4 (kept so callers don't change)
     callback toggled(bool);
 
-    height: 30px;
-    width: max(46px, label.preferred-width + 18px);
-    border-radius: 15px;
-    background: on ? Theme.fill(course-color) : ta.has-hover ? Theme.line : transparent;
-    border-width: 1px;
-    border-color: on ? Theme.ink(course-color) : Theme.line-strong;
-    animate background, border-color { duration: Theme.fast; }
+    height: 26px;
+    width: max(38px, label.preferred-width + 12px);
+    border-radius: 6px;
+    background: on ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.92) : Theme.surface-2;
+    animate background { duration: Theme.fast; }
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: on;
@@ -400,9 +404,9 @@ export component DayToggle inherits Rectangle {
 
     label := Text {
         text: root.text;
-        color: root.on ? Theme.ink(root.course-color) : Theme.text-2;
-        font-size: 12.5px;
-        font-weight: root.on ? 600 : 400;
+        color: root.on ? Theme.on-accent : Theme.text-2;
+        font-size: 11px;
+        font-weight: 600;
     }
     ta := TouchArea {
         mouse-cursor: pointer;

@@ -598,7 +598,8 @@ export component Sidebar inherits Rectangle {
 
         if !App.compact: ViewSwitch { }
         if !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
-        if !App.show-day: CourseList { vertical-stretch: 1; }
+        if !App.show-day && App.courses.length > 0: CourseList { vertical-stretch: 1; }
+        if !App.show-day && App.courses.length == 0: Rectangle { vertical-stretch: 1; }
         if App.show-day && App.days.length > 0: DayStrip { }
         if App.show-day: DayAgenda { vertical-stretch: 1; }
         AddCourseButton { }

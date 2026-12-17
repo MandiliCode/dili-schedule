@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, ToastKind } from "state.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox } from "widgets.slint";
 
 export struct MeetingDraft {
     days: [bool],     // indexed by weekday, 0 = Sunday
@@ -128,89 +128,116 @@ component UndoButton inherits VerticalLayout {
     }
 }
 
-// One class time: day toggles, start – end, room, remove.
-component MeetingRow inherits VerticalLayout {
+// The small trash button at the end of a class time.
+component RemoveButton inherits Rectangle {
+    in property <bool> enabled;
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: ta.has-hover && enabled ? Theme.hover : transparent;
+    opacity: enabled ? 1 : 0.3;
+    accessible-role: button;
+    accessible-label: @tr("Remove this class time");
+    Icon { commands: Icons.trash; color: Theme.faint; width: 15px; height: 15px; }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+}
+
+// One class time in its own box: day blocks and a remove button, then start → end and room.
+component MeetingRow inherits Rectangle {
     in property <int> index;
     in property <MeetingDraft> m;
     in property <bool> removable;
-    spacing: 8px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    min-height: lay.preferred-height;
 
-    HorizontalLayout {
-        spacing: 6px;
-        alignment: Theme.rtl ? end : start;
-        for d in App.week-display: DayToggle {
-            text: Days.short(d);
-            on: root.m.days[d];
-            course-color: Editor.color;
-            toggled(on) => { Editor.set-day(root.index, d, on); }
+    lay := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 4px;
+            if Theme.rtl: RemoveButton { enabled: root.removable; clicked => { Editor.remove-meeting(root.index); } }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            for d in App.week-display: DayToggle {
+                text: Days.short(d);
+                on: root.m.days[d];
+                toggled(on) => { Editor.set-day(root.index, d, on); }
+            }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl: RemoveButton { enabled: root.removable; clicked => { Editor.remove-meeting(root.index); } }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            if Theme.rtl: TextField {
+                horizontal-stretch: 1;
+                text: root.m.room;
+                placeholder: @tr("Room (optional)");
+                edited(t) => { Editor.set-room(root.index, t); }
+                accepted => { Editor.save(); }
+            }
+            TextField {
+                width: 104px;
+                mono: true;
+                align: left;
+                text: Theme.rtl ? root.m.end : root.m.start;
+                placeholder: Theme.rtl ? "08:50" : "08:00";
+                invalid: Theme.rtl ? (!root.m.end-ok || !root.m.order-ok) : (!root.m.start-ok || !root.m.order-ok);
+                edited(t) => {
+                    if Theme.rtl {
+                        Editor.set-end(root.index, t);
+                    } else {
+                        Editor.set-start(root.index, t);
+                    }
+                }
+                accepted => { Editor.save(); }
+            }
+            Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; vertical-alignment: center; }
+            TextField {
+                width: 104px;
+                mono: true;
+                align: left;
+                text: Theme.rtl ? root.m.start : root.m.end;
+                placeholder: Theme.rtl ? "08:00" : "08:50";
+                invalid: Theme.rtl ? (!root.m.start-ok || !root.m.order-ok) : (!root.m.end-ok || !root.m.order-ok);
+                edited(t) => {
+                    if Theme.rtl {
+                        Editor.set-start(root.index, t);
+                    } else {
+                        Editor.set-end(root.index, t);
+                    }
+                }
+                accepted => { Editor.save(); }
+            }
+            if !Theme.rtl: TextField {
+                horizontal-stretch: 1;
+                text: root.m.room;
+                placeholder: @tr("Room (optional)");
+                edited(t) => { Editor.set-room(root.index, t); }
+                accepted => { Editor.save(); }
+            }
         }
     }
+}
 
-    if !Theme.rtl: HorizontalLayout {
-        spacing: 8px;
-        TextField {
-            width: 108px;
-            text: root.m.start;
-            placeholder: "08:00";
-            invalid: !root.m.start-ok || !root.m.order-ok;
-            edited(t) => { Editor.set-start(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        Text { text: "–"; color: Theme.muted; vertical-alignment: center; }
-        TextField {
-            width: 108px;
-            text: root.m.end;
-            placeholder: "08:50";
-            invalid: !root.m.end-ok || !root.m.order-ok;
-            edited(t) => { Editor.set-end(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        TextField {
-            horizontal-stretch: 1;
-            text: root.m.room;
-            placeholder: @tr("Room (optional)");
-            edited(t) => { Editor.set-room(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        IconButton {
-            icon: Icons.trash;
-            label: @tr("Remove this class time");
-            opacity: root.removable ? 1 : 0.3;
-            clicked => { if root.removable { Editor.remove-meeting(root.index); } }
-        }
-    }
-    if Theme.rtl: HorizontalLayout {
-        spacing: 8px;
-        IconButton {
-            icon: Icons.trash;
-            label: @tr("Remove this class time");
-            opacity: root.removable ? 1 : 0.3;
-            clicked => { if root.removable { Editor.remove-meeting(root.index); } }
-        }
-        TextField {
-            horizontal-stretch: 1;
-            text: root.m.room;
-            placeholder: @tr("Room (optional)");
-            edited(t) => { Editor.set-room(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        TextField {
-            width: 108px;
-            text: root.m.end;
-            placeholder: "08:50";
-            invalid: !root.m.end-ok || !root.m.order-ok;
-            edited(t) => { Editor.set-end(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        Text { text: "–"; color: Theme.muted; vertical-alignment: center; }
-        TextField {
-            width: 108px;
-            text: root.m.start;
-            placeholder: "08:00";
-            invalid: !root.m.start-ok || !root.m.order-ok;
-            edited(t) => { Editor.set-start(root.index, t); }
-            accepted => { Editor.save(); }
-        }
+// "+ Add a class time" in a dashed box.
+component AddMeetingButton inherits Rectangle {
+    height: 36px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: @tr("Add a class time");
+    DashedBox { line-color: Theme.line-strong; radius: 10px; }
+    Text { text: "+  " + @tr("Add a class time"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Editor.add-meeting(); }
     }
 }
 
@@ -218,6 +245,7 @@ component Dialog inherits Rectangle {
     in property <bool> open;
     in property <length> dialog-width: 560px;
     callback dismissed();
+    callback save-key();   // Ctrl+S
 
     property <float> shown: open ? 1 : 0;
     animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -238,9 +266,9 @@ component Dialog inherits Rectangle {
         border-radius: 18px;
         background: Theme.surface;
         border-width: 1px;
-        border-color: Theme.line;
-        drop-shadow-blur: 40px;
-        drop-shadow-offset-y: 14px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 30px;
         drop-shadow-color: Theme.shadow;
         clip: true;
 
@@ -252,6 +280,10 @@ component Dialog inherits Rectangle {
                     root.dismissed();
                     return accept;
                 }
+                if event.modifiers.control && (event.text == "s" || event.text == "S") {
+                    root.save-key();
+                    return accept;
+                }
                 reject
             }
             inner := VerticalLayout {
@@ -261,27 +293,67 @@ component Dialog inherits Rectangle {
     }
 }
 
+component EscButton inherits VerticalLayout {
+    callback clicked;
+    alignment: center;
+    Rectangle {
+        width: hint.width;
+        height: hint.height;
+        accessible-role: button;
+        accessible-label: @tr("Close");
+        hint := KeyHint { text: "Esc"; }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
 component DialogHeader inherits HorizontalLayout {
     in property <string> title;
     callback close();
-    padding-top: 20px;
+    padding-top: 22px;
     padding-bottom: 6px;
-    padding-left: Theme.rtl ? 14px : 22px;
-    padding-right: Theme.rtl ? 22px : 14px;
-    if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { root.close(); } }
+    padding-left: 24px;
+    padding-right: 24px;
+    spacing: 12px;
+    if Theme.rtl: EscButton { clicked => { root.close(); } }
     Label {
         text: root.title;
         font-size: 20px;
-        font-weight: 700;
+        font-weight: Theme.rtl ? 700 : 800;
+        letter-spacing: Theme.rtl ? 0px : -0.3px;
         horizontal-stretch: 1;
     }
-    if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { root.close(); } }
+    if !Theme.rtl: EscButton { clicked => { root.close(); } }
+}
+
+// Save, with its keyboard shortcut.
+component SaveButton inherits Rectangle {
+    height: 38px;
+    width: row.preferred-width + 36px;
+    border-radius: 9px;
+    background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.92) : Theme.accent;
+    accessible-role: button;
+    accessible-label: @tr("Save");
+    row := HorizontalLayout {
+        x: 18px;
+        width: self.preferred-width;
+        spacing: 8px;
+        Text { text: @tr("Save"); color: Theme.on-accent; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { text: "Ctrl S"; color: Theme.on-accent; opacity: 0.6; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Editor.save(); }
+    }
 }
 
 export component CourseEditor inherits Dialog {
     open: Editor.open;
-    dialog-width: 620px;
+    dialog-width: 560px;
     dismissed => { Editor.cancel(); }
+    save-key => { Editor.save(); }
 
     property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
 
@@ -296,8 +368,8 @@ export component CourseEditor inherits Dialog {
         height: min(body.preferred-height, root.height - 40px - 160px);
 
         body := VerticalLayout {
-            padding-left: 22px;
-            padding-right: 22px;
+            padding-left: 24px;
+            padding-right: 24px;
             padding-top: 10px;
             padding-bottom: 6px;
             spacing: 16px;
@@ -307,11 +379,12 @@ export component CourseEditor inherits Dialog {
                 spacing: 12px;
                 Field {
                     label: @tr("Code");
-                    width: 150px;
+                    width: 124px;
                     TextField {
                         autofocus: Editor.open;
                         text <=> Editor.code;
                         placeholder: "CS 201";
+                        mono: true;
                         invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
                         edited => { Editor.field-changed(); }
                         accepted => { Editor.save(); }
@@ -342,11 +415,12 @@ export component CourseEditor inherits Dialog {
                 }
                 Field {
                     label: @tr("Code");
-                    width: 150px;
+                    width: 124px;
                     TextField {
                         autofocus: Editor.open;
                         text <=> Editor.code;
                         placeholder: "CS 201";
+                        mono: true;
                         align: left;
                         invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
                         edited => { Editor.field-changed(); }
@@ -371,22 +445,13 @@ export component CourseEditor inherits Dialog {
             Field {
                 label: @tr("Class times");
                 VerticalLayout {
-                    spacing: 14px;
+                    spacing: 8px;
                     for m[i] in Editor.meetings: MeetingRow {
                         index: i;
                         m: m;
                         removable: Editor.meetings.length > 1;
                     }
-                    HorizontalLayout {
-                        alignment: Theme.rtl ? end : start;
-                        Button {
-                            icon: Icons.plus;
-                            text: @tr("Add a class time");
-                            font-size: 13px;
-                            height: 34px;
-                            clicked => { Editor.add-meeting(); }
-                        }
-                    }
+                    AddMeetingButton { }
                 }
             }
 
@@ -474,19 +539,24 @@ export component CourseEditor inherits Dialog {
         }
     }
 
-    // Footer
-    HorizontalLayout {
-        padding: 22px;
+    // Footer: Delete | Cancel, Save (Ctrl+S)
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
         padding-top: 14px;
-        spacing: 10px;
-
-        if Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { Editor.save(); } }
-        if Theme.rtl: Button { text: @tr("Cancel"); clicked => { Editor.cancel(); } }
-        if !Theme.rtl && !Editor.is-new: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); clicked => { Editor.delete(); } }
-        Rectangle { horizontal-stretch: 1; }
-        if Theme.rtl && !Editor.is-new: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); clicked => { Editor.delete(); } }
-        if !Theme.rtl: Button { text: @tr("Cancel"); clicked => { Editor.cancel(); } }
-        if !Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { Editor.save(); } }
+        padding-bottom: 20px;
+        spacing: 14px;
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 8px;
+            if Theme.rtl: SaveButton { }
+            if Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { Editor.cancel(); } }
+            if !Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Editor.delete(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Editor.delete(); } }
+            if !Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { Editor.cancel(); } }
+            if !Theme.rtl: SaveButton { }
+        }
     }
 }
 

@@ -2,23 +2,43 @@
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, SemesterView } from "state.slint";
+import { App, SemesterView, Words } from "state.slint";
 import { NameDialog } from "editor.slint";
-import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, DayToggle } from "widgets.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint } from "widgets.slint";
 
+// A titled card: "REMINDERS" above a white card with its settings.
 component Section inherits VerticalLayout {
     in property <string> title;
     in property <string> icon;
-    spacing: 10px;
+    spacing: 8px;
 
     HorizontalLayout {
-        spacing: 8px;
+        spacing: 7px;
+        padding-left: 4px;
+        padding-right: 4px;
         alignment: Theme.rtl ? end : start;
-        if !Theme.rtl: Icon { commands: root.icon; color: Theme.muted; width: 16px; height: 16px; }
-        Text { text: root.title; color: Theme.muted; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; }
-        if Theme.rtl: Icon { commands: root.icon; color: Theme.muted; width: 16px; height: 16px; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.muted; width: 14px; height: 14px; } }
+        Caps { text: Words.caps(root.title); }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.muted; width: 14px; height: 14px; } }
     }
-    @children
+    Rectangle {
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        border-width: Theme.dark ? 1px : 0px;
+        border-color: Theme.card-edge;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-blur: 0px;
+        drop-shadow-color: Theme.dark ? transparent : Theme.card-edge;
+        min-height: card.preferred-height;
+        card := VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            @children
+        }
+    }
 }
 
 // A label with a switch at the end of the line.
@@ -30,7 +50,7 @@ component ToggleRow inherits HorizontalLayout {
     spacing: 12px;
     opacity: enabled ? 1 : 0.45;
     if Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.checked; toggled(on) => { if root.enabled { root.toggled(on); } } } }
-    Label { text: root.text; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+    Label { text: root.text; font-size: 14px; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
     if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.checked; toggled(on) => { if root.enabled { root.toggled(on); } } } }
 }
 
@@ -111,9 +131,9 @@ export component SettingsSheet inherits Rectangle {
         y: 12px;
         x: root.width - self.width - 12px + slide;
         border-radius: 16px;
-        background: Theme.surface;
+        background: Theme.bg;
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.card-edge;
         drop-shadow-blur: 30px;
         drop-shadow-color: Theme.shadow;
         clip: true;
@@ -129,15 +149,15 @@ export component SettingsSheet inherits Rectangle {
                 height: 40px;
 
                 if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { App.settings-open = false; } }
-                Label { text: @tr("Settings"); font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                Label { text: @tr("Settings"); font-size: 20px; font-weight: Theme.rtl ? 700 : 800; letter-spacing: Theme.rtl ? 0px : -0.3px; horizontal-stretch: 1; }
                 if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { App.settings-open = false; } }
             }
 
             ScrollView {
                 VerticalLayout {
-                    padding: 22px;
-                    padding-top: 12px;
-                    spacing: 26px;
+                    padding: 18px;
+                    padding-top: 10px;
+                    spacing: 22px;
 
                     Section {
                         title: @tr("LANGUAGE");
@@ -188,11 +208,11 @@ export component SettingsSheet inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 alignment: Theme.rtl ? end : start;
-                                for lead in App.reminder-leads: DayToggle {
+                                for lead in App.reminder-leads: Chip {
                                     text: @tr("{} min", lead.label);
                                     on: lead.on;
-                                    course-color: 1;
-                                    toggled => { App.toggle-reminder-lead(lead.minutes); }
+                                    mono: true;
+                                    clicked => { App.toggle-reminder-lead(lead.minutes); }
                                 }
                             }
 

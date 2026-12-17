@@ -13,14 +13,14 @@ component ThemePreview inherits Rectangle {
     height: 64px;
     border-radius: 8px;
     clip: true;
-    background: dark-look ? #151515 : #f6f6f4;
+    background: dark-look ? #0F0F11 : #F5F4F0;
     border-width: 1px;
     border-color: Theme.line-strong;
 
     if split: Rectangle {
         x: parent.width / 2;
         width: parent.width / 2;
-        background: #151515;
+        background: #0F0F11;
     }
     for i in 3: Rectangle {
         x: 10px + i * (parent.width - 20px) / 3;

@@ -21,6 +21,10 @@ A new look ("paper & ink") and a new layout.
 - Narrow windows fold the side panel away (a button in the nav bar brings it back); very narrow ones show the Day view.
 - Once the week's study days are over (e.g. on Friday), the timetable shows the next week.
 - Settings slides out next to the nav bar, which stays usable.
+- Course editor in the new blocky style: square color swatches, day blocks, each class time in its own box, Save with Ctrl+S, and Esc to close.
+- Course popup without the colored stripe: a details grid (instructor, units, CRN, section), one row per class time, Edit, Delete and "Hide for now".
+- Settings sections are cards; reminder times are ink chips.
+- The welcome tour's tips mention the side panel and the W / D keys.
 - New colors: creamy paper and near-black ink in light mode, a true near-black dark mode. Buttons, switches and selections use ink instead of purple; purple is now only a course color.
 - New fonts, bundled with the app: Schibsted Grotesk for text and IBM Plex Mono for times and course codes. Arabic keeps IBM Plex Sans Arabic.
 - New app icon: a class block.

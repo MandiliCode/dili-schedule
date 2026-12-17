@@ -24,13 +24,15 @@
 
 ## Features
 
-- 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, and a live red line marks the current time.
+- 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, a live red line and time pill mark the current time, and the week's finished classes fade.
+- 📅 **Or one day at a time.** The Day view shows wide blocks with every detail; switch with W and D, step through days with the arrow keys.
 - 🔔 **Reminders before class.** A notification or a ringing alarm, as early as you like, with snooze. Set it per course, or pause it for a day.
 - 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
-- ⏱️ **Now and next.** The class you're in and what comes after, a countdown to the next one, or a friendly "that's it for today".
+- ⏱️ **Now and next.** The Now card shows the class you're in with a countdown and what comes after, the next class, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
 - ✏️ **Edit right in the app.** Add and change courses, hold a class to move it to another day or time, double-click an empty spot to add one, and undo anything.
-- 🔎 **Course details on tap.** Tap a class or a course chip to see its CRN, section, instructor, rooms and times in a popup.
+- 🔎 **Course details on tap.** Tap a class or a course in the side panel to see its CRN, section, instructor, rooms and times in a popup.
+- 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red.
 - 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable instantly.
@@ -38,6 +40,10 @@
 - 👋 **Friendly first launch.** A short welcome tour sets up your language, look and study week.
 - 🔒 **Private by design.** Works offline. No accounts, no tracking, no ads.
 
+<p align="center">
+  <img src="docs/screenshots/day-dark.png" width="49%" alt="Day view in dark mode">
+  <img src="docs/screenshots/hidden-course.png" width="49%" alt="A hidden course in the course list">
+</p>
 <p align="center">
   <img src="docs/screenshots/editor.png" width="49%" alt="Course editor">
   <img src="docs/screenshots/popup.png" width="49%" alt="Course details popup">
@@ -47,7 +53,7 @@
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
-Coming next: an exam calendar with reminders, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
+Coming next: cancelling a class for the week, custom sounds, an exam calendar and checklist, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
 
 ## Download
 
