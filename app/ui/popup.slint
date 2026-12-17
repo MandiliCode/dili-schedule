@@ -1,22 +1,70 @@
-// Course details popup. Opens beside a tapped class block, or under a tapped
-// chip / status card, and floats over the schedule without moving it.
+// Course details popup. Opens beside a tapped class block or sidebar row,
+// and floats over the schedule without moving it.
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView } from "state.slint";
-import { IconButton, Icons, Button } from "widgets.slint";
+import { Icon, IconButton, Icons, Button, Caps, Mono } from "widgets.slint";
+import { HideDialog } from "editor.slint";
 
-component DayPill inherits Rectangle {
-    in property <int> day;
-    in property <int> course-color;
-    height: 22px;
-    width: label.preferred-width + 14px;
-    border-radius: 11px;
-    background: Theme.fill(course-color);
-    label := Text {
-        text: Days.short(root.day);
-        color: Theme.ink(root.course-color);
-        font-size: 11.5px;
-        font-weight: 600;
+component CloseButton inherits Rectangle {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.92) : Theme.surface-2;
+    accessible-role: button;
+    accessible-label: @tr("Close");
+    Icon { commands: Icons.close; color: Theme.text; width: 14px; height: 14px; stroke-width: 2.2px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.picked = -1; }
+    }
+}
+
+// Two small labelled values side by side ("INSTRUCTOR Dr. Sara Ahmed  ·  UNITS 3").
+component DetailPair inherits HorizontalLayout {
+    in property <string> a-label;
+    in property <string> a;
+    in property <string> b-label;
+    in property <string> b;
+    spacing: 16px;
+    for k in Theme.rtl ? [1, 0] : [0, 1]: VerticalLayout {
+        width: (root.width - root.spacing) / 2;
+        spacing: 2px;
+        Caps { text: Words.caps(k == 0 ? root.a-label : root.b-label); font-size: Theme.rtl ? 12px : 10px; }
+        Text {
+            text: (k == 0 ? root.a : root.b) == "" ? "—" : (k == 0 ? root.a : root.b);
+            color: (k == 0 ? root.a : root.b) == "" ? Theme.muted : Theme.text;
+            font-family: k == 1 ? Theme.mono : "";
+            font-size: 13.5px;
+            overflow: elide;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+    }
+}
+
+// "Hide for now", quietly at the end of the popup's buttons.
+component HideLink inherits Rectangle {
+    height: 38px;
+    width: row.preferred-width + 16px;
+    border-radius: 9px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: @tr("Hide for now");
+    row := HorizontalLayout {
+        x: 8px;
+        spacing: 6px;
+        alignment: center;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+        Text { text: @tr("Hide for now"); color: Theme.text-2; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            let i = App.picked;
+            App.picked = -1;
+            HideDialog.show(i, App.courses[i].code);
+        }
     }
 }
 
@@ -31,6 +79,18 @@ export component CoursePopup inherits Rectangle {
         }
     }
     property <CourseView> course: App.courses[shown-course];
+    // "SUN TUE THU" (already in reading order for Arabic).
+    pure function day-list(days: [int]) -> string {
+        let n = days.length;
+        let t0 = n > 0 ? Words.caps(Days.short(days[0])) : "";
+        let t1 = n > 1 ? "  " + Words.caps(Days.short(days[1])) : "";
+        let t2 = n > 2 ? "  " + Words.caps(Days.short(days[2])) : "";
+        let t3 = n > 3 ? "  " + Words.caps(Days.short(days[3])) : "";
+        let t4 = n > 4 ? "  " + Words.caps(Days.short(days[4])) : "";
+        let t5 = n > 5 ? "  " + Words.caps(Days.short(days[5])) : "";
+        let t6 = n > 6 ? "  " + Words.caps(Days.short(days[6])) : "";
+        return t0 + t1 + t2 + t3 + t4 + t5 + t6;
+    }
 
     property <float> shown: open ? 1 : 0;
     animate shown { duration: 180ms; easing: ease-out; }
@@ -50,92 +110,104 @@ export component CoursePopup inherits Rectangle {
             ? App.anchor-x + App.anchor-w - self.width
             : App.anchor-x;
 
-        width: 330px;
+        width: 340px;
         height: content.preferred-height;
         x: clamp(App.anchor-below ? below-x : side-x, margin, root.width - self.width - margin);
         y: clamp(App.anchor-below ? App.anchor-y + App.anchor-h + gap : App.anchor-y, margin, root.height - self.height - margin)
             + (1 - root.shown) * 6px;
         opacity: root.shown;
-        border-radius: 14px;
+        border-radius: 16px;
         background: Theme.surface;
         border-width: 1px;
-        border-color: Theme.line-strong;
-        drop-shadow-blur: 28px;
-        drop-shadow-offset-y: 10px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 24px;
         drop-shadow-color: Theme.shadow;
         clip: true;
 
         TouchArea { }  // taps inside the popup don't close it
 
-        // Color band along the top.
-        Rectangle {
-            y: 0;
-            height: 6px;
-            background: Theme.ink(root.course.color);
-        }
-
         content := VerticalLayout {
-            padding: 18px;
-            padding-top: 16px;
-            spacing: 10px;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 18px;
+            padding-bottom: 18px;
+            spacing: 14px;
 
+            // Color, code, close
             HorizontalLayout {
-                spacing: 8px;
-                if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); width: 30px; height: 30px; clicked => { App.picked = -1; } }
-                VerticalLayout {
-                    spacing: 2px;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: root.course.code;
-                        color: Theme.ink(root.course.color);
-                        font-size: 13px;
-                        font-weight: 700;
-                        horizontal-alignment: Theme.rtl ? right : left;
-                    }
-                    Text {
-                        text: root.course.name;
-                        color: Theme.text;
-                        font-size: 18px;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                        horizontal-alignment: Theme.rtl ? right : left;
-                    }
-                }
-                if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); width: 30px; height: 30px; clicked => { App.picked = -1; } }
+                spacing: 9px;
+                if Theme.rtl: CloseButton { }
+                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
+                VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 4px; background: Theme.dot(root.course.color); } }
+                if !Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
+                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: CloseButton { }
             }
 
-            if Words.course-meta(root.course) != "": Text {
-                text: Words.course-meta(root.course);
-                color: Theme.text-2;
-                font-size: 12.5px;
+            Text {
+                text: root.course.name;
+                color: Theme.text;
+                font-size: 24px;
+                font-weight: Theme.rtl ? 700 : 800;
+                letter-spacing: Theme.rtl ? 0px : -0.4px;
                 wrap: word-wrap;
                 horizontal-alignment: Theme.rtl ? right : left;
             }
 
-            Rectangle { height: 1px; background: Theme.line; }
+            // Instructor, units, CRN, section (only the ones filled in).
+            if root.course.instructor != "" || root.course.units != "": DetailPair {
+                a-label: @tr("Instructor"); a: root.course.instructor;
+                b-label: @tr("Units"); b: root.course.units;
+            }
+            if root.course.crn != "" || root.course.section != "": DetailPair {
+                a-label: @tr("CRN"); a: root.course.crn;
+                b-label: @tr("Section"); b: root.course.section;
+            }
 
-            for m in root.course.meetings: VerticalLayout {
-                spacing: 5px;
-                HorizontalLayout {
-                    spacing: 4px;
-                    alignment: Theme.rtl ? end : start;
-                    for d in m.days: DayPill { day: d; course-color: root.course.color; }
-                }
-                Text {
-                    text: m.room == "" ? m.time : m.time + "  ·  " + m.room;
-                    color: Theme.text;
-                    font-size: 13px;
-                    horizontal-alignment: Theme.rtl ? right : left;
+            VerticalLayout {
+                Rectangle { height: 1px; background: Theme.line; }
+                for m[i] in root.course.meetings: VerticalLayout {
+                    HorizontalLayout {
+                        height: 42px;
+                        spacing: 10px;
+                        if Theme.rtl: Text { text: m.room; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                        if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                        if Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 20px;
+                                width: days-text.preferred-width + 12px;
+                                border-radius: 5px;
+                                background: Theme.fill(root.course.color);
+                                days-text := Text {
+                                    text: root.day-list(m.days);
+                                    color: Theme.ink(root.course.color);
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                }
+                            }
+                        }
+                        if !Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
+                        if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                        if !Theme.rtl: Text { text: m.room; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                    }
+                    if i < root.course.meetings.length - 1: Rectangle { height: 1px; background: Theme.line; }
                 }
             }
 
             HorizontalLayout {
-                spacing: 8px;
-                padding-top: 4px;
-                alignment: Theme.rtl ? end : start;
-                if Theme.rtl: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); height: 34px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
-                Button { icon: Icons.edit; text: @tr("Edit"); height: 34px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
-                if !Theme.rtl: Button { danger: true; icon: Icons.trash; text: @tr("Delete"); height: 34px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                spacing: 6px;
+                if Theme.rtl: HideLink { }
+                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                if Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
+                if !Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
+                if !Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: HideLink { }
             }
         }
     }

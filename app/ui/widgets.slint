@@ -4,7 +4,7 @@ import { Theme } from "theme.slint";
 
 // Line icons on a 24×24 grid.
 export global Icons {
-    out property <string> settings: "M21 5H14 M10 5H3 M21 12H12 M8 12H3 M21 19H16 M12 19H3 M14 3V7 M8 10V14 M16 17V21";
+    out property <string> settings: "M4 7H13 M17 7H20 M4 17H7 M11 17H20 M15 5A2 2 0 1 0 15 9A2 2 0 1 0 15 5Z M9 15A2 2 0 1 0 9 19A2 2 0 1 0 9 15Z";
     out property <string> close: "M6 6L18 18 M18 6L6 18";
     out property <string> back: "M15 18L9 12L15 6";
     out property <string> forward: "M9 18L15 12L9 6";
@@ -26,6 +26,13 @@ export global Icons {
     out property <string> bell: "M6 16V11A6 6 0 0 1 18 11V16L19.5 18H4.5Z M10 21H14";
     out property <string> window: "M4 5H20C20.6 5 21 5.4 21 6V18C21 18.6 20.6 19 20 19H4C3.4 19 3 18.6 3 18V6C3 5.4 3.4 5 4 5Z M3 9H21";
     out property <string> clock: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M12 7V12L15 14";
+    out property <string> schedule: "M5.0 4H9.0A1.5 1.5 0 0 1 10.5 5.5V9.5A1.5 1.5 0 0 1 9.0 11H5.0A1.5 1.5 0 0 1 3.5 9.5V5.5A1.5 1.5 0 0 1 5.0 4Z M15.0 4H19.0A1.5 1.5 0 0 1 20.5 5.5V13.5A1.5 1.5 0 0 1 19.0 15H15.0A1.5 1.5 0 0 1 13.5 13.5V5.5A1.5 1.5 0 0 1 15.0 4Z M5.0 14H9.0A1.5 1.5 0 0 1 10.5 15.5V18.5A1.5 1.5 0 0 1 9.0 20H5.0A1.5 1.5 0 0 1 3.5 18.5V15.5A1.5 1.5 0 0 1 5.0 14Z M14.5 18H19.5A1 1 0 0 1 20.5 19V19A1 1 0 0 1 19.5 20H14.5A1 1 0 0 1 13.5 19V19A1 1 0 0 1 14.5 18Z";
+    out property <string> eye-off: "M3 3L21 21 M10.6 5.1A10 10 0 0 1 12 5C17 5 21 9.5 22 12A13 13 0 0 1 19.4 15.6 M6.3 6.3A13 13 0 0 0 2 12C3 14.5 7 19 12 19A10 10 0 0 0 16.2 18.1";
+    out property <string> eye: "M2 12C3 9.5 7 5 12 5C17 5 21 9.5 22 12C21 14.5 17 19 12 19C7 19 3 14.5 2 12Z M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9Z";
+    out property <string> pin: "M12 21C12 21 5.5 15.4 5.5 10A6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z M12 7.8A2.2 2.2 0 1 0 12 12.2A2.2 2.2 0 1 0 12 7.8Z";
+    out property <string> chevron-down: "M6 9L12 15L18 9";
+    out property <string> panel: "M6.0 4.5H18.0A2.5 2.5 0 0 1 20.5 7.0V17.0A2.5 2.5 0 0 1 18.0 19.5H6.0A2.5 2.5 0 0 1 3.5 17.0V7.0A2.5 2.5 0 0 1 6.0 4.5Z M9.5 4.5V19.5";
+    out property <string> pencil: "M4 20H8L19 9L15 5L4 16Z";
 }
 
 export component Icon inherits Path {
@@ -49,7 +56,7 @@ export component IconButton inherits Rectangle {
     width: 38px;
     height: 38px;
     border-radius: 10px;
-    background: ta.pressed ? Theme.line-strong : ta.has-hover || active ? Theme.line : transparent;
+    background: ta.pressed ? Theme.pressed : ta.has-hover || active ? Theme.hover : transparent;
     animate background { duration: Theme.fast; }
     accessible-role: button;
     accessible-label: label;
@@ -77,12 +84,14 @@ export component Button inherits Rectangle {
 
     height: 40px;
     min-width: lay.preferred-width;
-    border-radius: 10px;
+    border-radius: 9px;
     opacity: enabled ? 1 : 0.45;
     background: primary
         ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
         : danger ? (ta.has-hover ? Theme.danger.with-alpha(0.12) : transparent)
-        : (ta.pressed ? Theme.line-strong : ta.has-hover ? Theme.line : Theme.surface-2);
+        : (ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : Theme.surface);
+    border-width: primary || danger ? 0px : 1px;
+    border-color: Theme.line-strong;
     animate background { duration: Theme.fast; }
     accessible-role: button;
     accessible-label: text;
@@ -398,5 +407,108 @@ export component DayToggle inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.toggled(!root.on); }
+    }
+}
+
+// A key shown as a small boxed letter: "W", "Ctrl S", "Esc".
+export component KeyHint inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.muted;
+    height: 16px;
+    width: hint.preferred-width + 8px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+    hint := Text {
+        text: root.text;
+        color: root.ink;
+        font-family: Theme.mono;
+        font-size: 10px;
+    }
+}
+
+// Small section label: "COURSES" (Latin is uppercased and spaced out; Arabic stays as it is).
+export component Caps inherits Text {
+    color: Theme.muted;
+    font-size: Theme.rtl ? 12.5px : 11px;
+    font-weight: Theme.rtl ? 600 : 700;
+    letter-spacing: Theme.caps-spacing;
+    horizontal-alignment: Theme.rtl ? right : left;
+    vertical-alignment: center;
+}
+
+// Mono text: times, course codes, numbers.
+export component Mono inherits Text {
+    font-family: Theme.mono;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+// A dashed line, drawn as short dashes (Slint has no dashed borders).
+export component DashedLine inherits Rectangle {
+    in property <color> line-color: Theme.line-strong;
+    in property <length> dash: 4px;
+    in property <length> gap: 3px;
+    height: 1px;
+    for i in floor(root.width / (root.dash + root.gap)) + 1: Rectangle {
+        x: i * (root.dash + root.gap);
+        width: min(root.dash, max(0px, root.width - self.x));
+        height: root.height;
+        background: root.line-color;
+    }
+}
+
+// A vertical dashed line.
+export component DashedColumn inherits Rectangle {
+    in property <color> line-color: Theme.line-strong;
+    in property <length> dash: 5px;
+    in property <length> gap: 4px;
+    width: 1px;
+    for i in floor(root.height / (root.dash + root.gap)) + 1: Rectangle {
+        y: i * (root.dash + root.gap);
+        height: min(root.dash, max(0px, root.height - self.y));
+        width: root.width;
+        background: root.line-color;
+    }
+}
+
+// A dashed box outline (corners left open, which reads as rounded at this size).
+export component DashedBox inherits Rectangle {
+    in property <color> line-color: Theme.line-strong;
+    in property <length> radius: 10px;
+    DashedLine { x: root.radius; y: 0; width: root.width - 2 * root.radius; line-color: root.line-color; dash: 5px; gap: 4px; }
+    DashedLine { x: root.radius; y: root.height - 1px; width: root.width - 2 * root.radius; line-color: root.line-color; dash: 5px; gap: 4px; }
+    DashedColumn { x: 0; y: root.radius; height: root.height - 2 * root.radius; line-color: root.line-color; }
+    DashedColumn { x: root.width - 1px; y: root.radius; height: root.height - 2 * root.radius; line-color: root.line-color; }
+}
+
+// A small blocky choice: ink when selected (reminder times, hide reasons).
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> mono;
+    callback clicked;
+    height: 32px;
+    width: chip-text.preferred-width + 18px;
+    border-radius: 8px;
+    background: on ? Theme.accent : ta.has-hover ? Theme.hover : Theme.surface;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.line-strong;
+    animate background, border-color { duration: Theme.fast; }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    chip-text := Text {
+        text: root.text;
+        color: root.on ? Theme.on-accent : Theme.text;
+        font-family: root.mono ? Theme.mono : "";
+        font-size: root.mono ? 11.5px : 12.5px;
+        font-weight: 500;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }

@@ -18,6 +18,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Whether the "still running in the tray" tip has been shown.
     pub tray_tip_shown: bool,
+    /// Squeeze all hours into the window instead of scrolling (the pre-0.4 behaviour).
+    pub fit_to_window: bool,
 }
 
 impl Default for Settings {
@@ -31,6 +33,7 @@ impl Default for Settings {
             reminders: ReminderSettings::default(),
             close_to_tray: true,
             tray_tip_shown: false,
+            fit_to_window: false,
         }
     }
 }

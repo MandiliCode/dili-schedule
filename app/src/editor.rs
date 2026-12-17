@@ -172,6 +172,7 @@ impl Draft {
             instructor: optional(&f.instructor),
             reminders,
             meetings,
+            hidden: None,
         };
         course.tidy(week);
         Ok(course)
@@ -188,6 +189,7 @@ impl Draft {
             units: None,
             instructor: None,
             reminders: None,
+            hidden: None,
             meetings: self.meetings.iter().filter_map(|m| m.to_meeting().ok()).collect(),
         }
     }

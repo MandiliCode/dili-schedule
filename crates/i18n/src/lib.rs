@@ -147,6 +147,13 @@ impl Format {
         self.digits(&text)
     }
 
+    /// "11:20" (no AM/PM) or "11:20" in 24-hour time, for the small "now" pill.
+    pub fn clock(&self, minutes_since_midnight: u32) -> String {
+        let (h, m) = ((minutes_since_midnight / 60) % 24, minutes_since_midnight % 60);
+        let text = if self.h24 { format!("{h:02}:{m:02}") } else { format!("{}:{m:02}", twelve_hour(h)) };
+        self.digits(&text)
+    }
+
     /// "8:00 – 8:50 AM" (one AM/PM when both share it), "11:00 AM – 12:15 PM", or "08:00 – 08:50".
     pub fn range(&self, start: u32, end: u32) -> String {
         let same_half = (start / 60 % 24 >= 12) == (end / 60 % 24 >= 12);
@@ -214,6 +221,14 @@ mod tests {
         assert_eq!(Format::new("ar", None, false).time(810), "1:30 م");
         assert_eq!(Format::new("id", None, false).time(810), "13:30");
         assert_eq!(Format::new("en", Some(true), false).time(545), "09:05");
+    }
+
+    #[test]
+    fn short_clock_has_no_am_pm() {
+        assert_eq!(Format::new("en", None, false).clock(680), "11:20");
+        assert_eq!(Format::new("en", None, false).clock(810), "1:30");
+        assert_eq!(Format::new("id", None, false).clock(545), "09:05");
+        assert_eq!(Format::new("ar", None, true).clock(810), "١:٣٠");
     }
 
     #[test]

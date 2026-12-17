@@ -19,6 +19,8 @@ export struct CourseView {
     units: string,    // formatted number, "" if unknown
     instructor: string,
     meetings: [MeetingView],
+    hidden: bool,
+    hidden-reason: string,  // "finished", "dropped", "break" (translated here), or the student's own words
 }
 
 export struct BlockView {
@@ -30,6 +32,16 @@ export struct BlockView {
     time: string,
     room: string,
     clash: bool,
+}
+
+// One column of the week as it is shown now (the current study week, or the next
+// one once this week's study days are over).
+export struct DayInfo {
+    weekday: int,     // 0 = Sunday
+    number: string,   // day of the month, formatted ("15" or "١٥")
+    date: string,     // "15 December 2026"
+    state: int,       // -1 already past, 0 today, 1 still to come
+    blocks: [int],    // indices into App.blocks, by start time
 }
 
 // What the status card says:
@@ -53,6 +65,9 @@ export struct StatusView {
     until-hours: string,
     until-minutes: string,
     variant: int,         // picks one of several friendly phrasings (changes daily)
+    room: string,         // of the running or next class
+    progress: float,      // now: share of the class that has passed, 0–1
+    percent: string,      // now: the same as "27%"
 }
 
 export struct LeadView {
@@ -67,7 +82,7 @@ export struct SemesterView {
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown }
 
 export struct LanguageView {
     code: string,
@@ -95,7 +110,11 @@ export global App {
     in property <int> today-left;        // classes today not finished yet
     in property <string> today-free;     // when today's last class ends
     in property <int> now-minutes;
+    in property <string> now-text;      // "11:20 AM"
+    in property <string> now-short;     // "11:20", for the pill on the hour axis
     in property <StatusView> status;
+    in property <[DayInfo]> days;        // one per column of `week`
+    in property <string> total-units;   // sum of all courses' units, "" if none have units
 
     // ----- Settings -----
     in property <string> language: "en";
@@ -105,6 +124,7 @@ export global App {
     in property <string> example-12h;    // "1:30 PM" in the current language
     in property <string> example-24h;    // "13:30"
     in property <int> week-preset;       // 0 Sun–Thu, 1 Mon–Fri, 2 Mon–Sat
+    in property <bool> fit-to-window;    // squeeze all hours in instead of scrolling
 
     // ----- App info -----
     in property <string> version;
@@ -117,7 +137,42 @@ export global App {
     in-out property <int> welcome-step;
     in-out property <bool> settings-open;
     in-out property <int> picked: -1;    // course shown in the popup; -1 = none
-    in property <[int]> chip-order;      // course order for the header chips (mirrored for RTL)
+
+    // Week or Day view. Narrow windows always show the Day view.
+    in-out property <bool> view-day;
+    in-out property <bool> narrow;       // set by the window: the sidebar folds away
+    in-out property <bool> compact;      // set by the window: too narrow for the Week view
+    out property <bool> show-day: view-day || compact;
+    // The day shown in the Day view: a column of `week`, or -1 for today.
+    in-out property <int> day-pick: -1;
+    // The column shown in the Day view; -1 when it shows today and today isn't a study day.
+    out property <int> day-column: day-pick >= 0 ? day-pick : today-column;
+    in-out property <bool> sidebar-open; // narrow windows: the sidebar slid in over the timetable
+    in-out property <bool> now-folded;   // sidebar sections folded away
+    in-out property <bool> courses-folded;
+
+    public function open-day-view() {
+        day-pick = -1;
+        view-day = true;
+    }
+    public function open-week-view() {
+        view-day = false;
+    }
+    // Step through the study days (and from a non-study today to the first or last one).
+    public function step-day(delta: int) {
+        if week.length == 0 {
+            return;
+        }
+        if day-column < 0 {
+            day-pick = delta > 0 ? 0 : week.length - 1;
+        } else {
+            day-pick = clamp(day-column + delta, 0, week.length - 1);
+        }
+        // Back on today: follow the real today again (it moves at midnight).
+        if day-pick == today-column {
+            day-pick = -1;
+        }
+    }
 
     // Where the popup points: the tapped block or chip, in window coordinates.
     in-out property <length> anchor-x;
@@ -146,7 +201,8 @@ export global App {
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
-    in property <bool> can-undo;
+    in property <bool> can-undo;         // the toast offers Undo
+    in property <bool> undo-available;   // anything to undo at all (nav bar button)
 
     // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.
     public function show-course(i: int, x: length, y: length, w: length, h: length, below: bool) {
@@ -168,6 +224,7 @@ export global App {
     callback set-time-format(int);
     callback set-arabic-digits(bool);
     callback set-week-preset(int);
+    callback set-fit-to-window(bool);
     /// start: 0 = keep current schedule, 1 = sample, 2 = empty
     callback finish-welcome(int);
     callback load-sample();
@@ -182,10 +239,13 @@ export global App {
     callback new-course-at(int /* column */, int /* minutes */);
     callback edit-course(int);
     callback delete-course(int);
+    callback hide-course(int, string /* reason */);
+    callback unhide-course(int);
     /// One class moved or resized: course, meeting, column now, column after, new start, new end.
     callback move-class(int, int, int, int, int, int);
     callback undo();
     pure callback format-time(int) -> string;
+    pure callback format-number(int) -> string;  // with Arabic-Indic digits when chosen
 
     // Reminders and Windows
     callback set-reminders-enabled(bool);
@@ -229,6 +289,19 @@ export global Days {
 
 // Joins two pieces of text with " · ", skipping empty ones.
 export global Words {
+    // Why a course is hidden, in the current language.
+    public pure function hide-reason(key: string) -> string {
+        if key == "finished" { return @tr("Classes finished"); }
+        if key == "dropped" { return @tr("Dropped"); }
+        if key == "break" { return @tr("On a break"); }
+        return key;
+    }
+
+    // Small uppercase labels: uppercase for Latin text only (Arabic has no case).
+    public pure function caps(s: string) -> string {
+        return s.to-uppercase();
+    }
+
     public pure function join(a: string, b: string) -> string {
         if a == "" { return b; }
         if b == "" { return a; }

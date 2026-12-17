@@ -94,6 +94,8 @@ pub struct Controller {
     reminders: RefCell<Engine>,
     reminder_count: Cell<i32>,
     tray: RefCell<Option<slint::Weak<AppTray>>>,
+    /// What `App.days` was last set to, so it's only replaced when something changed.
+    days_key: RefCell<String>,
 }
 
 impl Controller {
@@ -110,6 +112,7 @@ impl Controller {
             reminders: RefCell::default(),
             reminder_count: Cell::new(0),
             tray: RefCell::new(None),
+            days_key: RefCell::default(),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
@@ -159,6 +162,7 @@ impl Controller {
                 });
             }
         });
+        on!(app.on_set_fit_to_window, |c, on| c.update_settings(|s| s.fit_to_window = on));
         on!(app.on_finish_welcome, |c, start| c.finish_welcome(start));
         on!(app.on_load_sample, |c| c.load_sample());
         on!(app.on_open_schedule_file, |c| c.open_schedule_file());
@@ -226,11 +230,14 @@ impl Controller {
         });
         on!(app.on_edit_course, |c, i| c.open_editor(Some(i as usize), None));
         on!(app.on_delete_course, |c, i| c.delete_course(i as usize));
+        on!(app.on_hide_course, |c, i, reason| c.set_hidden(i as usize, Some(reason.trim().to_owned())));
+        on!(app.on_unhide_course, |c, i| c.set_hidden(i as usize, None));
         on!(app.on_move_class, |c, course, meeting, from, to, start, end| {
             c.move_class(course as usize, meeting as usize, from as usize, to as usize, start, end)
         });
         on!(app.on_undo, |c| c.undo());
         on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 24 * 60 - 1) as u32).into());
+        on!(app.on_format_number, |c, n| c.format().number(n.into()).into());
 
         // Semesters
         on!(app.on_switch_semester, |c, i| {
@@ -343,6 +350,23 @@ impl Controller {
                 (index < courses.len()).then(|| courses.remove(index)).is_some()
             },
             ToastKind::Deleted,
+            &code,
+        );
+    }
+
+    /// Hides a course (with a reason, possibly empty) or shows it again.
+    fn set_hidden(&self, index: usize, hidden: Option<String>) {
+        let code = self.state.borrow().schedule().courses.get(index).map(|c| c.code.clone()).unwrap_or_default();
+        let toast = if hidden.is_some() { ToastKind::Hidden } else { ToastKind::Shown };
+        self.commit_with_toast(
+            |s| match s.current_mut().schedule.courses.get_mut(index) {
+                Some(course) if course.hidden != hidden => {
+                    course.hidden = hidden;
+                    true
+                }
+                _ => false,
+            },
+            toast,
             &code,
         );
     }
@@ -571,7 +595,10 @@ impl Controller {
                     |s| {
                         let courses = &mut s.current_mut().schedule.courses;
                         match index {
-                            Some(i) if i < courses.len() => courses[i] = course,
+                            // Editing keeps the course hidden if it was.
+                            Some(i) if i < courses.len() => {
+                                courses[i] = dili_core::Course { hidden: courses[i].hidden.take(), ..course }
+                            }
                             _ => courses.push(course),
                         }
                         true
@@ -726,6 +753,7 @@ impl Controller {
             app.set_snooze_minutes(r.snooze.into());
             app.set_on_windows(cfg!(windows));
             app.set_close_to_tray(settings.close_to_tray);
+            app.set_fit_to_window(settings.fit_to_window);
             app.set_start_with_windows(dili_platform::starts_with_windows());
             app.set_notifications_blocked(dili_platform::notifications_blocked());
 
@@ -752,14 +780,12 @@ impl Controller {
             app.set_blocks(view::model(view::blocks(schedule, &fmt)));
             let week: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
             let mut display = week.clone();
-            let mut order: Vec<i32> = (0..schedule.courses.len() as i32).collect();
             if rtl {
                 display.reverse();
-                order.reverse();
             }
             app.set_week(view::model(week));
             app.set_week_display(view::model(display));
-            app.set_chip_order(view::model(order));
+            app.set_total_units(view::total_units(schedule).map(|u| fmt.number(u.into())).unwrap_or_default().into());
             app.set_week_preset(view::week_preset(&schedule.week));
             app.set_first_hour(first.into());
             app.set_last_hour(last.into());
@@ -778,6 +804,7 @@ impl Controller {
             if !undo_available {
                 app.set_can_undo(false);
             }
+            app.set_undo_available(undo_available);
         });
         drop(st);
         self.tick();
@@ -794,7 +821,21 @@ impl Controller {
         let st = self.state.borrow();
         let schedule = st.schedule();
         let now = st.clock.now();
-        let column = schedule.week.iter().position(|d| *d == now.day).map_or(-1, |c| c as i32);
+        // Today's column, if today is a study day of the week on screen.
+        let column = view::week_offsets(&schedule.week, now.day).iter().position(|o| *o == 0).map_or(-1, |c| c as i32);
+        let blocks = view::blocks(schedule, &fmt);
+        let days = view::days(schedule, &blocks, now.day, now.date, &fmt);
+        let days_key = format!(
+            "{}|{}|{column}|{}|{:?}",
+            fmt.language.code,
+            fmt.arabic_digits,
+            now.date,
+            days.iter().map(|d| (d.state, d.blocks.iter().collect::<Vec<_>>())).collect::<Vec<_>>()
+        );
+        let days_changed = *self.days_key.borrow() != days_key;
+        if days_changed {
+            *self.days_key.borrow_mut() = days_key;
+        }
         let status = view::status(schedule, now.day, now.time, &fmt, now.date.day_of_year() as u32);
         let today = view::today(schedule, now.day, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
@@ -807,6 +848,11 @@ impl Controller {
             app.set_today_free(today.last_end.map(|t| fmt.time(t.minutes().into())).unwrap_or_default().into());
             app.set_today_column(column);
             app.set_now_minutes(now.time.minutes().into());
+            app.set_now_text(fmt.time(now.time.minutes().into()).into());
+            app.set_now_short(fmt.clock(now.time.minutes().into()).into());
+            if days_changed {
+                app.set_days(view::model(days));
+            }
             app.set_status(status.clone());
         });
         let code = schedule.courses.get(status.course as usize).map(|c| c.code.clone()).unwrap_or_default();
@@ -991,6 +1037,11 @@ impl Controller {
     }
 
     /// For screenshots and demos: delete a course straight away.
+    /// Hides a course as if its classes had finished (`--hide-course`, for screenshots).
+    pub fn hide_course_now(&self, index: usize) {
+        self.set_hidden(index, Some("finished".into()));
+    }
+
     pub fn delete_course_now(&self, course: usize) {
         self.delete_course(course);
     }

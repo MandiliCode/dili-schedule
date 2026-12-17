@@ -129,6 +129,33 @@ msgstr "انسخ موادي"
 msgid "Create"
 msgstr "إنشاء"
 
+msgid "Hide {} for now?"
+msgstr "تخفي {} مؤقتًا؟"
+
+msgid "It stays in your course list, greyed out, but leaves the timetable, reminders and the Now card until you show it again."
+msgstr "بتظل في قائمة موادك بلون باهت، بس تختفي من الجدول والتذكيرات وبطاقة الحين لين ترجّعها."
+
+msgid "Why? (optional)"
+msgstr "ليش؟ (اختياري)"
+
+msgid "Classes finished"
+msgstr "خلصت محاضراتها"
+
+msgid "Dropped"
+msgstr "انسحبت منها"
+
+msgid "On a break"
+msgstr "متوقفة فترة"
+
+msgid "Other"
+msgstr "سبب ثاني"
+
+msgid "Your reason, e.g. exams only"
+msgstr "اكتب السبب، مثلًا: بس اختبارات"
+
+msgid "Hide"
+msgstr "إخفاء"
+
 msgid "Deleted {}"
 msgstr "تم حذف {}"
 
@@ -171,6 +198,45 @@ msgstr "تم تحميل الجدول التجريبي"
 msgid "Schedule cleared"
 msgstr "تم مسح الجدول"
 
+msgid "{} is hidden. Show it again from the course list."
+msgstr "أخفينا {}. ترجّعها من قائمة المواد متى ما بغيت."
+
+msgid "{} is taking a break"
+msgstr "{} أخذت استراحة"
+
+msgid "Hid {} for now"
+msgstr "أخفينا {} مؤقتًا"
+
+msgid "{} is back"
+msgstr "رجعت {}"
+
+msgid "Welcome back, {}!"
+msgstr "حيّ الله {} من جديد!"
+
+msgid "{} is on the timetable again"
+msgstr "{} رجعت للجدول"
+
+msgid "Schedule"
+msgstr "الجدول"
+
+msgid "Hide the side panel"
+msgstr "إخفاء اللوحة الجانبية"
+
+msgid "Show the side panel"
+msgstr "إظهار اللوحة الجانبية"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "تراجع (Ctrl+Z)"
+
+msgid "Nothing to undo"
+msgstr "ما فيه شي تتراجع عنه"
+
+msgid "Settings"
+msgstr "الإعدادات"
+
+msgid "Today"
+msgstr "اليوم"
+
 msgid "{n} class left today"
 msgid_plural "{n} classes left today"
 msgstr[0] "ما بقى لك محاضرات اليوم"
@@ -183,92 +249,14 @@ msgstr[5] "باقي لك {n} محاضرة اليوم"
 msgid "free after {}"
 msgstr "فاضي بعد الساعة {}"
 
-msgid "Add course"
-msgstr "أضف مادة"
+msgid "Next day"
+msgstr "اليوم اللي بعده"
 
-msgid "Settings"
-msgstr "الإعدادات"
+msgid "Previous day"
+msgstr "اليوم اللي قبله"
 
 msgid "Dismiss"
 msgstr "إخفاء"
-
-msgid "Today"
-msgstr "اليوم"
-
-msgid "Tomorrow"
-msgstr "بكرة"
-
-msgid "{} h"
-msgstr "{} ساعة"
-
-msgid "{} min"
-msgstr "{} دقيقة"
-
-msgid "{} h {} min"
-msgstr "{} ساعة و{} دقيقة"
-
-msgid "NOW"
-msgstr "الحين"
-
-msgid "UP NEXT"
-msgstr "الجاية"
-
-msgid "DONE FOR TODAY"
-msgstr "خلصنا اليوم"
-
-msgid "DAY OFF"
-msgstr "يوم إجازة"
-
-msgid "That's it for today!"
-msgstr "خلاص، كذا خلصت اليوم!"
-
-msgid "All done for today. Nice work!"
-msgstr "خلصت كل محاضرات اليوم. كفو!"
-
-msgid "Classes are over. Time to rest."
-msgstr "خلصت المحاضرات، وقت الراحة."
-
-msgid "You're free for the rest of the day."
-msgstr "باقي يومك كله لك."
-
-msgid "No classes today. Enjoy your day!"
-msgstr "ما عندك محاضرات اليوم، استمتع بيومك!"
-
-msgid "Day off! Recharge a bit."
-msgstr "يوم إجازة! اشحن طاقتك."
-
-msgid "Nothing on today. Your time is yours."
-msgstr "ما وراك شي اليوم، وقتك لك."
-
-msgid "Ends at {} · then {} at {}"
-msgstr "تخلص الساعة {} · وبعدها {} الساعة {}"
-
-msgid "Ends at {} · last class today, almost there!"
-msgstr "تخلص الساعة {} · آخر محاضرة اليوم، قربت!"
-
-msgid "Ends at {} · then you're free"
-msgstr "تخلص الساعة {} · وبعدها أنت فاضي"
-
-msgid "Ends at {} · the last one today"
-msgstr "تخلص الساعة {} · آخر وحدة اليوم"
-
-msgid "Starts in {} min. Time to head over!"
-msgstr "تبدأ بعد {} دقيقة، يلا تحرك!"
-
-msgid "Only {} min to go. Grab your things!"
-msgstr "باقي {} دقيقة بس، جهز أغراضك!"
-
-msgid "Starts at {} · in {}"
-msgstr "تبدأ الساعة {} · بعد {}"
-
-msgid "Next class: {} · {} at {}"
-msgstr "المحاضرة الجاية: {} · {} الساعة {}"
-
-msgid "min left"
-msgstr "دقيقة باقية"
-
-msgid "in {}"
-msgstr "بعد {}"
 
 msgid "Your week is empty"
 msgstr "جدولك فاضي"
@@ -281,6 +269,9 @@ msgstr "جرّب الجدول التجريبي"
 
 msgid "Add a course"
 msgstr "أضف مادة"
+
+msgid "Hide for now"
+msgstr "إخفاء مؤقت"
 
 msgid "Edit"
 msgstr "تعديل"
@@ -315,6 +306,12 @@ msgstr "داكن"
 msgid "More themes are coming in version 0.9."
 msgstr "ثيمات أكثر جاية في الإصدار 0.9."
 
+msgid "Fit all hours in the window"
+msgstr "اعرض كل الساعات في النافذة"
+
+msgid "Off: the timetable scrolls and opens at the current time."
+msgstr "لو طفيتها: الجدول يتمرر ويفتح على الوقت الحين."
+
 msgid "REMINDERS"
 msgstr "التنبيهات"
 
@@ -323,6 +320,9 @@ msgstr "نبهني قبل المحاضرة"
 
 msgid "How early (pick one or more)"
 msgstr "قبلها بكم (اختر واحد أو أكثر)"
+
+msgid "{} min"
+msgstr "{} دقيقة"
 
 msgid "Style"
 msgstr "النوع"
@@ -459,6 +459,120 @@ msgstr "بلّغ عن مشكلة"
 msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
 msgstr "الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Arabic (رخصة SIL Open Font)"
 
+msgid "Week"
+msgstr "أسبوع"
+
+msgid "Day"
+msgstr "يوم"
+
+msgid "Tomorrow"
+msgstr "بكرة"
+
+msgid "{} h"
+msgstr "{} ساعة"
+
+msgid "{} h {} min"
+msgstr "{} ساعة و{} دقيقة"
+
+msgid "NOW"
+msgstr "الحين"
+
+msgid "UP NEXT"
+msgstr "الجاية"
+
+msgid "Room {} · ends {}"
+msgstr "قاعة {} · تخلص {}"
+
+msgid "Ends {}"
+msgstr "تخلص {}"
+
+msgid "Starts in {} min. Time to head over!"
+msgstr "تبدأ بعد {} دقيقة، يلا تحرك!"
+
+msgid "Only {} min to go. Grab your things!"
+msgstr "باقي {} دقيقة بس، جهز أغراضك!"
+
+msgid "Room {} · starts {}"
+msgstr "قاعة {} · تبدأ {}"
+
+msgid "Starts {}"
+msgstr "تبدأ {}"
+
+msgid "That's it for today!"
+msgstr "خلاص، كذا خلصت اليوم!"
+
+msgid "All done for today. Nice work!"
+msgstr "خلصت كل محاضرات اليوم. كفو!"
+
+msgid "Classes are over. Time to rest."
+msgstr "خلصت المحاضرات، وقت الراحة."
+
+msgid "You're free for the rest of the day."
+msgstr "باقي يومك كله لك."
+
+msgid "No classes today. Enjoy your day!"
+msgstr "ما عندك محاضرات اليوم، استمتع بيومك!"
+
+msgid "Day off! Recharge a bit."
+msgstr "يوم إجازة! اشحن طاقتك."
+
+msgid "Nothing on today. Your time is yours."
+msgstr "ما وراك شي اليوم، وقتك لك."
+
+msgid "Next class: {} · {} at {}"
+msgstr "المحاضرة الجاية: {} · {} الساعة {}"
+
+msgid "min left"
+msgstr "دقيقة باقية"
+
+msgid "in {}"
+msgstr "بعد {}"
+
+msgid "Next"
+msgstr "التالي"
+
+msgid "Last one today. Almost there!"
+msgstr "آخر وحدة اليوم. قربت!"
+
+msgid "Then you're free."
+msgstr "وبعدها فاضي."
+
+msgid "The last class today."
+msgstr "آخر محاضرة اليوم."
+
+msgid "Show"
+msgstr "إظهار"
+
+msgid "hidden"
+msgstr "مخفية"
+
+msgid "Courses"
+msgstr "المواد"
+
+msgid "Total this semester"
+msgstr "مجموع الفصل"
+
+msgid "{} min left"
+msgstr "باقي {} دقيقة"
+
+msgid "Done"
+msgstr "خلصت"
+
+msgid "{n} class"
+msgid_plural "{n} classes"
+msgstr[0] "ولا محاضرة"
+msgstr[1] "محاضرة وحدة"
+msgstr[2] "محاضرتين"
+msgstr[3] "{n} محاضرات"
+msgstr[4] "{n} محاضرة"
+msgstr[5] "{n} محاضرة"
+
+msgid "Nothing on this day."
+msgstr "ما عندك شي هاليوم."
+
+msgid "Add course"
+msgstr "أضف مادة"
+
 msgid "Sun"
 msgstr "الأحد"
 
@@ -552,6 +666,18 @@ msgstr "الجاية: {} · {} الساعة {}"
 msgid "Tap for details · hold to move"
 msgstr "اضغط للتفاصيل · اضغط مطوّل للنقل"
 
+msgid "No classes on this day. Enjoy it!"
+msgstr "ما عندك محاضرات هاليوم. استانس!"
+
+msgid "Free day! Nothing on the schedule."
+msgstr "يوم فاضي! جدولك فاضي."
+
+msgid "Nothing here. Your time is yours."
+msgstr "ما فيه شي. وقتك لك."
+
+msgid "Double-click anywhere to add a class."
+msgstr "اضغط مرتين في أي مكان عشان تضيف محاضرة."
+
 msgid "Open Dili Schedule"
 msgstr "افتح Dili Schedule"
 
@@ -566,9 +692,6 @@ msgstr "رجوع"
 
 msgid "Open my schedule"
 msgstr "يلا نبدأ"
-
-msgid "Next"
-msgstr "التالي"
 
 msgid "Welcome to Dili Schedule"
 msgstr "يا هلا في Dili Schedule!"
@@ -621,14 +744,17 @@ msgstr "بضيف موادي بنفسي"
 msgid "You're all set!"
 msgstr "كل شي جاهز!"
 
-msgid "Tap any class, or a course at the top, to see its details and edit it."
-msgstr "اضغط على أي محاضرة، أو على المادة فوق، عشان تشوف تفاصيلها وتعدّلها."
+msgid "Tap any class, or a course in the side panel, to see its details and edit it."
+msgstr "اضغط على أي محاضرة، أو على مادة في اللوحة الجانبية، عشان تشوف تفاصيلها وتعدّلها."
 
 msgid "Hold a class for a moment to move it, or hold its bottom edge to change when it ends."
 msgstr "اضغط مطوّل على المحاضرة عشان تنقلها، أو على طرفها السفلي عشان تغيّر وقت نهايتها."
 
 msgid "Double-click an empty spot to add a course at that time."
 msgstr "اضغط مرتين على أي مكان فاضي عشان تضيف مادة في هذا الوقت."
+
+msgid "Press W for the whole week, D for one day at a time."
+msgstr "اضغط W عشان تشوف الأسبوع كامل، و D عشان تشوف يوم واحد."
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "غلطت؟ اضغط «تراجع» أو Ctrl+Z."

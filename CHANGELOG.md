@@ -5,9 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-A new look: "paper & ink".
+A new look ("paper & ink") and a new layout.
+
+### Added
+- Side panel (left of the timetable; right of it in Arabic) with a Week/Day switch, the Now card, your courses with their units and the semester's total, and Add course.
+- Day view: one day with wide blocks (instructor, section, units, room), ‹ › to move between days, and its own side panel with a strip of the week's days and that day's classes ("Done", "55 min left", "in 1 h 40 min"). Switch with W and D; the arrow keys step through the days.
+- Hide a course for a while, with a reason (classes finished, dropped, on a break, or your own words). It stays greyed out in the course list with a Show button, and leaves the timetable, reminders and the Now card.
+- Narrow navigation bar on the right edge: Schedule, Undo (dimmed when there's nothing to undo) and Settings.
+- The current time as a small pill on the hour axis; the class happening now gets a ring and a progress bar; this week's finished classes fade.
+- Settings → Appearance → "Fit all hours in the window" (the old behaviour).
 
 ### Changed
+- The timetable now scrolls and opens at the current time, instead of squeezing all hours into the window.
+- The header shows just the day, the date and today's summary; course chips moved to the side panel's course list, the status card became the Now card.
+- Narrow windows fold the side panel away (a button in the nav bar brings it back); very narrow ones show the Day view.
+- Once the week's study days are over (e.g. on Friday), the timetable shows the next week.
+- Settings slides out next to the nav bar, which stays usable.
 - New colors: creamy paper and near-black ink in light mode, a true near-black dark mode. Buttons, switches and selections use ink instead of purple; purple is now only a course color.
 - New fonts, bundled with the app: Schibsted Grotesk for text and IBM Plex Mono for times and course codes. Arabic keeps IBM Plex Sans Arabic.
 - New app icon: a class block.

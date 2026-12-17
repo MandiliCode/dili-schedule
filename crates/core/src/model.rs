@@ -139,6 +139,17 @@ pub struct Course {
     pub reminders: Option<Vec<u16>>,
     #[serde(default)]
     pub meetings: Vec<Meeting>,
+    /// Hidden for a while, with a reason (may be empty). A hidden course stays in the
+    /// course list but is left out of the timetable, the status card and reminders.
+    /// Known reasons are stored as keys (`finished`, `dropped`, `break`) and translated by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<String>,
+}
+
+impl Course {
+    pub fn is_hidden(&self) -> bool {
+        self.hidden.is_some()
+    }
 }
 
 /// One weekly time slot, repeated on each of `days`.
@@ -286,6 +297,30 @@ mod tests {
     }
 
     #[test]
+    fn hidden_survives_a_round_trip() {
+        let mut s = Schedule::default();
+        s.courses.push(Course {
+            code: "ART 105".into(),
+            name: "Design".into(),
+            color: CourseColor::Yellow,
+            crn: None,
+            section: None,
+            units: None,
+            instructor: None,
+            reminders: None,
+            hidden: Some("finished".into()),
+            meetings: Vec::new(),
+        });
+        let text = toml::to_string(&s).unwrap();
+        assert!(text.contains("hidden = \"finished\""));
+        let back: Schedule = toml::from_str(&text).unwrap();
+        assert_eq!(back, s);
+        // Not written at all when the course is visible.
+        s.courses[0].hidden = None;
+        assert!(!toml::to_string(&s).unwrap().contains("hidden"));
+    }
+
+    #[test]
     fn validation_finds_problems() {
         let mut s = Schedule::default();
         s.courses.push(Course {
@@ -297,6 +332,7 @@ mod tests {
             units: None,
             instructor: None,
             reminders: None,
+            hidden: None,
             meetings: vec![Meeting {
                 days: vec![Weekday::Fri],
                 start: "10:00".parse().unwrap(),

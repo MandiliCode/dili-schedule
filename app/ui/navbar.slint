@@ -1,0 +1,122 @@
+// The narrow bar on the right edge (in every language): Schedule at the top,
+// Undo and Settings at the bottom. New sections (Calendar, …) appear here when they ship.
+
+import { Theme } from "theme.slint";
+import { App } from "state.slint";
+import { Icon, Icons } from "widgets.slint";
+
+component NavButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: active ? Theme.accent : ta.pressed && enabled ? Theme.pressed : ta.has-hover && enabled ? Theme.hover : transparent;
+    opacity: enabled ? 1 : 0.35;
+    animate background { duration: Theme.fast; }
+    animate opacity { duration: Theme.medium; }
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    Icon {
+        commands: root.icon;
+        color: root.active ? Theme.on-accent : Theme.text-2;
+        width: 20px;
+        height: 20px;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+
+    // Name of the button, shown to its left after a moment.
+    property <bool> hovering: ta.has-hover;
+    property <bool> tip;
+    changed hovering => {
+        if !hovering {
+            tip = false;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: ta.has-hover && !root.tip;
+        triggered => { root.tip = true; }
+    }
+    if root.tip: Rectangle {
+        x: -self.width - 10px;
+        y: (parent.height - self.height) / 2;
+        width: tip-text.preferred-width + 18px;
+        height: 28px;
+        border-radius: Theme.radius-block;
+        background: Theme.toast-bg;
+        tip-text := Text { text: root.label; color: Theme.toast-fg; font-size: 12px; font-weight: 500; }
+    }
+}
+
+export component NavBar inherits Rectangle {
+    width: 64px;
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 18px;
+        spacing: 6px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+            NavButton {
+                icon: Icons.schedule;
+                label: @tr("Schedule");
+                active: !App.settings-open;
+                clicked => {
+                    App.settings-open = false;
+                    App.sidebar-open = false;
+                }
+            }
+        }
+        // Narrow windows: the side panel folds away; this brings it back.
+        if App.narrow: HorizontalLayout {
+            alignment: center;
+            NavButton {
+                icon: Icons.panel;
+                label: App.sidebar-open ? @tr("Hide the side panel") : @tr("Show the side panel");
+                active: App.sidebar-open && !App.settings-open;
+                clicked => {
+                    App.settings-open = false;
+                    App.sidebar-open = !App.sidebar-open;
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: center;
+            NavButton {
+                icon: Icons.undo;
+                label: App.undo-available ? @tr("Undo (Ctrl+Z)") : @tr("Nothing to undo");
+                enabled: App.undo-available;
+                clicked => { App.undo(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            NavButton {
+                icon: Icons.settings;
+                label: @tr("Settings");
+                active: App.settings-open;
+                clicked => { App.settings-open = !App.settings-open; }
+            }
+        }
+    }
+}

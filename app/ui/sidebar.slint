@@ -1,0 +1,606 @@
+// The side panel: Week/Day switch, then
+//   Week view: the Now card and the course list,
+//   Day view:  a strip of the week's days and that day's classes,
+// and "Add course" at the bottom. Left of the timetable in English, right of it in Arabic.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
+import { Icon, Icons, KeyHint, Caps, Mono, DashedLine } from "widgets.slint";
+
+// ----- Week / Day switch -----
+
+component SwitchOption inherits Rectangle {
+    in property <string> text;
+    in property <string> key;
+    in property <bool> selected;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if Theme.rtl: VerticalLayout { alignment: center; KeyHint { text: root.key; ink: root.selected ? Theme.text-2 : Theme.muted; } }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text : Theme.text-2;
+            font-size: Theme.rtl ? 13.5px : 13px;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+        }
+        if !Theme.rtl: VerticalLayout { alignment: center; KeyHint { text: root.key; ink: root.selected ? Theme.text-2 : Theme.muted; } }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ViewSwitch inherits Rectangle {
+    // The thumb sits on the right half for Day (left-to-right), on the left half in Arabic.
+    property <bool> thumb-right: App.view-day != Theme.rtl;
+    property <length> half: (self.width - 6px) / 2;
+    height: 38px;
+    border-radius: 9px;
+    background: Theme.track;
+
+    Rectangle {
+        x: root.thumb-right ? 3px + root.half : 3px;
+        y: 3px;
+        width: root.half;
+        height: parent.height - 6px;
+        border-radius: 7px;
+        background: Theme.thumb;
+        drop-shadow-blur: 2px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.dark ? transparent : #14141614;
+        animate x { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    }
+    SwitchOption {
+        x: Theme.rtl ? 3px + root.half : 3px;
+        width: root.half;
+        text: @tr("Week");
+        key: "W";
+        selected: !App.view-day;
+        clicked => { App.open-week-view(); }
+    }
+    SwitchOption {
+        x: Theme.rtl ? 3px : 3px + root.half;
+        width: root.half;
+        text: @tr("Day");
+        key: "D";
+        selected: App.view-day;
+        clicked => { App.open-day-view(); }
+    }
+}
+
+// ----- Now card -----
+
+component LiveDot inherits Rectangle {
+    width: 13px;
+    height: 13px;
+    border-radius: 6.5px;
+    background: Theme.now.with-alpha(0.2);
+    Rectangle {
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.now;
+    }
+}
+
+component RestTile inherits Rectangle {
+    in property <bool> day-off;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: Theme.accent;
+    Icon { commands: root.day-off ? Icons.sparkles : Icons.check; color: Theme.on-accent; width: 22px; height: 22px; stroke-width: 2px; }
+}
+
+// The status in the sidebar: the class now (with a countdown), the next one today,
+// or a friendly "done for today" / "day off". Tap it to open that course.
+export component NowCard inherits Rectangle {
+    property <StatusView> st: App.status;
+    property <bool> live: st.kind == StatusKind.now;
+    property <bool> resting: st.kind == StatusKind.done-today || st.kind == StatusKind.day-off;
+    property <int> v: st.variant;
+    property <CourseView> course: App.courses[st.course];
+    property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
+    property <string> when: st.days-ahead == 0 ? @tr("Today")
+        : st.days-ahead == 1 ? @tr("Tomorrow")
+        : Days.long(st.weekday);
+    property <string> until: Math.mod(st.until-total, 60) == 0 && st.until-total >= 60 ? @tr("{} h", st.until-hours)
+        : st.until-total < 60 ? @tr("{} min", st.until-minutes)
+        : @tr("{} h {} min", st.until-hours, st.until-minutes);
+
+    property <string> label: live ? @tr("NOW") : @tr("UP NEXT");
+    property <string> detail: live
+        ? (st.room != "" ? @tr("Room {} · ends {}", st.room, st.end) : @tr("Ends {}", st.end))
+        : st.until-total <= 15
+        ? [@tr("Starts in {} min. Time to head over!", st.until-minutes), @tr("Only {} min to go. Grab your things!", st.until-minutes)][Math.mod(v, 2)]
+        : (st.room != "" ? @tr("Room {} · starts {}", st.room, st.start) : @tr("Starts {}", st.start));
+    property <string> rest-title: st.kind == StatusKind.done-today
+        ? [@tr("That's it for today!"), @tr("All done for today. Nice work!"), @tr("Classes are over. Time to rest."), @tr("You're free for the rest of the day.")][Math.mod(v, 4)]
+        : [@tr("No classes today. Enjoy your day!"), @tr("Day off! Recharge a bit."), @tr("Nothing on today. Your time is yours.")][Math.mod(v, 3)];
+
+    border-radius: Theme.radius;
+    background: ta.has-hover ? Theme.surface.mix(Theme.hover, 0.5) : Theme.surface;
+    border-width: Theme.dark ? 1px : 0px;
+    border-color: Theme.card-edge;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-blur: 0px;
+    drop-shadow-color: Theme.dark ? transparent : Theme.card-edge;
+    min-height: lay.preferred-height;
+    accessible-role: button;
+    accessible-label: resting ? rest-title : label + " " + course.code + " " + course.name;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            App.show-course(root.st.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+        }
+    }
+
+    lay := VerticalLayout {
+        padding: 16px;
+        padding-bottom: 14px;
+        spacing: 12px;
+
+        // Done for today / day off: an ink tile and a friendly line.
+        if root.resting: HorizontalLayout {
+            spacing: 14px;
+            if !Theme.rtl: RestTile { day-off: root.st.kind == StatusKind.day-off; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                horizontal-stretch: 1;
+                Text { text: root.rest-title; color: Theme.text; font-size: 16px; font-weight: 700; wrap: word-wrap; horizontal-alignment: root.align; }
+                Text {
+                    text: @tr("Next class: {} · {} at {}", root.course.code, root.when, root.st.start);
+                    color: Theme.text-2;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                    horizontal-alignment: root.align;
+                }
+            }
+            if Theme.rtl: RestTile { day-off: root.st.kind == StatusKind.day-off; }
+        }
+
+        // Label and the time now.
+        if !root.resting: HorizontalLayout {
+            spacing: 7px;
+            if Theme.rtl: Mono { text: App.now-text; color: Theme.muted; font-size: 11px; }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl && root.live: VerticalLayout { alignment: center; LiveDot { } }
+            Caps { text: Words.caps(root.label); color: root.live ? Theme.now : Theme.muted; }
+            if Theme.rtl && root.live: VerticalLayout { alignment: center; LiveDot { } }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl: Mono { text: App.now-text; color: Theme.muted; font-size: 11px; }
+        }
+
+        // Course
+        if !root.resting: VerticalLayout {
+            spacing: 1px;
+            Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12px; font-weight: 600; horizontal-alignment: root.align; }
+            Text {
+                text: root.course.name;
+                color: Theme.text;
+                font-size: 21px;
+                font-weight: 700;
+                wrap: word-wrap;
+                horizontal-alignment: root.align;
+            }
+            Text {
+                text: root.detail;
+                color: !root.live && root.st.until-total <= 15 ? Theme.now : Theme.text-2;
+                font-size: 12.5px;
+                wrap: word-wrap;
+                horizontal-alignment: root.align;
+            }
+        }
+
+        // Countdown (now) or start time (next).
+        if !root.resting: HorizontalLayout {
+            spacing: 6px;
+            if Theme.rtl && root.live: VerticalLayout { alignment: end; Mono { text: root.st.percent; color: Theme.muted; font-size: 11px; } }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl: VerticalLayout { alignment: end; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
+            Mono {
+                text: root.live ? root.st.minutes-left : root.st.start;
+                font-size: root.live ? 44px : 30px;
+                font-weight: 500;
+                letter-spacing: root.live ? -1.5px : -0.5px;
+            }
+            if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl && root.live: VerticalLayout { alignment: end; padding-bottom: 6px; Mono { text: root.st.percent; color: Theme.muted; font-size: 11px; } }
+        }
+
+        if root.live: Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.progress-track;
+            clip: true;
+            Rectangle {
+                width: parent.width * root.st.progress;
+                x: Theme.rtl ? parent.width - self.width : 0;
+                background: Theme.accent;
+            }
+        }
+
+        // What comes after this class.
+        if root.live: VerticalLayout {
+            spacing: 10px;
+            DashedLine { line-color: Theme.line-strong; }
+            if root.st.then-course >= 0: HorizontalLayout {
+                spacing: 10px;
+                if Theme.rtl: Mono { text: root.st.then-start; color: Theme.text-2; font-size: 12px; }
+                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: Text { text: @tr("Next"); color: Theme.muted; font-size: 12.5px; vertical-alignment: center; }
+                if Theme.rtl: Mono { text: App.courses[root.st.then-course].code; font-size: 12px; font-weight: 600; }
+                VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(App.courses[root.st.then-course].color); } }
+                if !Theme.rtl: Mono { text: App.courses[root.st.then-course].code; font-size: 12px; font-weight: 600; }
+                if Theme.rtl: Text { text: @tr("Next"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: Mono { text: root.st.then-start; color: Theme.text-2; font-size: 12px; }
+            }
+            if root.st.then-course < 0: Text {
+                text: [@tr("Last one today. Almost there!"), @tr("Then you're free."), @tr("The last class today.")][Math.mod(root.v, 3)];
+                color: Theme.muted;
+                font-size: 12.5px;
+                horizontal-alignment: root.align;
+            }
+        }
+    }
+}
+
+
+// ----- Course list -----
+
+component CourseRow inherits Rectangle {
+    in property <int> index;
+    property <CourseView> c: App.courses[index];
+    property <bool> active: App.picked == index;
+    height: 36px;
+    border-radius: 8px;
+    background: active ? Theme.accent-fill : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: c.code + " " + c.name;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.show-course(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 10px;
+        if Theme.rtl: Mono { text: root.c.units; color: Theme.text-2; font-size: 12px; }
+        if Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 13px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+        if Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; horizontal-alignment: right; overflow: elide; }
+        VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: Theme.dot(root.c.color); } }
+        if !Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; overflow: elide; }
+        if !Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 12.5px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        if !Theme.rtl: Mono { text: root.c.units; color: Theme.text-2; font-size: 12px; }
+    }
+}
+
+component ShowButton inherits VerticalLayout {
+    in property <int> index;
+    alignment: center;
+    Rectangle {
+        height: 26px;
+        width: show-text.preferred-width + 18px;
+        border-radius: 6px;
+        background: ta.has-hover ? Theme.thumb.mix(Theme.text, 0.94) : Theme.thumb;
+        border-width: Theme.dark ? 0px : 1px;
+        border-color: Theme.line-strong;
+        accessible-role: button;
+        accessible-label: @tr("Show");
+        show-text := Text { text: @tr("Show"); color: Theme.text; font-size: 12px; font-weight: 600; }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.unhide-course(root.index); }
+        }
+    }
+}
+
+// A hidden course: greyed out, with the reason and a Show button.
+component HiddenRow inherits Rectangle {
+    in property <int> index;
+    property <CourseView> c: App.courses[index];
+    property <string> reason: Words.hide-reason(c.hidden-reason);
+    border-radius: 8px;
+    background: Theme.surface-2;
+    min-height: lay.preferred-height;
+
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 8px;
+        if Theme.rtl: ShowButton { index: root.index; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl: Text { text: @tr("hidden"); color: Theme.text-2; font-size: 12px; }
+                Mono { text: root.c.code; font-size: 12px; font-weight: 600; }
+                if !Theme.rtl: Text { text: @tr("hidden"); color: Theme.text-2; font-size: 12px; }
+            }
+            if root.reason != "": Text { text: root.reason; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
+        if !Theme.rtl: ShowButton { index: root.index; }
+    }
+}
+
+
+component Fold inherits VerticalLayout {
+    in property <bool> folded;
+    alignment: center;
+    Icon {
+        commands: !root.folded ? Icons.chevron-down : Theme.rtl ? Icons.back : Icons.forward;
+        color: Theme.muted;
+        width: 14px;
+        height: 14px;
+        stroke-width: 2px;
+    }
+}
+
+export component CourseList inherits VerticalLayout {
+    spacing: 0px;
+
+    // Header: COURSES ▾ … UNITS. Tap to fold the list away.
+    Rectangle {
+        height: 28px;
+        accessible-role: button;
+        accessible-label: @tr("Courses");
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.courses-folded = !App.courses-folded; }
+        }
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            padding-bottom: 6px;
+            spacing: 6px;
+            if Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Units")); }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl: Fold { folded: App.courses-folded; }
+            Caps { text: Words.caps(@tr("Courses")); }
+            if !Theme.rtl: Fold { folded: App.courses-folded; }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl && !App.courses-folded && App.total-units != "": Caps { text: Words.caps(@tr("Units")); }
+        }
+    }
+
+    if !App.courses-folded: Flickable {
+        vertical-stretch: 1;
+        min-height: min(list.preferred-height, 72px);
+        preferred-height: list.preferred-height;
+        content-height: list.preferred-height;
+        interactive: list.preferred-height > self.height;
+        list := VerticalLayout {
+            spacing: 0px;
+            for c[i] in App.courses: VerticalLayout {
+                if !c.hidden: CourseRow { index: i; }
+            }
+            for c[i] in App.courses: VerticalLayout {
+                padding-top: c.hidden ? 4px : 0px;
+                if c.hidden: HiddenRow { index: i; }
+            }
+        }
+    }
+    if App.courses-folded: Rectangle { vertical-stretch: 1; }
+
+    if App.total-units != "" && !App.courses-folded: VerticalLayout {
+        vertical-stretch: 0;
+        padding-top: 8px;
+        Rectangle { height: 1px; background: Theme.divider; }
+        HorizontalLayout {
+            padding-top: 10px;
+            padding-left: 4px;
+            padding-right: 4px;
+            if Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
+            Text {
+                text: @tr("Total this semester");
+                vertical-alignment: center;
+                color: Theme.text-2;
+                font-size: Theme.rtl ? 13px : 12.5px;
+                horizontal-stretch: 1;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+            if !Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
+        }
+    }
+}
+
+
+// ----- Day view: the week as a strip, and the chosen day's classes -----
+
+export component DayStrip inherits HorizontalLayout {
+    spacing: 4px;
+    for k in App.days.length: Rectangle {
+        property <int> column: Theme.rtl ? App.days.length - 1 - k : k;
+        property <DayInfo> d: App.days[column];
+        property <bool> selected: column == App.day-column;
+        height: 62px;
+        horizontal-stretch: 1;
+        border-radius: 9px;
+        background: selected ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+        animate background { duration: Theme.fast; }
+        accessible-role: button;
+        accessible-label: Days.long(d.weekday) + " " + d.number;
+
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.day-pick = parent.column == App.today-column ? -1 : parent.column; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: Words.caps(Days.short(d.weekday));
+                color: selected ? Theme.on-accent : Theme.text;
+                opacity: 0.75;
+                font-size: Theme.rtl ? 11px : 10.5px;
+                font-weight: 600;
+                letter-spacing: Theme.rtl ? 0px : 0.8px;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: d.number;
+                color: selected ? Theme.on-accent : Theme.text;
+                font-family: Theme.mono;
+                font-size: 17px;
+                font-weight: 500;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 2px;
+                height: 4px;
+                for b[n] in d.blocks: Rectangle {
+                    width: n < 5 ? 4px : 0px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.dot(App.courses[App.blocks[b].course].color);
+                }
+            }
+        }
+    }
+}
+
+component AgendaRow inherits Rectangle {
+    in property <int> block-index;
+    in property <int> state;   // the day's state: -1 past, 0 today, 1 coming
+    property <BlockView> b: App.blocks[block-index];
+    property <CourseView> c: App.courses[b.course];
+    property <bool> done: state < 0 || (state == 0 && b.end <= App.now-minutes);
+    property <bool> live: state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
+    property <int> until: b.start - App.now-minutes;
+    property <string> tag: live ? @tr("{} min left", App.format-number(b.end - App.now-minutes))
+        : done ? @tr("Done")
+        : state == 0 ? @tr("in {}", until < 60 ? @tr("{} min", App.format-number(until))
+            : Math.mod(until, 60) == 0 ? @tr("{} h", App.format-number(floor(until / 60)))
+            : @tr("{} h {} min", App.format-number(floor(until / 60)), App.format-number(Math.mod(until, 60))))
+        : "";
+
+    height: 50px;
+    border-radius: 10px;
+    background: live ? Theme.surface-2 : ta.has-hover ? Theme.hover : transparent;
+    opacity: done ? 0.5 : 1;
+    accessible-role: button;
+    accessible-label: c.code + " " + c.name + " " + b.time;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.show-course(root.b.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+        if Theme.rtl: Text { text: root.tag; color: root.live ? Theme.now : Theme.text-2; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+        if !Theme.rtl: Mono { text: App.format-time(root.b.start); color: Theme.text-2; font-size: 11.5px; width: 58px; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Mono { text: root.c.code; font-size: 12px; font-weight: 600; horizontal-alignment: Theme.rtl ? right : left; }
+            Text { text: root.c.name; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        if Theme.rtl: Mono { text: App.format-time(root.b.start); color: Theme.text-2; font-size: 11.5px; width: 58px; horizontal-alignment: right; }
+        if !Theme.rtl: Text { text: root.tag; color: root.live ? Theme.now : Theme.text-2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+    }
+}
+
+export component DayAgenda inherits VerticalLayout {
+    property <int> column: App.day-column;
+    property <bool> has-day: column >= 0 && column < App.days.length;
+    property <int> count: has-day ? App.days[column].blocks.length : 0;
+    property <bool> is-today: App.day-pick < 0;
+    spacing: 4px;
+
+    Caps {
+        text: Words.caps((root.is-today ? @tr("Today") : Days.long(App.days[root.column].weekday))
+            + " · " + @tr("{n} class" | "{n} classes" % root.count));
+    }
+    Rectangle { height: 2px; }
+
+    Flickable {
+        vertical-stretch: 1;
+        content-height: rows.preferred-height;
+        interactive: rows.preferred-height > self.height;
+        rows := VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            if root.has-day: VerticalLayout {
+                spacing: 2px;
+                for i in App.days[root.column].blocks: AgendaRow { block-index: i; state: App.days[root.column].state; }
+            }
+            if root.count == 0: Text {
+                text: @tr("Nothing on this day.");
+                color: Theme.muted;
+                font-size: 12.5px;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+        }
+    }
+}
+
+// ----- Add course -----
+
+export component AddCourseButton inherits Rectangle {
+    height: 44px;
+    border-radius: 10px;
+    background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.92) : Theme.accent;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: @tr("Add course");
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.plus; color: Theme.on-accent; width: 16px; height: 16px; stroke-width: 2.2px; } }
+        Text { text: @tr("Add course"); color: Theme.on-accent; font-size: Theme.rtl ? 14px : 13.5px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.plus; color: Theme.on-accent; width: 16px; height: 16px; stroke-width: 2.2px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.new-course(); }
+    }
+}
+
+// ----- The panel -----
+
+export component Sidebar inherits Rectangle {
+    background: Theme.sidebar;
+
+    VerticalLayout {
+        padding-top: 22px;
+        padding-bottom: 20px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 22px;
+
+        if !App.compact: ViewSwitch { }
+        if !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
+        if !App.show-day: CourseList { vertical-stretch: 1; }
+        if App.show-day && App.days.length > 0: DayStrip { }
+        if App.show-day: DayAgenda { vertical-stretch: 1; }
+        AddCourseButton { }
+    }
+}

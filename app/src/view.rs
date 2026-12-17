@@ -7,7 +7,7 @@ use dili_core::{Schedule, Status, TimeOfDay, Weekday, clashes};
 use dili_i18n::Format;
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::{BlockView, CourseView, MeetingView, StatusKind, StatusView};
+use crate::{BlockView, CourseView, DayInfo, MeetingView, StatusKind, StatusView};
 
 /// Week choices offered in the welcome tour and in Settings.
 pub const WEEK_PRESETS: [&[Weekday]; 3] = {
@@ -57,6 +57,54 @@ pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<
                     })
                     .collect(),
             ),
+            hidden: c.is_hidden(),
+            hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
+        })
+        .collect()
+}
+
+/// Sum of all courses' units (hidden ones too: they still count for the semester), or `None`.
+pub fn total_units(schedule: &Schedule) -> Option<u32> {
+    let units: Vec<u32> = schedule.courses.iter().filter_map(|c| c.units).map(u32::from).collect();
+    (!units.is_empty()).then(|| units.iter().sum())
+}
+
+/// Where each column of the week falls: days from today (negative = already past).
+/// Shows the current study week; once all of its study days are over, the next one.
+pub fn week_offsets(week: &[Weekday], today: Weekday) -> Vec<i64> {
+    let Some(first) = week.first() else { return Vec::new() };
+    let pos = |d: Weekday| ((d.index() + 7 - first.index()) % 7) as i64;
+    let today_pos = pos(today);
+    let last = week.iter().map(|d| pos(*d)).max().unwrap_or(0);
+    let shift = if today_pos > last { 7 } else { 0 };
+    week.iter().map(|d| pos(*d) - today_pos + shift).collect()
+}
+
+/// The columns of the week with their dates, and which classes fall on each.
+/// `blocks` is the list given to the UI (see [`blocks`]).
+pub fn days(
+    schedule: &Schedule,
+    blocks: &[BlockView],
+    today: Weekday,
+    date: jiff::civil::Date,
+    fmt: &Format,
+) -> Vec<DayInfo> {
+    week_offsets(&schedule.week, today)
+        .into_iter()
+        .zip(&schedule.week)
+        .enumerate()
+        .map(|(column, (offset, day))| {
+            let d = date.checked_add(jiff::Span::new().days(offset)).unwrap_or(date);
+            let mut on_day: Vec<i32> =
+                (0..blocks.len()).filter(|&i| blocks[i].column == column as i32).map(|i| i as i32).collect();
+            on_day.sort_by_key(|&i| blocks[i as usize].start);
+            DayInfo {
+                weekday: day.index() as i32,
+                number: fmt.number(d.day().into()).into(),
+                date: fmt.date(d.year().into(), d.month() as u8, d.day() as u8).into(),
+                state: offset.signum() as i32,
+                blocks: model(on_day),
+            }
         })
         .collect()
 }
@@ -101,7 +149,12 @@ pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format,
         Status::Now { block, minutes_left } => {
             // The next class today that starts once this one is over.
             let then = todays.iter().filter(|b| b.start >= block.end).min_by_key(|b| b.start);
+            let length = f32::from((block.end.minutes() - block.start.minutes()).max(1));
+            let progress = (f32::from(now.minutes() - block.start.minutes()) / length).clamp(0.0, 1.0);
             StatusView {
+                room: room(schedule, &block),
+                progress,
+                percent: format!("{}%", fmt.number((progress * 100.0).round() as i64)).into(),
                 kind: StatusKind::Now,
                 course: block.course as i32,
                 minutes_left: fmt.number(minutes_left.into()).into(),
@@ -122,6 +175,7 @@ pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format,
             let until = if days_ahead == 0 { block.start.minutes() - now.minutes() } else { 0 };
             StatusView {
                 kind,
+                room: room(schedule, &block),
                 course: block.course as i32,
                 start: time(block.start),
                 end: time(block.end),
@@ -134,6 +188,10 @@ pub fn status(schedule: &Schedule, today: Weekday, now: TimeOfDay, fmt: &Format,
             }
         }
     }
+}
+
+fn room(schedule: &Schedule, block: &dili_core::Block) -> SharedString {
+    schedule.courses[block.course].meetings[block.meeting].room.as_deref().unwrap_or("").into()
 }
 
 /// Today's classes: how many in total, how many aren't over yet, and when the last one ends.
@@ -174,6 +232,8 @@ fn sample_week_position(day: &Weekday) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use slint::Model;
+
     use super::*;
 
     #[test]
@@ -228,6 +288,46 @@ mod tests {
         assert_eq!((t.total, t.left), (4, 2));
         assert_eq!(t.last_end.unwrap().to_string(), "13:50");
         assert_eq!(today(&s, Weekday::Fri, "10:00".parse().unwrap()).total, 0);
+    }
+
+    #[test]
+    fn week_shows_this_week_until_its_study_days_are_over() {
+        use Weekday::*;
+        let sun_thu = WEEK_PRESETS[0];
+        // Tuesday: Sunday was two days ago, Thursday is in two days.
+        assert_eq!(week_offsets(sun_thu, Tue), vec![-2, -1, 0, 1, 2]);
+        assert_eq!(week_offsets(sun_thu, Sun), vec![0, 1, 2, 3, 4]);
+        // Friday and Saturday: the week is over, so show the next one.
+        assert_eq!(week_offsets(sun_thu, Fri), vec![2, 3, 4, 5, 6]);
+        assert_eq!(week_offsets(sun_thu, Sat), vec![1, 2, 3, 4, 5]);
+        // A Monday week on a Sunday: tomorrow starts the week.
+        assert_eq!(week_offsets(WEEK_PRESETS[1], Sun), vec![1, 2, 3, 4, 5]);
+        assert_eq!(week_offsets(WEEK_PRESETS[1], Wed), vec![-2, -1, 0, 1, 2]);
+    }
+
+    #[test]
+    fn days_list_their_classes_in_order() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let fmt = Format::new("en", None, false);
+        let blocks = blocks(&s, &fmt);
+        let date = jiff::civil::date(2026, 12, 15); // a Tuesday
+        let days = days(&s, &blocks, Weekday::Tue, date, &fmt);
+        assert_eq!(days.len(), 5);
+        assert_eq!((days[0].number.as_str(), days[0].state), ("13", -1));
+        assert_eq!((days[2].date.as_str(), days[2].state), ("15 December 2026", 0));
+        let starts: Vec<i32> = days[2].blocks.iter().map(|i| blocks[i as usize].start).collect();
+        assert!(starts.windows(2).all(|w| w[0] <= w[1]) && !starts.is_empty());
+        assert!(days[2].blocks.iter().all(|i| blocks[i as usize].column == 2));
+    }
+
+    #[test]
+    fn hidden_courses_still_count_their_units() {
+        let mut s = sample_for_week(WEEK_PRESETS[0]);
+        let all = total_units(&s).unwrap();
+        s.courses[0].hidden = Some("finished".into());
+        assert_eq!(total_units(&s), Some(all));
+        s.courses.iter_mut().for_each(|c| c.units = None);
+        assert_eq!(total_units(&s), None);
     }
 
     #[test]

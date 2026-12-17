@@ -110,6 +110,7 @@ mod tests {
             units: None,
             instructor: None,
             reminders: None,
+            hidden: None,
             meetings: vec![Meeting { days: vec![Sun, Tue, Thu], start: t("08:00"), end: t("08:50"), room: None }],
         }
     }

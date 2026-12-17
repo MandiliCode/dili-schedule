@@ -11,6 +11,7 @@ use std::{error::Error, path::PathBuf, time::Duration};
 
 use controller::{Clock, Controller, State};
 use dili_storage::Store;
+use slint::Model;
 
 slint::include_modules!();
 
@@ -35,6 +36,14 @@ struct Options {
     /// Delete this course right away (to check the undo message).
     delete_course: Option<usize>,
     welcome_step: Option<i32>,
+    /// Open in the Day view.
+    day_view: bool,
+    /// Hide this course right away, as if its classes had finished (screenshots).
+    hide_course: Option<usize>,
+    /// Open the "hide this course" dialog for this course (screenshots).
+    hide_dialog: Option<i32>,
+    /// Window size, e.g. `--size 900x700`.
+    size: Option<(f32, f32)>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -53,6 +62,14 @@ fn parse_options() -> Result<Options, String> {
             "--demo-hold" => o.demo_block = Some(value()?.parse().map_err(|_| "bad --demo-hold")?),
             "--delete-course" => o.delete_course = Some(value()?.parse().map_err(|_| "bad --delete-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
+            "--day-view" => o.day_view = true,
+            "--hide-course" => o.hide_course = Some(value()?.parse().map_err(|_| "bad --hide-course")?),
+            "--hide-dialog" => o.hide_dialog = Some(value()?.parse().map_err(|_| "bad --hide-dialog")?),
+            "--size" => {
+                let v = value()?;
+                let (w, h) = v.split_once('x').ok_or("--size expects 900x700")?;
+                o.size = Some((w.parse().map_err(|_| "bad --size")?, h.parse().map_err(|_| "bad --size")?));
+            }
             "--now" => {
                 let v = value()?;
                 let (day, time) = v.split_once(' ').ok_or("--now expects \"Tue 10:15\"")?;
@@ -143,6 +160,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(course) = options.delete_course {
         controller.delete_course_now(course);
     }
+    if let Some(course) = options.hide_course {
+        controller.hide_course_now(course);
+    }
+    if let Some(course) = options.hide_dialog {
+        let code = app.get_courses().row_data(course as usize).map(|c| c.code).unwrap_or_default();
+        ui.global::<HideDialog>().invoke_show(course, code);
+    }
+    if options.day_view {
+        app.invoke_open_day_view();
+    }
 
     // Blocks pop in one by one when the app opens; after that, changes just fade in.
     let intro_timer = slint::Timer::default();
@@ -194,7 +221,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         });
     }
 
-    ui.window().set_size(slint::LogicalSize::new(1180.0, 820.0));
+    let (width, height) = options.size.unwrap_or((1280.0, 820.0));
+    ui.window().set_size(slint::LogicalSize::new(width, height));
     if !options.background || tray.is_none() {
         ui.show()?;
         controller.after_show();

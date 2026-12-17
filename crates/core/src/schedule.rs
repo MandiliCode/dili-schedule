@@ -19,12 +19,13 @@ impl Block {
 }
 
 impl Schedule {
-    /// All class blocks, sorted by day of week then start time.
+    /// All class blocks of courses that aren't hidden, sorted by day of week then start time.
     pub fn blocks(&self) -> Vec<Block> {
         let mut blocks: Vec<Block> = self
             .courses
             .iter()
             .enumerate()
+            .filter(|(_, c)| !c.is_hidden())
             .flat_map(|(course, c)| {
                 c.meetings.iter().enumerate().flat_map(move |(meeting, m)| {
                     m.days.iter().map(move |&day| Block { course, meeting, day, start: m.start, end: m.end })
@@ -118,6 +119,7 @@ mod tests {
             units: None,
             instructor: None,
             reminders: None,
+            hidden: None,
             meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None }],
         }
     }
@@ -187,5 +189,20 @@ mod tests {
     fn hour_range_covers_all_classes() {
         assert_eq!(hour_range(&sample()), (9, 15));
         assert_eq!(hour_range(&Schedule::default()), (8, 16));
+    }
+
+    #[test]
+    fn hidden_courses_are_left_out() {
+        use Weekday::*;
+        let mut s = sample();
+        s.courses[2].hidden = Some("finished".into());
+        // No blocks, no status, no clashes, and the hours shrink.
+        assert!(s.blocks().iter().all(|b| b.course != 2));
+        assert!(matches!(status(&s, Wed, t("13:30")), Status::Next { days_ahead: 4, .. }));
+        assert_eq!(hour_range(&s), (9, 13));
+        s.courses.push(course("D", &[Sun], "11:30", "12:00"));
+        assert_eq!(clashes(&s).len(), 1);
+        s.courses[3].hidden = Some(String::new());
+        assert!(clashes(&s).is_empty());
     }
 }

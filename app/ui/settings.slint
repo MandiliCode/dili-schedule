@@ -95,6 +95,7 @@ export component SettingsSheet inherits Rectangle {
     property <float> open: App.settings-open ? 1 : 0;
     animate open { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     visible: open > 0.001;
+    clip: true;
 
     // Dimmed backdrop; tap to close.
     Rectangle {
@@ -164,6 +165,12 @@ export component SettingsSheet inherits Rectangle {
                             picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
                         }
                         Label { text: @tr("More themes are coming in version 0.9."); color: Theme.muted; font-size: 12px; }
+                        ToggleRow {
+                            text: @tr("Fit all hours in the window");
+                            checked: App.fit-to-window;
+                            toggled(on) => { App.set-fit-to-window(on); }
+                        }
+                        Caption { text: @tr("Off: the timetable scrolls and opens at the current time."); }
                     }
 
                     Section {

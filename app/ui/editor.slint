@@ -2,7 +2,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, ToastKind } from "state.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip } from "widgets.slint";
 
 export struct MeetingDraft {
     days: [bool],     // indexed by weekday, 0 = Sunday
@@ -58,6 +58,27 @@ export global NameDialog {
     in-out property <string> name;
     in-out property <bool> copy-courses;
     callback confirm();
+}
+
+// "Hide CS 201 for now?" with an optional reason.
+export global HideDialog {
+    in-out property <bool> open;
+    in-out property <int> course;
+    in-out property <string> code;
+    in-out property <int> choice: -1;   // 0 finished, 1 dropped, 2 on a break, 3 own words, -1 none
+    in-out property <string> custom;
+
+    public function show(index: int, course-code: string) {
+        course = index;
+        code = course-code;
+        choice = -1;
+        custom = "";
+        open = true;
+    }
+    public function confirm() {
+        App.hide-course(course, choice == 0 ? "finished" : choice == 1 ? "dropped" : choice == 2 ? "break" : choice == 3 ? custom : "");
+        open = false;
+    }
 }
 
 component Notice inherits Rectangle {
@@ -513,6 +534,55 @@ export component NameDialogView inherits Dialog {
     }
 }
 
+export component HideDialogView inherits Dialog {
+    open: HideDialog.open;
+    dialog-width: 460px;
+    dismissed => { HideDialog.open = false; }
+
+    DialogHeader {
+        title: @tr("Hide {} for now?", HideDialog.code);
+        close => { HideDialog.open = false; }
+    }
+    VerticalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 6px;
+        spacing: 16px;
+        Label {
+            text: @tr("It stays in your course list, greyed out, but leaves the timetable, reminders and the Now card until you show it again.");
+            color: Theme.text-2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Field {
+            label: @tr("Why? (optional)");
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: Theme.rtl ? end : start;
+                for k in Theme.rtl ? [3, 2, 1, 0] : [0, 1, 2, 3]: Chip {
+                    text: k == 0 ? @tr("Classes finished") : k == 1 ? @tr("Dropped") : k == 2 ? @tr("On a break") : @tr("Other");
+                    on: HideDialog.choice == k;
+                    clicked => { HideDialog.choice = HideDialog.choice == k ? -1 : k; }
+                }
+            }
+            if HideDialog.choice == 3: TextField {
+                autofocus: HideDialog.choice == 3;
+                text <=> HideDialog.custom;
+                placeholder: @tr("Your reason, e.g. exams only");
+                accepted => { HideDialog.confirm(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding: 22px;
+        spacing: 10px;
+        alignment: Theme.rtl ? start : end;
+        if Theme.rtl: Button { primary: true; icon: Icons.eye-off; text: @tr("Hide"); clicked => { HideDialog.confirm(); } }
+        Button { text: @tr("Cancel"); clicked => { HideDialog.open = false; } }
+        if !Theme.rtl: Button { primary: true; icon: Icons.eye-off; text: @tr("Hide"); clicked => { HideDialog.confirm(); } }
+    }
+}
+
 // "Deleted CS 201 · Undo" at the bottom of the window. Same shape as the class blocks.
 export component Toast inherits Rectangle {
     property <bool> active: App.toast != ToastKind.none;
@@ -539,6 +609,10 @@ export component Toast inherits Rectangle {
         : kind == ToastKind.semester-deleted ? @tr("Deleted {}", s)
         : kind == ToastKind.sample-loaded ? @tr("Sample schedule loaded")
         : kind == ToastKind.cleared ? @tr("Schedule cleared")
+        : kind == ToastKind.hidden
+        ? [@tr("{} is hidden. Show it again from the course list.", s), @tr("{} is taking a break", s), @tr("Hid {} for now", s)][Math.mod(v, 3)]
+        : kind == ToastKind.shown
+        ? [@tr("{} is back", s), @tr("Welcome back, {}!", s), @tr("{} is on the timetable again", s)][Math.mod(v, 3)]
         : "";
 
     visible: shown > 0.01;
@@ -549,18 +623,18 @@ export component Toast inherits Rectangle {
         x: (root.width - self.width) / 2;
         y: root.height - 24px - self.height + (1 - root.shown) * 30px;
         opacity: root.shown;
-        border-radius: 10px;
+        border-radius: 12px;
         background: Theme.toast-bg;
-        drop-shadow-blur: 22px;
-        drop-shadow-offset-y: 8px;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 14px;
         drop-shadow-color: Theme.shadow;
         animate background { duration: Theme.medium; }
 
         TouchArea { }
 
         row := HorizontalLayout {
-            padding-left: 18px;
-            padding-right: App.can-undo ? 6px : 18px;
+            padding-left: Theme.rtl && App.can-undo ? 7px : 16px;
+            padding-right: !Theme.rtl && App.can-undo ? 7px : 16px;
             spacing: 12px;
             if Theme.rtl && App.can-undo: UndoButton { }
             Text {

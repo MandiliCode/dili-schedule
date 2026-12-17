@@ -13,29 +13,44 @@ import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind } from "state.slint";
-import { Header, WarningBanner, StatusCard, EmptyState } from "parts.slint";
+import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo } from "state.slint";
+import { TopBar, WarningBanner, EmptyState } from "parts.slint";
+import { Sidebar } from "sidebar.slint";
+import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, Toast, Editor, NameDialog, MeetingDraft, EditorProblem } from "editor.slint";
-import { Timetable } from "timetable.slint";
+import { CourseEditor, NameDialogView, HideDialogView, Toast, Editor, NameDialog, HideDialog, MeetingDraft, EditorProblem } from "editor.slint";
+import { Timetable, DayTimetable } from "timetable.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, Editor, NameDialog, MeetingDraft, EditorProblem }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, MeetingDraft, EditorProblem }
 
 export component AppWindow inherits Window {
     title: "Dili Schedule";
     icon: @image-url("../../assets/icon.png");
-    preferred-width: 1180px;
+    preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 780px;
     min-height: 600px;
     default-font-family: Theme.font-family;
     background: Theme.bg;
     animate background { duration: Theme.medium; }
+
+    // Narrow windows fold the sidebar away; even narrower ones show the Day view.
+    property <length> nav-w: 64px;
+    property <length> side-w: 288px;
+    function update-width() {
+        App.narrow = root.width < 1000px;
+        App.compact = root.width < 860px;
+        if !App.narrow {
+            App.sidebar-open = false;
+        }
+    }
+    init => { update-width(); }
+    changed width => { update-width(); }
 
     // Tapping empty space closes the course popup.
     TouchArea {
@@ -54,10 +69,29 @@ export component AppWindow inherits Window {
                 App.new-course();
                 return accept;
             }
+            // W / D switch between the Week and Day views (also on an Arabic keyboard: ص / ي).
+            if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !App.show-welcome && !App.settings-open {
+                if event.text == "w" || event.text == "W" || event.text == "ص" {
+                    App.open-week-view();
+                    return accept;
+                }
+                if event.text == "d" || event.text == "D" || event.text == "ي" {
+                    App.open-day-view();
+                    return accept;
+                }
+                // Day view: the arrow keys step through the days (mirrored for Arabic).
+                if App.show-day && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                    App.picked = -1;
+                    App.step-day((event.text == Key.RightArrow) != Theme.rtl ? 1 : -1);
+                    return accept;
+                }
+            }
             // Escape: close the course popup if one is open, otherwise show or hide Settings.
             if event.text == Key.Escape {
                 if App.picked >= 0 {
                     App.picked = -1;
+                } else if App.sidebar-open {
+                    App.sidebar-open = false;
                 } else if !App.show-welcome {
                     App.settings-open = !App.settings-open;
                 }
@@ -67,19 +101,57 @@ export component AppWindow inherits Window {
         }
     }
 
-    VerticalLayout {
-        padding: 20px;
-        padding-top: 12px;
-        spacing: 14px;
+    // English: sidebar | timetable | nav bar.  Arabic: timetable | sidebar | nav bar.
+    HorizontalLayout {
+        if !Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
+        if !Theme.rtl && !App.narrow: Rectangle { width: 1px; background: Theme.divider; }
 
-        Header { }
-        if App.warning != "": WarningBanner { }
-        if App.courses.length > 0: StatusCard { }
-        if App.courses.length > 0: Timetable {
-            vertical-stretch: 1;
-            min-height: 300px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding-top: 22px;
+            padding-bottom: 20px;
+            padding-left: App.show-day ? 32px : 28px;
+            padding-right: App.show-day ? 32px : 28px;
+            spacing: 14px;
+
+            TopBar { }
+            if App.warning != "": WarningBanner { }
+            if App.courses.length > 0 && !App.show-day: Timetable {
+                vertical-stretch: 1;
+                min-height: 260px;
+            }
+            if App.courses.length > 0 && App.show-day: DayTimetable {
+                vertical-stretch: 1;
+                min-height: 260px;
+            }
+            if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
         }
-        if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
+
+        if Theme.rtl && !App.narrow: Rectangle { width: 1px; background: Theme.divider; }
+        if Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
+        Rectangle { width: 1px; background: Theme.divider; }
+        NavBar { width: root.nav-w; }
+    }
+
+    // Narrow windows: the sidebar slides in over the timetable (from its own side).
+    if App.narrow: Rectangle {
+        property <float> shown: App.sidebar-open ? 1 : 0;
+        animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        width: root.width - root.nav-w - 1px;
+        x: 0;
+        visible: self.shown > 0.01;
+        clip: true;
+        Rectangle {
+            background: Theme.scrim;
+            opacity: parent.shown;
+            TouchArea { clicked => { App.sidebar-open = false; } }
+        }
+        Sidebar {
+            width: root.side-w;
+            x: Theme.rtl ? parent.width - self.width + (1 - parent.shown) * (self.width + 20px) : -(1 - parent.shown) * (self.width + 20px);
+            drop-shadow-blur: 30px;
+            drop-shadow-color: Theme.shadow;
+        }
     }
 
     CoursePopup {
@@ -87,13 +159,15 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
-    Toast {
-        width: root.width;
+    // Settings slides out next to the nav bar, which stays usable.
+    SettingsSheet {
+        x: 0;
+        width: root.width - root.nav-w - 1px;
         height: root.height;
     }
 
-    SettingsSheet {
-        width: root.width;
+    Toast {
+        width: root.width - root.nav-w;
         height: root.height;
     }
 
@@ -107,8 +181,13 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
+    HideDialogView {
+        width: root.width;
+        height: root.height;
+    }
+
     // Give the keyboard back to the main window when a dialog closes.
-    property <bool> dialog-open: Editor.open || NameDialog.open;
+    property <bool> dialog-open: Editor.open || NameDialog.open || HideDialog.open;
     changed dialog-open => {
         if !dialog-open {
             keys.focus();
