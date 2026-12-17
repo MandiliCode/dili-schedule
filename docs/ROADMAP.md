@@ -41,18 +41,18 @@ Rust + [Slint](https://slint.dev), for Windows 11. Each version is a milestone. 
 - [x] Notification-blocked warning, test button
 - [ ] Later: reminders while the app is fully closed (Windows scheduled notifications). With the tray and start-with-Windows, the app is normally running anyway.
 
-## M4 — v0.4: Redesign and layout refresh
+## M4 — v0.4: Redesign and layout refresh ✅
 
 A new "paper & ink" look and a new layout, shipped together.
 
-- [ ] New look: creamy light mode and near-black dark mode, ink buttons instead of purple, flat class blocks, Schibsted Grotesk + IBM Plex Mono (IBM Plex Sans Arabic stays for Arabic), new app icon
-- [ ] Sidebar (left of the timetable in English, right of it in Arabic): Week/Day switch, Now card, course list with total units, Add course
-- [ ] Hide a course for a while, with a reason; it stays greyed out in the list and skips the timetable, reminders and the Now card
-- [ ] Narrow navigation bar on the right edge: Schedule, Undo, Settings (new sections appear only when they ship)
-- [ ] Timetable scrolls by default and opens at the current time; "Fit to window" option in Settings
-- [ ] Day view: one day with wide blocks, ‹ › to move between days, W / D shortcuts, its own sidebar (day strip + today's classes); switches on by itself in narrow windows
-- [ ] Now pill on the hour axis, today's date in an ink block, finished classes fade
-- [ ] Restyled popup, editor, toasts, Settings and welcome tour
+- [x] New look: creamy light mode and near-black dark mode, ink buttons instead of purple, flat class blocks, Schibsted Grotesk + IBM Plex Mono (IBM Plex Sans Arabic stays for Arabic), new app icon
+- [x] Sidebar (left of the timetable in English, right of it in Arabic): Week/Day switch, Now card, course list with total units, Add course
+- [x] Hide a course for a while, with a reason; it stays greyed out in the list and skips the timetable, reminders and the Now card
+- [x] Narrow navigation bar on the right edge: Schedule, Undo, Settings (new sections appear only when they ship)
+- [x] Timetable scrolls by default and opens at the current time; "Fit to window" option in Settings
+- [x] Day view: one day with wide blocks, ‹ › to move between days, W / D shortcuts, its own sidebar (day strip + today's classes); switches on by itself in narrow windows
+- [x] Now pill on the hour axis, today's date in an ink block, finished classes fade
+- [x] Restyled popup, editor, toasts, Settings and welcome tour
 
 **Try on Windows:** the new fonts and icon (taskbar, tray, installer), Arabic layout order, narrow window → Day view, scrolling to now, hiding a course.
 
