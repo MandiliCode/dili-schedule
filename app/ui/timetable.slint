@@ -76,13 +76,15 @@ component ClassBlock inherits Rectangle {
     callback double-clicked;
     callback moved(int /* column */, int /* start */, int /* end */);
 
-    // Pop-in: staggered when the app opens, a quick fade after edits.
+    // Pop-in: staggered when the app opens, a quick fade after edits. A course that was
+    // just added drops onto its slots one class time after another, with a little bounce.
     property <bool> appeared;
+    property <bool> fresh: App.fresh-course == block.course && Theme.motion;
     property <float> pop: appeared ? 1 : 0;
     animate pop {
-        duration: App.intro ? Theme.slow : 140ms;
-        delay: App.intro ? root.index * 20ms : 0ms;
-        easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+        duration: App.intro ? Theme.slow : fresh ? 520ms : 140ms;
+        delay: App.intro ? root.index * 20ms : fresh ? 180ms + block.column * 90ms + block.meeting * 45ms : 0ms;
+        easing: fresh ? cubic-bezier(0.34, 1.56, 0.64, 1) : cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     init => { appeared = true; }
 
@@ -198,7 +200,8 @@ component ClassBlock inherits Rectangle {
 
     card := Rectangle {
         x: root.col-shift * root.col-w * (Theme.rtl ? -1 : 1);
-        y: (1 - root.pop) * 10px - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
+        y: (1 - root.pop) * (root.fresh ? -18px : 10px) - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
+        transform-scale: root.fresh ? 0.86 + 0.14 * root.pop : 1;
         width: parent.width;
         height: parent.height + ((root.new-end - root.new-start) - root.length-min) / 60 * root.hour-h;
         border-radius: root.wide ? 10px : Theme.radius-block;

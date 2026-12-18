@@ -32,8 +32,9 @@ shot main-dark       en dark  sample "Sun 13:10"
 shot main-arabic     ar dark  sample "Mon 10:40"
 shot main-indonesian id light sample "Wed 16:30"
 shot welcome         en light first  "Sun 09:00" --welcome-step 0
-shot welcome-theme   en dark  first  "Sun 09:00" --welcome-step 1
-shot welcome-week-ar ar light first  "Sun 09:00" --welcome-step 2
+shot welcome-who-ar  ar light first  "Sun 09:00" --welcome-step 1
+shot welcome-theme   en dark  first  "Sun 09:00" --welcome-step 2
+shot welcome-week-ar ar light first  "Sun 09:00" --welcome-step 3
 shot settings        en dark  sample "Tue 11:20" --settings
 shot settings-ar     ar light sample "Tue 11:20" --settings
 shot popup           en light sample "Tue 11:20" --open-course 0

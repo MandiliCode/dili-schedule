@@ -171,6 +171,72 @@ msgstr "Alasanmu, misalnya: tinggal ujian"
 msgid "Hide"
 msgstr "Sembunyikan"
 
+msgid "Delete {}?"
+msgstr "Hapus {}?"
+
+msgid "Swap your courses for the sample?"
+msgstr "Ganti mata kuliahmu dengan jadwal contoh?"
+
+msgid "Start with an empty schedule?"
+msgstr "Mulai dengan jadwal kosong?"
+
+msgid "Zero credit hours?"
+msgstr "Nol SKS?"
+
+msgid "Its courses go with it. You can still undo right after."
+msgstr "Mata kuliahnya ikut terhapus. Kamu masih bisa urungkan setelahnya."
+
+msgid "The whole semester, courses and all? If you change your mind, undo is right there."
+msgstr "Satu semester penuh, sama semua mata kuliahnya? Kalau berubah pikiran, ada tombol Urungkan."
+
+msgid "Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case."
+msgstr "Dadah, {}? Mata kuliahnya ikut pergi. Tenang, masih bisa diurungkan setelahnya."
+
+msgid "Your current courses will be replaced by the sample schedule. You can undo right after."
+msgstr "Mata kuliahmu sekarang akan diganti jadwal contoh. Kamu bisa urungkan setelahnya."
+
+msgid "The sample moves in, your courses move out. Undo is right there if you need it."
+msgstr "Jadwal contoh masuk, mata kuliahmu keluar. Ada Urungkan kalau perlu."
+
+msgid "Just looking around? Your courses get replaced, but you can undo right after."
+msgstr "Cuma lihat-lihat? Mata kuliahmu diganti, tapi bisa diurungkan setelahnya."
+
+msgid "Every course in this semester will be cleared. You can undo right after."
+msgstr "Semua mata kuliah di semester ini akan dihapus. Kamu bisa urungkan setelahnya."
+
+msgid "A fresh start: all the courses in this semester go. Undo is right there if you need it."
+msgstr "Mulai dari nol: semua mata kuliah semester ini hilang. Ada Urungkan kalau perlu."
+
+msgid "Wiping the board clean? Your courses go, but you can undo right after."
+msgstr "Mau bersih-bersih total? Mata kuliahmu hilang, tapi bisa diurungkan setelahnya."
+
+msgid "{} is worth 0 hours? Lucky you. Or is it a typo?"
+msgstr "{} cuma 0 SKS? Enak banget. Atau salah ketik?"
+
+msgid "A course with no hours at all. Free knowledge! Save it like that?"
+msgstr "Mata kuliah tanpa SKS sama sekali. Ilmu gratis! Simpan begitu?"
+
+msgid "0 hours for {}… sounds too good to be true. Save it anyway?"
+msgstr "0 SKS untuk {}… kedengarannya terlalu indah. Tetap simpan?"
+
+msgid "Zero hours? Even the cafeteria counts for more. Sure about this?"
+msgstr "Nol SKS? Kantin aja lebih berbobot. Yakin?"
+
+msgid "Use the sample"
+msgstr "Pakai contoh"
+
+msgid "Clear it"
+msgstr "Kosongkan"
+
+msgid "Save anyway"
+msgstr "Tetap simpan"
+
+msgid "Fix it"
+msgstr "Perbaiki"
+
+msgid "Keep it"
+msgstr "Jangan"
+
 msgid "Deleted {}"
 msgstr "{} dihapus"
 
@@ -494,6 +560,9 @@ msgstr "Laporkan masalah"
 msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
 msgstr "Font: Schibsted Grotesk, IBM Plex Mono dan IBM Plex Sans Arabic (SIL Open Font License)"
 
+msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
+msgstr "Emoji: Fluent Emoji dari Microsoft (Lisensi MIT)"
+
 msgid "Week"
 msgstr "Pekan"
 
@@ -732,6 +801,54 @@ msgstr "Seluruh minggumu dalam sekali lihat. Yuk siapkan, kurang dari semenit."
 msgid "Choose your language"
 msgstr "Pilih bahasamu"
 
+msgid "Quick question: who's using this?"
+msgstr "Pertanyaan singkat: siapa nih yang pakai?"
+
+msgid "It's only so the jokes sound right. We don't save it anywhere."
+msgstr "Cuma biar candaannya pas. Nggak kami simpan di mana pun."
+
+msgid "Male"
+msgstr "Laki-laki"
+
+msgid "Female"
+msgstr "Perempuan"
+
+msgid "Nice to meet you, champ."
+msgstr "Senang kenalan, bro."
+
+msgid "Got it. Let's make this week legendary, bro."
+msgstr "Oke. Ayo bikin minggu ini legendaris, bro."
+
+msgid "A fine gentleman. Let's get you organized."
+msgstr "Cowok keren. Yuk, kita rapikan jadwalmu."
+
+msgid "Nice to meet you, queen."
+msgstr "Senang kenalan, sis."
+
+msgid "Got it. Let's make this week legendary, girl."
+msgstr "Oke. Ayo bikin minggu ini legendaris, sis."
+
+msgid "A fine lady. Let's get you organized."
+msgstr "Cewek keren. Yuk, kita rapikan jadwalmu."
+
+msgid "Other? What are you, an alien?"
+msgstr "Lainnya? Kamu alien, ya?"
+
+msgid "Nope. Aliens don't go to university. Try again."
+msgstr "Nggak bisa. Alien nggak kuliah. Coba lagi."
+
+msgid "Earth people only, sorry. Male or female?"
+msgstr "Khusus penghuni Bumi, maaf. Laki-laki atau perempuan?"
+
+msgid "Still you? Beep boop. Male or female, please."
+msgstr "Masih kamu? Bip bup. Laki-laki atau perempuan, ya."
+
+msgid "We checked: no classes on Mars. Pick again."
+msgstr "Udah dicek: nggak ada kuliah di Mars. Pilih lagi."
+
+msgid "Pick one first. It's just for the jokes, promise."
+msgstr "Pilih dulu, ya. Cuma buat candaan, janji."
+
 msgid "Make it yours"
 msgstr "Sesuaikan gayamu"
 
@@ -774,6 +891,12 @@ msgstr "Tambah mata kuliah sendiri"
 msgid "You're all set!"
 msgstr "Semua siap!"
 
+msgid "Go get 'em, champ!"
+msgstr "Gas terus, bro!"
+
+msgid "Go get 'em, queen!"
+msgstr "Gas terus, sis!"
+
 msgid "Tap any class, or a course in the side panel, to see its details and edit it."
 msgstr "Ketuk kelas mana saja, atau mata kuliah di panel samping, untuk melihat detail dan mengeditnya."
 
@@ -783,8 +906,8 @@ msgstr "Tahan kelas sebentar untuk memindahkannya, atau tahan tepi bawahnya untu
 msgid "Double-click an empty spot to add a course at that time."
 msgstr "Klik dua kali di tempat kosong untuk menambah mata kuliah pada jam itu."
 
-msgid "Press W for the whole week, D for one day at a time."
-msgstr "Tekan W untuk seminggu penuh, D untuk satu hari saja."
+msgid "Press Tab to switch between the week and one day at a time. In the Day view, A and D (or the arrow keys) change the day."
+msgstr "Tekan Tab untuk pindah antara seminggu penuh dan satu hari. Di tampilan Hari, A dan D (atau tombol panah) mengganti hari."
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "Salah? Tekan Urungkan, atau Ctrl+Z."

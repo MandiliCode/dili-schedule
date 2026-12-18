@@ -3,7 +3,7 @@
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, SemesterView, Words } from "state.slint";
-import { NameDialog } from "editor.slint";
+import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
 import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint } from "widgets.slint";
 
 // A titled card: "REMINDERS" above a white card with its settings.
@@ -325,7 +325,7 @@ export component SettingsSheet inherits Rectangle {
                                 danger: true;
                                 text: @tr("Delete");
                                 enabled: App.semesters.length > 1;
-                                clicked => { App.delete-semester(App.active-semester); }
+                                clicked => { Confirm.ask(ConfirmKind.delete-semester, App.semesters[App.active-semester].name, App.active-semester); }
                             }
                             if Theme.rtl: Button {
                                 text: @tr("Rename");
@@ -357,7 +357,7 @@ export component SettingsSheet inherits Rectangle {
                                 danger: true;
                                 text: @tr("Delete");
                                 enabled: App.semesters.length > 1;
-                                clicked => { App.delete-semester(App.active-semester); }
+                                clicked => { Confirm.ask(ConfirmKind.delete-semester, App.semesters[App.active-semester].name, App.active-semester); }
                             }
                         }
                     }
@@ -447,6 +447,12 @@ export component SettingsSheet inherits Rectangle {
                         }
                         Label {
                             text: @tr("Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)");
+                            color: Theme.muted;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                        }
+                        Label {
+                            text: @tr("Emoji: Fluent Emoji by Microsoft (MIT License)");
                             color: Theme.muted;
                             font-size: 11.5px;
                             wrap: word-wrap;

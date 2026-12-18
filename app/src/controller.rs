@@ -19,8 +19,8 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel
 use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
 use crate::reminders::{Engine, Fire};
 use crate::{
-    App, AppTray, AppWindow, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView,
-    StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
+    App, AppTray, AppWindow, Confirm, ConfirmKind, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog,
+    SemesterView, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
 };
 
 /// The editor's reminder chips, labelled in the current language's digits.
@@ -342,6 +342,21 @@ impl Controller {
             }
         });
         on!(editor.on_save, |c| c.save_draft());
+        on!(editor.on_code_typed, |c| {
+            c.with_ui(|ui| {
+                let e = ui.global::<Editor>();
+                // Letters only, in capitals, at most 4; digits only, at most 3.
+                let letters = dili_core::CodeParts::clean_letters(&e.get_code_letters());
+                let digits = dili_core::CodeParts::clean_digits(&e.get_code_digits());
+                if e.get_code_letters() != letters.as_str() {
+                    e.set_code_letters(letters.into());
+                }
+                if e.get_code_digits() != digits.as_str() {
+                    e.set_code_digits(digits.into());
+                }
+            });
+            c.check_draft();
+        });
         on!(editor.on_toggle_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, None));
         on!(picker.on_add_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, Some(true)));
         on!(picker.on_changed_time, |c, row, which, minutes| {
@@ -560,7 +575,21 @@ impl Controller {
             ui.global::<App>().set_picked(-1);
             let e = ui.global::<Editor>();
             e.set_is_new(is_new);
-            e.set_code(fields.code.into());
+            // Codes that fit go into the two boxes; older ones stay as they are.
+            match dili_core::CodeParts::split(&fields.code) {
+                Some(parts) => {
+                    e.set_code_legacy(false);
+                    e.set_code_letters(parts.letters.into());
+                    e.set_code_digits(parts.digits.into());
+                    e.set_code("".into());
+                }
+                None => {
+                    e.set_code_legacy(true);
+                    e.set_code_letters("".into());
+                    e.set_code_digits("".into());
+                    e.set_code(fields.code.as_str().into());
+                }
+            }
             e.set_name(fields.name.into());
             e.set_color(fields.color as i32);
             e.set_crn(fields.crn.into());
@@ -580,6 +609,7 @@ impl Controller {
             // (e.g. after switching the app's language).
             e.set_names_open(own_name_missing && fields.other_names.iter().any(|(_, n)| !n.is_empty()));
             e.set_flash_row(-1);
+            e.set_zero_hours_ok(false);
             e.set_show_problem(false);
             e.set_problem(EditorProblem::None);
             e.set_open(true);
@@ -610,8 +640,13 @@ impl Controller {
     fn fields(&self) -> DraftFields {
         let Some(ui) = self.ui.upgrade() else { return DraftFields::default() };
         let e = ui.global::<Editor>();
+        let code = if e.get_code_legacy() {
+            e.get_code().into()
+        } else {
+            dili_core::CodeParts { letters: e.get_code_letters().into(), digits: e.get_code_digits().into() }.join()
+        };
         DraftFields {
-            code: e.get_code().into(),
+            code,
             name: e.get_name().into(),
             color: e.get_color().max(0) as usize,
             crn: e.get_crn().into(),
@@ -686,9 +721,24 @@ impl Controller {
                 e.set_show_problem(true);
             }),
             Ok((index, course)) => {
+                // 0 credit hours is allowed, but asked about first (with a silly line).
+                if course.units == Some(0) {
+                    let ask = self.ui.upgrade().is_some_and(|ui| !ui.global::<Editor>().get_zero_hours_ok());
+                    if ask {
+                        self.with_ui(|ui| {
+                            ui.global::<Confirm>().invoke_ask(ConfirmKind::ZeroHours, course.code.as_str().into(), -1)
+                        });
+                        return;
+                    }
+                }
                 let code = course.code.clone();
                 let kind = if index.is_some() { ToastKind::Saved } else { ToastKind::Added };
                 self.close_editor();
+                if index.is_none() {
+                    // The new course's class times drop onto the timetable (it goes at the end).
+                    let new_index = self.state.borrow().schedule().courses.len() as i32;
+                    self.with_ui(|ui| ui.global::<App>().set_fresh_course(new_index));
+                }
                 self.commit_with_toast(
                     |s| {
                         let courses = &mut s.current_mut().schedule.courses;

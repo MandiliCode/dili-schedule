@@ -5,7 +5,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
-import { Icon, Icons, KeyHint, Caps, Mono, DashedLine } from "widgets.slint";
+import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween } from "widgets.slint";
 
 // ----- Week / Day switch -----
 
@@ -21,7 +21,7 @@ component SwitchOption inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 8px;
-        if Theme.rtl: VerticalLayout { alignment: center; KeyHint { text: root.key; ink: root.selected ? Theme.text-2 : Theme.muted; } }
+        if Theme.rtl && root.key != "": VerticalLayout { alignment: center; KeyHint { text: root.key; ink: Theme.muted; } }
         Text {
             text: root.text;
             color: root.selected ? Theme.text : Theme.text-2;
@@ -29,7 +29,7 @@ component SwitchOption inherits Rectangle {
             font-weight: root.selected ? 600 : 500;
             vertical-alignment: center;
         }
-        if !Theme.rtl: VerticalLayout { alignment: center; KeyHint { text: root.key; ink: root.selected ? Theme.text-2 : Theme.muted; } }
+        if !Theme.rtl && root.key != "": VerticalLayout { alignment: center; KeyHint { text: root.key; ink: Theme.muted; } }
     }
     TouchArea {
         mouse-cursor: pointer;
@@ -61,7 +61,8 @@ export component ViewSwitch inherits Rectangle {
         x: Theme.rtl ? 3px + root.half : 3px;
         width: root.half;
         text: @tr("Week");
-        key: "W";
+        // Tab switches views: the hint sits on the view Tab goes to.
+        key: App.view-day ? "Tab" : "";
         selected: !App.view-day;
         clicked => { App.open-week-view(); }
     }
@@ -69,7 +70,7 @@ export component ViewSwitch inherits Rectangle {
         x: Theme.rtl ? 3px : 3px + root.half;
         width: root.half;
         text: @tr("Day");
-        key: "D";
+        key: App.view-day ? "" : "Tab";
         selected: App.view-day;
         clicked => { App.open-day-view(); }
     }
@@ -455,6 +456,10 @@ export component CourseList inherits VerticalLayout {
 
 component StripDay inherits Rectangle {
     in property <int> slot;
+    // Its own ink background, used only while the highlight crossfades (see DayStrip).
+    in property <float> ink-share;
+    // 0 → 1 while a day that isn't normally in the strip appears; 1 → 0 while it leaves.
+    in property <float> shown: 1;
     property <DayInfo> d: App.window[slot];
     property <bool> selected: slot == App.day-slot;
     property <color> ink: selected ? Theme.on-accent : Theme.text;
@@ -463,9 +468,15 @@ component StripDay inherits Rectangle {
     border-radius: 9px;
     background: selected ? transparent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
     animate background { duration: Theme.fast; }
+    opacity: shown;
     accessible-role: button;
     accessible-label: Days.long(d.weekday) + " " + d.number;
 
+    Rectangle {
+        border-radius: 9px;
+        background: Theme.accent;
+        opacity: root.ink-share;
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.day-pick = root.slot == App.today-slot ? -1 : root.slot; }
@@ -504,14 +515,38 @@ component StripDay inherits Rectangle {
     }
 }
 
-// The study days, plus today when it isn't one (e.g. Friday), so you can see where you are.
-// One ink block slides behind the chosen day.
+// The study days, plus today when it isn't one (e.g. Friday), so you can see where you are,
+// plus the chosen day when it's neither (e.g. Saturday).
+// Between two days that are always in the strip, one ink block slides behind the chosen day.
+// When the chosen day joins or leaves the strip, the cells make room and the ink crossfades
+// instead: the old day fades out while the new one fades in.
 export component DayStrip inherits Rectangle {
     property <length> gap: 4px;
     height: 62px;
 
-    pure function shows(slot: int) -> bool {
+    // The day chosen before the current one (kept up to date in `changed`, not by a binding).
+    property <int> from-slot: -1;
+    property <bool> crossfade;
+    init => { from-slot = App.day-slot; }
+    changed day-slot => {
+        crossfade = !root.regular(from-slot) || !root.regular(day-slot);
+        if crossfade {
+            leaving = from-slot;
+            fade.start();
+        }
+        from-slot = day-slot;
+    }
+    property <int> day-slot: App.day-slot;
+    property <int> leaving: -1;
+    fade := Tween { length: Theme.motion ? 260ms : 120ms; }
+    property <bool> fading: fade.running && crossfade;
+
+    // Always in the strip: study days and today.
+    pure function regular(slot: int) -> bool {
         return slot >= 0 && slot < App.window.length && (App.window[slot].column >= 0 || slot == App.today-slot);
+    }
+    pure function shows(slot: int) -> bool {
+        return regular(slot) || slot == day-slot || (fading && slot == leaving);
     }
     // How many shown days come before `slot` (the window has at most 7 days).
     pure function rank(slot: int) -> int {
@@ -526,20 +561,24 @@ export component DayStrip inherits Rectangle {
         return Theme.rtl ? self.width - x - cell-w : x;
     }
 
+    // The sliding ink block. Hidden while crossfading; by the time the fade ends it has
+    // reached the new day, so it takes over without a jump.
     Rectangle {
-        x: root.cell-x(App.day-slot);
+        x: root.cell-x(root.day-slot);
         width: root.cell-w;
         border-radius: 9px;
         background: Theme.accent;
-        opacity: root.shows(App.day-slot) ? 1 : 0;
-        animate x { duration: Theme.move; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-        animate opacity { duration: Theme.fast; }
+        opacity: root.fading ? 0 : 1;
+        animate x, width { duration: Theme.move; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     }
     for d[slot] in App.window: StripDay {
         x: root.cell-x(slot);
         width: root.cell-w;
         slot: slot;
         visible: root.shows(slot);
+        animate x, width { duration: Theme.move; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        ink-share: !root.fading ? 0 : slot == root.day-slot ? fade.eased : slot == root.leaving ? 1 - fade.eased : 0;
+        shown: !root.fading || root.regular(slot) ? 1 : slot == root.day-slot ? fade.eased : slot == root.leaving ? 1 - fade.eased : 1;
     }
 }
 

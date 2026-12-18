@@ -25,7 +25,7 @@
 ## Features
 
 - 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, a live red line and time pill mark the current time, and the week's finished classes fade.
-- 📅 **Or one day at a time.** The Day view shows wide blocks with every detail; switch with W and D, step through days with the arrow keys.
+- 📅 **Or one day at a time.** The Day view shows wide blocks with every detail; switch with Tab, step through days with A and D or the arrow keys.
 - 🔔 **Reminders before class.** A notification or a ringing alarm, as early as you like, with snooze. Set it per course, or pause it for a day.
 - 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
 - ⏱️ **Now and next.** The Now card shows the class you're in with a countdown and what comes after, the next class, or a friendly "that's it for today".

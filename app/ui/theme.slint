@@ -105,8 +105,9 @@ export global Theme {
     out property <duration> move: motion ? medium : 0ms;
 
     // A single tap waits this long before opening the course popup, so a double-click
-    // only opens the editor.
-    out property <duration> tap-delay: 260ms;
+    // only opens the editor. Shorter than Windows' double-click time (500 ms): a slower
+    // second click still closes the popup and opens the editor.
+    out property <duration> tap-delay: 170ms;
     // The language-change card: how long it stays (shorter without animations).
     out property <duration> language-moment: motion ? 2000ms : 600ms;
 

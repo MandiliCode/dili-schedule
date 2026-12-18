@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+Polish, from notes on 0.4.2.
+
+### Added
+- "Are you sure?" before deleting a semester, and before the welcome tour replaces your courses with the sample or clears them. Each with a few friendly phrasings.
+- Saving a course with 0 credit hours asks first, with a silly line ("Free knowledge!").
+- A new course's class times drop onto their slots, one after another, right after you save it.
+- The welcome tour asks who's using the app (Male, Female, or… Other, which just gets teased) so its jokes sound right. It's never saved.
+- The time picker's numbers follow the mouse wheel: up goes up, down goes down.
+- A and D change the day in the Day view, like the arrow keys (also on an Arabic keyboard).
+
+### Changed
+- Tab switches between the Week and Day views (instead of W and D), at most twice a second. The hint on the switch shows where Tab goes.
+- The course code is two boxes: up to 4 letters (any language, always capitals) and up to 3 digits. Codes from earlier versions that don't fit still load and stay as they are.
+- The course popup opens sooner after a tap (170 ms instead of 260 ms); a slower double-click still closes it and opens the editor.
+- In the Day view's strip, a day that isn't normally there (e.g. Saturday) fades in when you go to it, and the selection crossfades instead of vanishing.
+- About credits the Fluent Emoji images (MIT License).
+
 ## [0.4.2] - 2026-12-18
 
 Polish and smooth motion, from feedback on 0.4.1.
@@ -138,7 +157,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.3.0...v0.4.0

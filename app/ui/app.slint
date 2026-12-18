@@ -19,7 +19,7 @@ import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, HideDialogView, Toast, Editor, NameDialog, HideDialog, MeetingDraft, EditorProblem } from "editor.slint";
+import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem } from "editor.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
 import { TimePicker, TimePickerView } from "picker.slint";
 import { SettingsSheet } from "settings.slint";
@@ -29,7 +29,7 @@ import { Tween } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, TimePicker, MeetingDraft, EditorProblem }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem }
 
 // The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
 // double-click it to go back to the default width.
@@ -98,12 +98,25 @@ export component AppWindow inherits Window {
     changed width => { update-width(); }
     changed side-w => { update-width(); }
 
+    // The drop-in of a just-added course plays once.
+    Timer {
+        interval: 2s;
+        running: App.fresh-course >= 0;
+        triggered => { App.fresh-course = -1; }
+    }
+
     // Tapping empty space closes the course popup.
     TouchArea {
         clicked => { App.picked = -1; }
     }
 
     // Keyboard: Escape closes the popup or toggles Settings, Ctrl+Z undoes, Ctrl+N adds a course.
+    property <bool> tab-cooling;
+    Timer {
+        interval: 500ms;
+        running: root.tab-cooling;
+        triggered => { root.tab-cooling = false; }
+    }
     keys := FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
@@ -119,20 +132,28 @@ export component AppWindow inherits Window {
                 App.new-course();
                 return accept;
             }
-            // W / D switch between the Week and Day views (also on an Arabic keyboard: ص / ي).
             if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !App.show-welcome && !App.settings-open {
-                if event.text == "w" || event.text == "W" || event.text == "ص" {
-                    App.open-week-view();
+                // Tab switches between the Week and Day views, at most once every half second.
+                if event.text == Key.Tab && !event.modifiers.shift {
+                    if !root.tab-cooling {
+                        root.tab-cooling = true;
+                        App.picked = -1;
+                        if App.view-day {
+                            App.open-week-view();
+                        } else {
+                            App.open-day-view();
+                        }
+                    }
                     return accept;
                 }
-                if event.text == "d" || event.text == "D" || event.text == "ي" {
-                    App.open-day-view();
-                    return accept;
-                }
-                // Day view: the arrow keys step through the days (mirrored for Arabic).
-                if App.show-day && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                // Day view: the arrow keys, or A / D, step through the days. They follow the
+                // screen (right = the day to the right), so in Arabic right goes back in time.
+                // On an Arabic keyboard A and D are ش and ي.
+                let left = event.text == Key.LeftArrow || event.text == "a" || event.text == "A" || event.text == "ش";
+                let right = event.text == Key.RightArrow || event.text == "d" || event.text == "D" || event.text == "ي";
+                if App.show-day && (left || right) {
                     App.picked = -1;
-                    App.step-day((event.text == Key.RightArrow) != Theme.rtl ? 1 : -1);
+                    App.step-day(right != Theme.rtl ? 1 : -1);
                     return accept;
                 }
             }
@@ -277,6 +298,19 @@ export component AppWindow inherits Window {
     Welcome {
         width: root.width;
         height: root.height;
+    }
+
+    // Above everything else, the welcome tour included.
+    ConfirmDialogView {
+        width: root.width;
+        height: root.height;
+        closed => {
+            if Editor.open {
+                course-editor.focus-keys();
+            } else if !App.show-welcome {
+                keys.focus();
+            }
+        }
     }
 
     LanguageMoment {

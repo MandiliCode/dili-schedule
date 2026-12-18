@@ -171,6 +171,72 @@ msgstr "‏اكتب السبب، مثلًا: بس اختبارات"
 msgid "Hide"
 msgstr "‏إخفاء"
 
+msgid "Delete {}?"
+msgstr "‏نحذف {}؟"
+
+msgid "Swap your courses for the sample?"
+msgstr "‏نبدّل موادك بالجدول التجريبي؟"
+
+msgid "Start with an empty schedule?"
+msgstr "‏نبدأ بجدول فاضي؟"
+
+msgid "Zero credit hours?"
+msgstr "‏صفر ساعات؟"
+
+msgid "Its courses go with it. You can still undo right after."
+msgstr "‏المواد اللي فيه بتنحذف معه. وتقدر تتراجع على طول بعدها."
+
+msgid "The whole semester, courses and all? If you change your mind, undo is right there."
+msgstr "‏الفصل كامل بمواده؟ لو غيّرت رأيك، التراجع موجود."
+
+msgid "Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case."
+msgstr "‏مع السلامة يا {}؟ المواد بعد بتمشي معه. التراجع موجود بعدها، احتياط."
+
+msgid "Your current courses will be replaced by the sample schedule. You can undo right after."
+msgstr "‏موادك الحالية بتتبدل بالجدول التجريبي. وتقدر تتراجع على طول بعدها."
+
+msgid "The sample moves in, your courses move out. Undo is right there if you need it."
+msgstr "‏التجريبي داخل وموادك طالعة. التراجع موجود لو احتجته."
+
+msgid "Just looking around? Your courses get replaced, but you can undo right after."
+msgstr "‏بس تتفرج؟ موادك بتتبدل، بس تقدر تتراجع على طول."
+
+msgid "Every course in this semester will be cleared. You can undo right after."
+msgstr "‏كل مواد هذا الفصل بتنمسح. وتقدر تتراجع على طول بعدها."
+
+msgid "A fresh start: all the courses in this semester go. Undo is right there if you need it."
+msgstr "‏بداية جديدة: كل مواد الفصل بتروح. التراجع موجود لو احتجته."
+
+msgid "Wiping the board clean? Your courses go, but you can undo right after."
+msgstr "‏بتمسح كل شي؟ موادك بتروح، بس تقدر تتراجع على طول."
+
+msgid "{} is worth 0 hours? Lucky you. Or is it a typo?"
+msgstr "‏{} بصفر ساعات؟ يا بختك. ولا غلطة كتابة؟"
+
+msgid "A course with no hours at all. Free knowledge! Save it like that?"
+msgstr "‏مادة بدون ولا ساعة. علم ببلاش! نحفظها كذا؟"
+
+msgid "0 hours for {}… sounds too good to be true. Save it anyway?"
+msgstr "‏صفر ساعات لـ {}… حلوة زيادة عشان تكون صدق. نحفظها كذا؟"
+
+msgid "Zero hours? Even the cafeteria counts for more. Sure about this?"
+msgstr "‏صفر ساعات؟ حتى الكافتيريا تحسب أكثر. أكيد كذا؟"
+
+msgid "Use the sample"
+msgstr "‏استخدم التجريبي"
+
+msgid "Clear it"
+msgstr "‏امسحها"
+
+msgid "Save anyway"
+msgstr "‏احفظها كذا"
+
+msgid "Fix it"
+msgstr "‏أعدّلها"
+
+msgid "Keep it"
+msgstr "‏خلّه"
+
 msgid "Deleted {}"
 msgstr "‏تم حذف {}"
 
@@ -504,6 +570,9 @@ msgstr "‏بلّغ عن مشكلة"
 msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
 msgstr "‏الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Arabic (رخصة SIL Open Font)"
 
+msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
+msgstr "‏الإيموجي: Fluent Emoji من Microsoft (رخصة MIT)"
+
 msgid "Week"
 msgstr "‏أسبوع"
 
@@ -747,6 +816,54 @@ msgstr "‏أسبوعك كله قدامك بنظرة وحدة. خلنا نجهز
 msgid "Choose your language"
 msgstr "‏اختر لغتك"
 
+msgid "Quick question: who's using this?"
+msgstr "‏سؤال سريع: مين معنا؟"
+
+msgid "It's only so the jokes sound right. We don't save it anywhere."
+msgstr "‏بس عشان السوالف تضبط. ما نحفظه في أي مكان."
+
+msgid "Male"
+msgstr "‏ذكر"
+
+msgid "Female"
+msgstr "‏أنثى"
+
+msgid "Nice to meet you, champ."
+msgstr "‏تشرفنا يا بطل."
+
+msgid "Got it. Let's make this week legendary, bro."
+msgstr "‏تمام. يلا نخلي أسبوعك أسطوري يا وحش."
+
+msgid "A fine gentleman. Let's get you organized."
+msgstr "‏رجّال محترم. يلا نرتب أمورك."
+
+msgid "Nice to meet you, queen."
+msgstr "‏تشرفنا يا بطلة."
+
+msgid "Got it. Let's make this week legendary, girl."
+msgstr "‏تمام. يلا نخلي أسبوعك أسطوري يا قمر."
+
+msgid "A fine lady. Let's get you organized."
+msgstr "‏بنت محترمة. يلا نرتب أمورك."
+
+msgid "Other? What are you, an alien?"
+msgstr "‏شي ثاني؟ وش أنت، كائن فضائي؟"
+
+msgid "Nope. Aliens don't go to university. Try again."
+msgstr "‏لا لا، الفضائيين ما يدرسون جامعة. مرة ثانية."
+
+msgid "Earth people only, sorry. Male or female?"
+msgstr "‏أهل الأرض بس، معليش. ذكر ولا أنثى؟"
+
+msgid "Still you? Beep boop. Male or female, please."
+msgstr "‏بعدك؟ بيب بوب. ذكر ولا أنثى لو سمحت."
+
+msgid "We checked: no classes on Mars. Pick again."
+msgstr "‏شيّكنا: ما فيه محاضرات في المريخ. يلا مرة ثانية."
+
+msgid "Pick one first. It's just for the jokes, promise."
+msgstr "‏واحد منهم أول، بس عشان السوالف والله."
+
 msgid "Make it yours"
 msgstr "‏خلّه على ذوقك"
 
@@ -789,6 +906,12 @@ msgstr "‏بضيف موادي بنفسي"
 msgid "You're all set!"
 msgstr "‏كل شي جاهز!"
 
+msgid "Go get 'em, champ!"
+msgstr "‏يلا يا بطل، انطلق!"
+
+msgid "Go get 'em, queen!"
+msgstr "‏يلا يا بطلة، انطلقي!"
+
 msgid "Tap any class, or a course in the side panel, to see its details and edit it."
 msgstr "‏اضغط على أي محاضرة، أو على مادة في اللوحة الجانبية، عشان تشوف تفاصيلها وتعدّلها."
 
@@ -798,8 +921,8 @@ msgstr "‏اضغط مطوّل على المحاضرة عشان تنقلها، �
 msgid "Double-click an empty spot to add a course at that time."
 msgstr "‏اضغط مرتين على أي مكان فاضي عشان تضيف مادة في هذا الوقت."
 
-msgid "Press W for the whole week, D for one day at a time."
-msgstr "‏اضغط W عشان تشوف الأسبوع كامل، و D عشان تشوف يوم واحد."
+msgid "Press Tab to switch between the week and one day at a time. In the Day view, A and D (or the arrow keys) change the day."
+msgstr "‏اضغط Tab عشان تتنقل بين الأسبوع واليوم الواحد. وفي عرض اليوم، A و D (أو الأسهم) تغيّر اليوم."
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "‏غلطت؟ اضغط «تراجع» أو Ctrl+Z."

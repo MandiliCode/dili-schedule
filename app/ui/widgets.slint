@@ -280,6 +280,12 @@ export component TextField inherits Rectangle {
     out property <bool> has-focus: input.has-focus;
     // Takes the keyboard focus whenever this turns true (e.g. bind it to "dialog is open").
     in property <bool> autofocus;
+    // Also when the field is created while it should already have the focus (inside an `if`).
+    init => {
+        if autofocus {
+            focus-field();
+        }
+    }
     changed autofocus => {
         if autofocus {
             focus-field();

@@ -102,6 +102,7 @@ export component NumberBlock inherits VerticalLayout {
     callback typed(int);             // a number was typed and confirmed
     callback finished-typing();      // the typing box closed (give the keyboard back)
     property <bool> editing;
+    property <length> wheel;   // mouse wheel amount not used yet
     spacing: 4px;
     alignment: center;
 
@@ -123,6 +124,19 @@ export component NumberBlock inherits VerticalLayout {
         if !root.editing: TouchArea {
             mouse-cursor: MouseCursor.text;
             clicked => { root.editing = true; }
+            // The mouse wheel steps the number: up = up, down = down.
+            // One wheel notch is 60 px; touchpads send smaller amounts, which add up.
+            scroll-event(e) => {
+                root.wheel += e.delta-y;
+                if root.wheel >= 60px {
+                    root.wheel = 0;
+                    root.step(1);
+                } else if root.wheel <= -60px {
+                    root.wheel = 0;
+                    root.step(-1);
+                }
+                accept
+            }
         }
         if root.editing: input := TextInput {
             width: parent.width - 8px;

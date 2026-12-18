@@ -78,11 +78,29 @@ Guiding rule from here on: easy configuration over typing.
 
 Guiding rule from here on: smooth animations everywhere (subtle, mirrored for Arabic, following Windows' setting).
 
-## M5 — v0.5: Week tweaks
+## M5 — v0.5: Polish, look and feel, week tweaks
 
+Split into three small releases, so each part can be tried on its own.
+
+### v0.5.0: Polish
+- [ ] Day view strip: the chosen day fades in and out when it isn't normally in the strip (e.g. Saturday)
+- [ ] The course popup opens sooner after a tap (double-click still opens only the editor)
+- [ ] "Are you sure?" before deleting a semester or replacing / clearing the schedule from the welcome tour
+- [ ] A new course's class times drop onto the timetable after saving
+- [ ] Welcome tour: "who's using this?" (Male / Female / Other) for the silly lines only, never saved
+- [ ] Course code as two boxes: letters (up to 4, capitals, any language) and digits (up to 3); older codes still load
+- [ ] Time picker: the mouse wheel changes the number
+- [ ] Keys: A / D change the day like the arrow keys; Tab switches Week / Day
+- [ ] Saving a course with 0 credit hours asks first, with a silly line
+
+### v0.5.1: Look and feel
+- [ ] Colour wheel for custom course colours, and brighter default colours
+- [ ] A small tilt when picking up a class and while moving it between days
+- [ ] Optional emoji per course (bundled Fluent Emoji images, curated picker)
+
+### v0.5.2: Week tweaks
 - [ ] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)
 - [ ] Clash warning while dragging, plus a short sound and a "Keep both / Undo" toast on drop or save
-- [ ] Optional emoji per course (bundled Fluent Emoji images, curated picker)
 
 ## M6 — v0.6: Sounds and fun
 

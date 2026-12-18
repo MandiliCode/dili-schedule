@@ -5,12 +5,14 @@
 
 #![forbid(unsafe_code)]
 
+mod code;
 mod edit;
 mod model;
 mod reminders;
 mod schedule;
 mod time;
 
+pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
 pub use edit::CourseProblem;
 pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule, Semester, Semesters};
 pub use reminders::{DueReminder, due_reminders};

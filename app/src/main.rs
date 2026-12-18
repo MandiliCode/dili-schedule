@@ -46,6 +46,8 @@ struct Options {
     size: Option<(f32, f32)>,
     /// Behave as if Windows' "Animation effects" were off.
     reduce_motion: bool,
+    /// Show an "are you sure?" dialog: semester, sample, clear or zero (screenshots).
+    confirm: Option<String>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -66,6 +68,7 @@ fn parse_options() -> Result<Options, String> {
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--day-view" => o.day_view = true,
             "--reduce-motion" => o.reduce_motion = true,
+            "--confirm" => o.confirm = Some(value()?),
             "--hide-course" => o.hide_course = Some(value()?.parse().map_err(|_| "bad --hide-course")?),
             "--hide-dialog" => o.hide_dialog = Some(value()?.parse().map_err(|_| "bad --hide-dialog")?),
             "--size" => {
@@ -176,6 +179,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if options.day_view {
         app.invoke_open_day_view();
+    }
+    if let Some(kind) = &options.confirm {
+        let kind = match kind.as_str() {
+            "semester" => ConfirmKind::DeleteSemester,
+            "sample" => ConfirmKind::LoadSample,
+            "clear" => ConfirmKind::Clear,
+            "zero" => ConfirmKind::ZeroHours,
+            _ => return Err("--confirm expects semester, sample, clear or zero".into()),
+        };
+        let subject = match kind {
+            ConfirmKind::DeleteSemester => app.get_semesters().row_data(0).map(|s| s.name).unwrap_or_default(),
+            ConfirmKind::ZeroHours => app.get_courses().row_data(0).map(|c| c.code).unwrap_or_default(),
+            _ => Default::default(),
+        };
+        ui.global::<Confirm>().invoke_ask(kind, subject, 0);
     }
 
     // Blocks pop in one by one when the app opens; after that, changes just fade in.

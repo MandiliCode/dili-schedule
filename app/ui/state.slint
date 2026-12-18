@@ -195,6 +195,9 @@ export global App {
     in-out property <bool> anchor-below;  // open under the anchor (chips) instead of beside it (blocks)
 
     in property <bool> intro: true;      // true just after start: blocks pop in one by one
+    // A course that was just added: its class times drop onto the timetable. -1 = none.
+    // Set by Rust right before the blocks are rebuilt; cleared by the window after a moment.
+    in-out property <int> fresh-course: -1;
     in-out property <bool> block-pressed;  // a class block is being dragged (stops the grid from scrolling)
     in property <int> demo-block: -1;    // screenshots: show the hold ring and tooltip on this block
 

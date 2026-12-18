@@ -22,6 +22,12 @@ export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time,
 export global Editor {
     in-out property <bool> open;
     in property <bool> is-new;
+    // The code as two boxes: up to 4 letters and up to 3 digits ("CS" + "201").
+    in-out property <string> code-letters;
+    in-out property <string> code-digits;
+    // An older code that doesn't fit the boxes ("CS-201L") is shown as it is in one box,
+    // in `code`. Emptying that box switches to the two boxes.
+    in-out property <bool> code-legacy;
     in-out property <string> code;
     in-out property <string> name;
     in-out property <string> crn;
@@ -42,6 +48,8 @@ export global Editor {
     in-out property <int> flash-row: -1;
     // True a moment after the editor opened: from then on, added rows and chips slide in.
     in-out property <bool> settled;
+    // The student already said yes to saving with 0 credit hours (reset when the editor opens).
+    in-out property <bool> zero-hours-ok;
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -54,6 +62,7 @@ export global Editor {
     in property <string> clash-time;
 
     callback field-changed();
+    callback code-typed();   // cleans the two code boxes (letters only / digits only)
     callback set-day(int /* meeting */, int /* weekday */, bool);
     callback set-start(int, string);
     callback set-end(int, string);
@@ -72,6 +81,39 @@ export global NameDialog {
     in-out property <string> name;
     in-out property <bool> copy-courses;
     callback confirm();
+}
+
+// "Are you sure?" before something big: deleting a semester, replacing or clearing the
+// schedule from the welcome tour, or saving a course with 0 credit hours.
+export enum ConfirmKind { none, delete-semester, load-sample, clear, zero-hours }
+
+export global Confirm {
+    in-out property <bool> open;
+    in-out property <ConfirmKind> kind;
+    in-out property <string> subject;  // the semester's name or the course code
+    in-out property <int> index;       // the semester to delete
+    in-out property <int> variant;     // picks one of several phrasings
+
+    public function ask(what: ConfirmKind, about: string, i: int) {
+        kind = what;
+        subject = about;
+        index = i;
+        variant += 1;
+        open = true;
+    }
+    public function yes() {
+        open = false;
+        if kind == ConfirmKind.delete-semester {
+            App.delete-semester(index);
+        } else if kind == ConfirmKind.load-sample {
+            App.finish-welcome(1);
+        } else if kind == ConfirmKind.clear {
+            App.finish-welcome(2);
+        } else if kind == ConfirmKind.zero-hours {
+            Editor.zero-hours-ok = true;
+            Editor.save();
+        }
+    }
 }
 
 // "Hide CS 201 for now?" with an optional reason.
@@ -532,6 +574,50 @@ component SaveButton inherits Rectangle {
     }
 }
 
+// Course code: a letters box (up to 4, in capitals) and a digits box (up to 3), kept in
+// this order in Arabic too, like the code is written. An older code that doesn't fit stays
+// in one plain box. All three always exist (only one way is visible), so the keyboard
+// focus can move to the right one when the editor opens.
+component CodeInput inherits HorizontalLayout {
+    property <bool> invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
+    spacing: 6px;
+    if Editor.code-legacy: TextField {
+        autofocus: Editor.open;
+        text <=> Editor.code;
+        mono: true;
+        align: left;
+        invalid: root.invalid;
+        edited(t) => {
+            if t == "" {
+                Editor.code-legacy = false;
+            }
+            Editor.field-changed();
+        }
+        accepted => { Editor.save(); }
+    }
+    if !Editor.code-legacy: TextField {
+        width: 76px;
+        autofocus: Editor.open;
+        text <=> Editor.code-letters;
+        placeholder: "CS";
+        mono: true;
+        align: center;
+        invalid: root.invalid;
+        edited => { Editor.code-typed(); }
+        accepted => { Editor.save(); }
+    }
+    if !Editor.code-legacy: TextField {
+        width: 58px;
+        text <=> Editor.code-digits;
+        placeholder: "201";
+        mono: true;
+        align: center;
+        invalid: root.invalid;
+        edited => { Editor.code-typed(); }
+        accepted => { Editor.save(); }
+    }
+}
+
 export component CourseEditor inherits Dialog {
     open: Editor.open;
     dialog-width: 560px;
@@ -578,16 +664,8 @@ export component CourseEditor inherits Dialog {
                 spacing: 12px;
                 Field {
                     label: @tr("Code");
-                    width: 124px;
-                    TextField {
-                        autofocus: Editor.open;
-                        text <=> Editor.code;
-                        placeholder: "CS 201";
-                        mono: true;
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
-                    }
+                    width: 140px;
+                    CodeInput { }
                 }
                 Field {
                     label: @tr("Course name");
@@ -614,17 +692,8 @@ export component CourseEditor inherits Dialog {
                 }
                 Field {
                     label: @tr("Code");
-                    width: 124px;
-                    TextField {
-                        autofocus: Editor.open;
-                        text <=> Editor.code;
-                        placeholder: "CS 201";
-                        mono: true;
-                        align: left;
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-code;
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
-                    }
+                    width: 140px;
+                    CodeInput { }
                 }
             }
 
@@ -876,6 +945,78 @@ export component HideDialogView inherits Dialog {
         if Theme.rtl: Button { primary: true; icon: Icons.eye-off; text: @tr("Hide"); clicked => { HideDialog.confirm(); } }
         Button { text: @tr("Cancel"); clicked => { HideDialog.open = false; } }
         if !Theme.rtl: Button { primary: true; icon: Icons.eye-off; text: @tr("Hide"); clicked => { HideDialog.confirm(); } }
+    }
+}
+
+// The "are you sure?" dialog.
+export component ConfirmDialogView inherits Dialog {
+    open: Confirm.open;
+    dialog-width: 440px;
+    dismissed => { Confirm.open = false; }
+    save-key => { Confirm.yes(); }
+    callback closed();
+    property <bool> is-open: Confirm.open;
+    changed is-open => {
+        if is-open {
+            self.focus-keys();
+        } else {
+            root.closed();
+        }
+    }
+
+    property <ConfirmKind> k: Confirm.kind;
+    property <string> s: Confirm.subject;
+    property <int> v: Confirm.variant;
+    property <bool> danger: k != ConfirmKind.zero-hours;
+    property <string> title: k == ConfirmKind.delete-semester ? @tr("Delete {}?", s)
+        : k == ConfirmKind.load-sample ? @tr("Swap your courses for the sample?")
+        : k == ConfirmKind.clear ? @tr("Start with an empty schedule?")
+        : @tr("Zero credit hours?");
+    property <string> body: k == ConfirmKind.delete-semester
+        ? [@tr("Its courses go with it. You can still undo right after."),
+           @tr("The whole semester, courses and all? If you change your mind, undo is right there."),
+           @tr("Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case.", s)][Math.mod(v, 3)]
+        : k == ConfirmKind.load-sample
+        ? [@tr("Your current courses will be replaced by the sample schedule. You can undo right after."),
+           @tr("The sample moves in, your courses move out. Undo is right there if you need it."),
+           @tr("Just looking around? Your courses get replaced, but you can undo right after.")][Math.mod(v, 3)]
+        : k == ConfirmKind.clear
+        ? [@tr("Every course in this semester will be cleared. You can undo right after."),
+           @tr("A fresh start: all the courses in this semester go. Undo is right there if you need it."),
+           @tr("Wiping the board clean? Your courses go, but you can undo right after.")][Math.mod(v, 3)]
+        : [@tr("{} is worth 0 hours? Lucky you. Or is it a typo?", s),
+           @tr("A course with no hours at all. Free knowledge! Save it like that?"),
+           @tr("0 hours for {}… sounds too good to be true. Save it anyway?", s),
+           @tr("Zero hours? Even the cafeteria counts for more. Sure about this?")][Math.mod(v, 4)];
+    property <string> yes-text: k == ConfirmKind.delete-semester ? @tr("Delete")
+        : k == ConfirmKind.load-sample ? @tr("Use the sample")
+        : k == ConfirmKind.clear ? @tr("Clear it")
+        : @tr("Save anyway");
+    property <string> no-text: k == ConfirmKind.zero-hours ? @tr("Fix it") : @tr("Keep it");
+
+    DialogHeader {
+        title: root.title;
+        close => { Confirm.open = false; }
+    }
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 4px;
+        Label {
+            text: root.body;
+            color: Theme.text-2;
+            font-size: 13.5px;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        padding: 22px;
+        padding-top: 20px;
+        spacing: 10px;
+        alignment: Theme.rtl ? start : end;
+        if Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
+        Button { text: root.no-text; clicked => { Confirm.open = false; } }
+        if !Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
     }
 }
 

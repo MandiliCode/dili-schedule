@@ -1,9 +1,11 @@
-// First-run welcome tour: language → appearance → study week & starting schedule → done.
+// First-run welcome tour: language → who's using it (for the jokes) → appearance →
+// study week & starting schedule → done.
 // Every choice applies immediately, so the tour itself switches language and theme live.
 
 import { Theme, ThemeChoice } from "theme.slint";
 import { App } from "state.slint";
-import { Icon, Icons, Button, Segmented, ChoiceCard, Label } from "widgets.slint";
+import { Confirm, ConfirmKind } from "editor.slint";
+import { Icon, Icons, Button, Segmented, ChoiceCard, Label, Tween } from "widgets.slint";
 
 // A tiny window drawing used on the theme cards.
 component ThemePreview inherits Rectangle {
@@ -76,6 +78,31 @@ component Tip inherits HorizontalLayout {
 }
 
 
+// Male / Female / Other with a big emoji. Only used for the tour's silly lines, never saved.
+component GenderCard inherits ChoiceCard {
+    in property <image> emoji;
+    // Shakes its head (Other can't really be picked).
+    public function wiggle() {
+        shake.start();
+    }
+    shake := Tween { length: 420ms; }
+    property <length> offset: shake.running && Theme.motion ? sin(shake.progress * 1080deg) * 7px * (1 - shake.progress) : 0px;
+    property <float> bounce: root.selected ? 1 : 0;
+    animate bounce { duration: 480ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    height: 128px;
+
+    Rectangle {
+        height: 52px;
+        Image {
+            source: root.emoji;
+            width: 48px;
+            height: 48px;
+            x: (parent.width - self.width) / 2 + root.offset;
+            y: 4px - (Theme.motion ? 6px * root.bounce : 0px);
+        }
+    }
+}
+
 component BackButton inherits VerticalLayout {
     in-out property <int> step;
     alignment: center;
@@ -94,14 +121,25 @@ component NextButton inherits VerticalLayout {
     in-out property <int> step;
     in property <int> last-step;
     in property <int> start-choice;
+    // The "who's using this?" page needs a pick before moving on.
+    in property <int> gender-step;
+    in property <int> gender;
+    callback nudge();
     alignment: center;
     width: 190px;
     Button {
         primary: true;
         text: root.step == root.last-step ? @tr("Open my schedule") : @tr("Next");
         clicked => {
-            if root.step < root.last-step {
+            if root.step == root.gender-step && root.gender == 0 {
+                root.nudge();
+            } else if root.step < root.last-step {
                 root.step += 1;
+            } else if root.start-choice == 1 && App.courses.length > 0 {
+                // Replacing or clearing courses that are already there: ask first.
+                Confirm.ask(ConfirmKind.load-sample, "", -1);
+            } else if root.start-choice == 2 && App.courses.length > 0 {
+                Confirm.ask(ConfirmKind.clear, "", -1);
             } else {
                 App.finish-welcome(root.start-choice);
             }
@@ -113,13 +151,28 @@ export component Welcome inherits Rectangle {
     in-out property <int> step <=> App.welcome-step;
     // 0 = keep current schedule, 1 = sample, 2 = empty
     in-out property <int> start-choice: App.courses.length > 0 ? 0 : 1;
-    property <int> last-step: 3;
+    property <int> last-step: 4;
+
+    // Who's using this: 0 not picked yet, 1 male, 2 female. Only for the silly lines,
+    // never saved. "Other" can't really be picked: it just gets teased.
+    property <int> gender-step: 1;
+    property <int> gender;
+    // The line under the cards: 0 none, 1 male, 2 female, 3 other, 4 "pick one first".
+    property <int> reaction;
+    property <int> reaction-count;   // picks the phrasing, so tapping again says something new
+    function react(kind: int) {
+        // The first tap on a choice gets its first line; tapping it again moves on.
+        reaction-count = kind == reaction ? reaction-count + 1 : 0;
+        reaction = kind;
+    }
 
     property <bool> active: App.show-welcome;
     changed active => {
         if active {
             step = 0;
             start-choice = App.courses.length > 0 ? 0 : 1;
+            gender = 0;
+            reaction = 0;
         }
     }
 
@@ -187,9 +240,53 @@ export component Welcome inherits Rectangle {
                 }
             }
 
-            // 2. Appearance
+            // 2. Who's using this (for the jokes only)
             Page {
                 index: 1;
+                step: root.step;
+                heading: @tr("Quick question: who's using this?");
+                intro: @tr("It's only so the jokes sound right. We don't save it anywhere.");
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    for kind in Theme.rtl ? [3, 2, 1] : [1, 2, 3]: gender-card := GenderCard {
+                        width: (parent.width - 20px) / 3;
+                        title: kind == 1 ? @tr("Male") : kind == 2 ? @tr("Female") : @tr("Other");
+                        emoji: kind == 1 ? @image-url("emoji/1f468.svg") : kind == 2 ? @image-url("emoji/1f469.svg") : @image-url("emoji/1f47d.svg");
+                        selected: root.gender == kind;
+                        clicked => {
+                            if kind == 3 {
+                                root.gender = 0;
+                                gender-card.wiggle();
+                            } else {
+                                root.gender = kind;
+                            }
+                            root.react(kind);
+                        }
+                    }
+                }
+                Label {
+                    property <int> n: root.reaction-count;
+                    text: root.reaction == 1
+                        ? [@tr("Nice to meet you, champ."), @tr("Got it. Let's make this week legendary, bro."), @tr("A fine gentleman. Let's get you organized.")][Math.mod(n, 3)]
+                        : root.reaction == 2
+                        ? [@tr("Nice to meet you, queen."), @tr("Got it. Let's make this week legendary, girl."), @tr("A fine lady. Let's get you organized.")][Math.mod(n, 3)]
+                        : root.reaction == 3
+                        ? [@tr("Other? What are you, an alien?"), @tr("Nope. Aliens don't go to university. Try again."), @tr("Earth people only, sorry. Male or female?"),
+                           @tr("Still you? Beep boop. Male or female, please."), @tr("We checked: no classes on Mars. Pick again.")][Math.mod(n, 5)]
+                        : root.reaction == 4 ? @tr("Pick one first. It's just for the jokes, promise.")
+                        : " ";
+                    color: root.reaction >= 3 ? Theme.now : Theme.text-2;
+                    font-size: 14px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            // 3. Appearance
+            Page {
+                index: 2;
                 step: root.step;
                 heading: @tr("Make it yours");
                 intro: @tr("Pick a look. You can change it any time in Settings.");
@@ -213,9 +310,9 @@ export component Welcome inherits Rectangle {
                 }
             }
 
-            // 3. Week + starting schedule
+            // 4. Week + starting schedule
             Page {
-                index: 2;
+                index: 3;
                 step: root.step;
                 heading: @tr("Your study week");
                 intro: @tr("Which days do you have classes?");
@@ -249,23 +346,23 @@ export component Welcome inherits Rectangle {
                 }
             }
 
-            // 4. Done
+            // 5. Done
             Page {
-                index: 3;
+                index: 4;
                 step: root.step;
                 heading: @tr("You're all set!");
-                intro: "";
+                intro: root.gender == 1 ? @tr("Go get 'em, champ!") : root.gender == 2 ? @tr("Go get 'em, queen!") : "";
 
                 HorizontalLayout {
                     alignment: center;
                     height: 96px;
                     Rectangle {
-                        width: root.step == 3 ? 84px : 40px;
+                        width: root.step == root.last-step ? 84px : 40px;
                         height: self.width;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.width / 2;
                         background: Theme.accent;
-                        opacity: root.step == 3 ? 1 : 0;
+                        opacity: root.step == root.last-step ? 1 : 0;
                         animate width { duration: 600ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
                         animate opacity { duration: Theme.medium; }
                         Icon { commands: Icons.check; color: Theme.on-accent; width: parent.width * 0.5; height: self.width; stroke-width: 2.6px; }
@@ -276,7 +373,7 @@ export component Welcome inherits Rectangle {
                     Tip { text: @tr("Tap any class, or a course in the side panel, to see its details and edit it."); }
                     Tip { text: @tr("Hold a class for a moment to move it, or hold its bottom edge to change when it ends."); }
                     Tip { text: @tr("Double-click an empty spot to add a course at that time."); }
-                    Tip { text: @tr("Press W for the whole week, D for one day at a time."); }
+                    Tip { text: @tr("Press Tab to switch between the week and one day at a time. In the Day view, A and D (or the arrow keys) change the day."); }
                     Tip { text: @tr("Made a mistake? Press Undo, or Ctrl+Z."); }
                 }
             }
@@ -291,7 +388,14 @@ export component Welcome inherits Rectangle {
             spacing: 12px;
 
             if !Theme.rtl: BackButton { step <=> root.step; }
-            if Theme.rtl: NextButton { step <=> root.step; last-step: root.last-step; start-choice: root.start-choice; }
+            if Theme.rtl: NextButton {
+                step <=> root.step;
+                last-step: root.last-step;
+                start-choice: root.start-choice;
+                gender-step: root.gender-step;
+                gender: root.gender;
+                nudge => { root.react(4); }
+            }
 
             HorizontalLayout {
                 alignment: center;
@@ -308,7 +412,14 @@ export component Welcome inherits Rectangle {
                 }
             }
 
-            if !Theme.rtl: NextButton { step <=> root.step; last-step: root.last-step; start-choice: root.start-choice; }
+            if !Theme.rtl: NextButton {
+                step <=> root.step;
+                last-step: root.last-step;
+                start-choice: root.start-choice;
+                gender-step: root.gender-step;
+                gender: root.gender;
+                nudge => { root.react(4); }
+            }
             if Theme.rtl: BackButton { step <=> root.step; }
         }
     }
