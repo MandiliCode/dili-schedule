@@ -98,15 +98,21 @@ Split into two releases, so each part can be tried on its own.
 - [x] Optional emoji per course (100 bundled Fluent Emoji images, picker in the editor)
 - [x] A small tilt when picking up a class, and a lean while moving it between days
 - [x] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)
-- [x] Clash warning: red outline while dragging over another class, "Keep both / Undo" toast after a drop or save (a sound comes with v0.6's sounds)
+- [x] Clash warning: red outline while dragging over another class, "Keep both / Undo" toast after a drop or save (the sound came in v0.6)
 - [x] Friendly notes in the editor: a colour another course already wears, more than 21 credit hours
 - [x] Credit hours start at 0; welcome tour's ♂ / ♀ symbols and phrases that move on with every tap
 
-## M6 — v0.6: Sounds and fun
+## M6 — v0.6: Sounds and fun ✅
 
-- [ ] Custom sounds for reminders and alarms (built-in or your own MP3/WAV), volume, preview
-- [ ] Short class started / ended animations with silly phrases (off switch, follows Windows' reduce-animations setting)
-- [ ] Emoji animations
+- [x] Custom sounds for reminders and alarms (built-in or your own MP3/WAV), volume, preview; alarms loop until dismissed
+- [x] Clash sound (once per drop or save, with an off switch)
+- [x] Short class started / ended moments with silly phrases, confetti after the last class (off switch, follows Windows' animation setting)
+- [x] Emoji animations: wiggle on hover, hop when the class starts, a reaction after a few quick taps in the details
+- [x] Springy, reactive motion everywhere: dragging tilts with the hand's speed and wobbles into place, buttons and chips press in, popups and panels settle with a soft bounce
+- [x] The side panel folds away smoothly on narrow windows; the course list rolls up
+- [x] Class block redesign: the layout adapts to the block's size, with a status corner (time left, cancelled, done, hidden, clash)
+- [x] Editor: click outside to close (asks first when something changed), a comment for courses over 3 credit hours
+- [x] The cancel message names the day when the course has other classes that week
 
 ## M7 — v0.7: Calendar, plans and checklist
 

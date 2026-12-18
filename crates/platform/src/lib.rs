@@ -40,8 +40,18 @@ pub struct Toast {
     pub actions: Vec<Action>,
 }
 
-/// Called with the `launch` or action argument when the user clicks a notification.
+/// Called with the `launch` or action argument when the user clicks a notification, and
+/// with [`DISMISSED`] followed by the notification's tag when it closes without a click.
 pub type OnActivated = Arc<dyn Fn(String) + Send + Sync>;
+
+/// Start of the argument [`OnActivated`] gets when a notification is closed without a click.
+pub const DISMISSED: &str = "dismissed|";
+
+/// Asks for a sound file (MP3 or WAV) with Windows' Open dialog. `None` if cancelled
+/// (always `None` on other systems).
+pub fn pick_sound_file(title: &str) -> Option<std::path::PathBuf> {
+    imp::pick_sound_file(title)
+}
 
 // The real thing on Windows; quiet stand-ins elsewhere (development and tests).
 #[cfg(not(windows))]

@@ -6,6 +6,45 @@ msgstr ""
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
+msgid "{} just started. You've got this!"
+msgstr "‏{} بدأت. قدها وقدود!"
+
+msgid "{} is on. Phones down, brain on."
+msgstr "‏{} بدأت. الجوال على جنب والمخ شغّال."
+
+msgid "Here we go: {}!"
+msgstr "‏يلا بسم الله: {}!"
+
+msgid "{} started. Sit somewhere good."
+msgstr "‏{} بدأت. اختر لك مكان زين."
+
+msgid "Showtime! {} is starting."
+msgstr "‏يلا الحين! {} تبدأ."
+
+msgid "{} is done. Nice!"
+msgstr "‏خلصت {}. كفو!"
+
+msgid "That's {} done. Stretch a bit."
+msgstr "‏{} خلصت. تمغّط شوي."
+
+msgid "{} is over. One step closer to the weekend."
+msgstr "‏خلصت {}. قربنا من الويكند خطوة."
+
+msgid "Done with {}. Water break?"
+msgstr "‏خلصنا من {}. نشرب موية؟"
+
+msgid "That's it for today! You're free!"
+msgstr "‏خلاص لليوم! أنت حر!"
+
+msgid "Last class done. Go home, champion!"
+msgstr "‏آخر محاضرة خلصت. روّح يا بطل!"
+
+msgid "Classes are over. The rest of the day is yours!"
+msgstr "‏المحاضرات خلصت. باقي اليوم لك!"
+
+msgid "Free! Go do something fun."
+msgstr "‏فاضي! روح سوّ شي ممتع."
+
 msgid "Undo"
 msgstr "‏تراجع"
 
@@ -120,6 +159,18 @@ msgstr "‏{} ساعة. سريرك بيشتاق لك."
 msgid "{} hours? Respect. Also, drink some water."
 msgstr "‏{} ساعة؟ احترامي. بس اشرب موية."
 
+msgid "Bro, {} hours? What will you even study?!"
+msgstr "‏يا رجال، {} ساعات؟ وش بتدرس فيها؟!"
+
+msgid "{} hours?! My egg sandwich is cheaper than that."
+msgstr "‏{} ساعات؟! ساندويتش البيض أرخص من كذا."
+
+msgid "{} hours for one course. Is it a course or a lifestyle?"
+msgstr "‏{} ساعات لمادة وحدة. مادة ولا أسلوب حياة؟"
+
+msgid "{} hours… hope the teacher is nice."
+msgstr "‏{} ساعات… الله يرزقك بدكتور طيب."
+
 msgid "Overlaps with {} on {} at {}"
 msgstr "‏تتعارض مع {} يوم {} الساعة {}"
 
@@ -225,6 +276,9 @@ msgstr "‏نبدّل موادك بالجدول التجريبي؟"
 msgid "Start with an empty schedule?"
 msgstr "‏نبدأ بجدول فاضي؟"
 
+msgid "Save your changes?"
+msgstr "‏تحفظ تعديلاتك؟"
+
 msgid "Zero credit hours?"
 msgstr "‏صفر ساعات؟"
 
@@ -255,6 +309,18 @@ msgstr "‏بداية جديدة: كل مواد الفصل بتروح. التر�
 msgid "Wiping the board clean? Your courses go, but you can undo right after."
 msgstr "‏بتمسح كل شي؟ موادك بتروح، بس تقدر تتراجع على طول."
 
+msgid "You changed a few things. Keep them or toss them?"
+msgstr "‏غيّرت كم شي. نخليها ولا نرميها؟"
+
+msgid "Leaving already? Your edits are still warm."
+msgstr "‏رايح بدري؟ تعديلاتك لسا دافية."
+
+msgid "Wait! You didn't save. Should I?"
+msgstr "‏لحظة! ما حفظت. أحفظ لك؟"
+
+msgid "Your changes are waving goodbye. Save them first?"
+msgstr "‏تعديلاتك تودّعك. نحفظها قبل؟"
+
 msgid "{} is worth 0 hours? Lucky you. Or is it a typo?"
 msgstr "‏{} بصفر ساعات؟ يا بختك. ولا غلطة كتابة؟"
 
@@ -279,8 +345,14 @@ msgstr "‏احفظها كذا"
 msgid "Fix it"
 msgstr "‏أعدّلها"
 
+msgid "Keep editing"
+msgstr "‏أكمل التعديل"
+
 msgid "Keep it"
 msgstr "‏خلّه"
+
+msgid "Discard"
+msgstr "‏لا تحفظ"
 
 msgid "Deleted {}"
 msgstr "‏تم حذف {}"
@@ -350,6 +422,15 @@ msgstr "‏ما فيه {} هالمرة. وقت فاضي!"
 
 msgid "Cancelled {} for this week"
 msgstr "‏ألغينا {} هالأسبوع"
+
+msgid "{}'s {} class is off. Enjoy!"
+msgstr "‏محاضرة {} يوم {} ملغية. استانس!"
+
+msgid "No {} on {} this week. Free time unlocked!"
+msgstr "‏ما فيه {} يوم {} هالأسبوع. وقت فراغ مفتوح!"
+
+msgid "{} is off on {}. The rest of the week stays as usual."
+msgstr "‏{} ملغية يوم {}. باقي الأسبوع مثل ما هو."
 
 msgid "{} is back on"
 msgstr "‏{} رجعت"
@@ -453,6 +534,21 @@ msgstr "‏رجّعها"
 msgid "Hide for now"
 msgstr "‏إخفاء مؤقت"
 
+msgid "Hey! That tickles."
+msgstr "‏هيه! تزغزغني."
+
+msgid "Okay okay, I'm awake!"
+msgstr "‏طيب طيب، صحيت!"
+
+msgid "Poke me again and I'm skipping class."
+msgstr "‏نقزني مرة ثانية وأطوّف المحاضرة."
+
+msgid "Easy, I'm fragile."
+msgstr "‏بشويش، أنا حساس."
+
+msgid "You really have nothing to study?"
+msgstr "‏صدق ما عندك شي تذاكره؟"
+
 msgid "Bring it back ({})"
 msgstr "‏رجّع المحاضرة ({})"
 
@@ -473,6 +569,42 @@ msgstr[2] "‏مادتين"
 msgstr[3] "‏{n} مواد"
 msgstr[4] "‏{n} مادة"
 msgstr[5] "‏{n} مادة"
+
+msgid "Chime"
+msgstr "‏رنّة"
+
+msgid "Pop"
+msgstr "‏فرقعة"
+
+msgid "Bell"
+msgstr "‏جرس"
+
+msgid "Marimba"
+msgstr "‏ماريمبا"
+
+msgid "Silent"
+msgstr "‏صامت"
+
+msgid "Your own file"
+msgstr "‏ملفك الخاص"
+
+msgid "Classic"
+msgstr "‏كلاسيكي"
+
+msgid "Rising"
+msgstr "‏متصاعد"
+
+msgid "Pulse"
+msgstr "‏نبض"
+
+msgid "Bells"
+msgstr "‏أجراس"
+
+msgid "Stop"
+msgstr "‏إيقاف"
+
+msgid "Play"
+msgstr "‏تشغيل"
 
 msgid "LANGUAGE"
 msgstr "‏اللغة"
@@ -528,29 +660,23 @@ msgstr "‏إشعار صغير مع صوت قصير."
 msgid "Stays on screen and rings until you snooze or dismiss it."
 msgstr "‏يظل على الشاشة ويرن لين تأجله أو تقفله."
 
-msgid "Sound"
-msgstr "‏الصوت"
+msgid "Sound (tap to hear it)"
+msgstr "‏الصوت (اضغط عشان تسمعه)"
 
-msgid "Default"
-msgstr "‏الافتراضي"
+msgid "Choose a file"
+msgstr "‏اختر ملف"
 
-msgid "Reminder"
-msgstr "‏تذكير"
+msgid "Change"
+msgstr "‏تغيير"
 
-msgid "Chime"
-msgstr "‏رنّة"
+msgid "No file chosen yet."
+msgstr "‏ما اخترت ملف للحين."
 
-msgid "Silent"
-msgstr "‏صامت"
+msgid "Volume"
+msgstr "‏مستوى الصوت"
 
-msgid "Beacon"
-msgstr "‏إشارة"
-
-msgid "Pulse"
-msgstr "‏نبض"
-
-msgid "Ring"
-msgstr "‏رنين"
+msgid "No speakers found, so reminders use Windows' own sound."
+msgstr "‏ما لقينا سماعات، فالتذكيرات تستخدم صوت ويندوز."
 
 msgid "Snooze for"
 msgstr "‏التأجيل لمدة"
@@ -572,6 +698,21 @@ msgstr "‏ويندوز مانع إشعارات Dili Schedule، فالتنبيه
 
 msgid "Open Windows notification settings"
 msgstr "‏افتح إعدادات الإشعارات في ويندوز"
+
+msgid "LITTLE EXTRAS"
+msgstr "‏لمسات حلوة"
+
+msgid "Class start and end moments"
+msgstr "‏لحظات بداية ونهاية المحاضرة"
+
+msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
+msgstr "‏رسالة قصيرة لما تبدأ محاضرة أو تخلص، وقصاصات ملونة بعد آخر وحدة. تنطفي إذا كانت تأثيرات الحركة في ويندوز مطفية."
+
+msgid "Sound effects"
+msgstr "‏مؤثرات صوتية"
+
+msgid "A little bonk when two classes clash."
+msgstr "‏طقّة صغيرة لما تتعارض محاضرتين."
 
 msgid "TIME FORMAT"
 msgstr "‏صيغة الوقت"
@@ -840,6 +981,9 @@ msgstr "‏{} بعد {} دقيقة. يلا تحرّك!"
 msgid "Snooze {} min"
 msgstr "‏أجّل {} دقيقة"
 
+msgid "Pick a sound (MP3 or WAV)"
+msgstr "‏اختر صوت (MP3 أو WAV)"
+
 msgid "This is how your reminders will look"
 msgstr "‏كذا بتطلع لك التنبيهات"
 
@@ -857,6 +1001,15 @@ msgstr "‏الحين: {} · تخلص الساعة {}"
 
 msgid "Next: {} · {} at {}"
 msgstr "‏الجاية: {} · {} الساعة {}"
+
+msgid "{}m"
+msgstr "‏{} د"
+
+msgid "{}m left"
+msgstr "‏باقي {} د"
+
+msgid "OFF"
+msgstr "‏ملغية"
 
 msgid "Tap for details · hold to move"
 msgstr "‏اضغط للتفاصيل · اضغط مطوّل للنقل"

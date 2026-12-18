@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, BlockView, CourseView } from "state.slint";
-import { Icon, Icons, Caps, Tween } from "widgets.slint";
+import { Icon, Icons, Caps, Tween, Spring, DashedLine, DashedColumn } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 
 // Ring that fills while a class is held, before dragging starts.
@@ -58,20 +58,77 @@ component Tooltip inherits Rectangle {
     }
 }
 
-// "CANCELLED" on a class called off this week.
-component CancelledBadge inherits Rectangle {
+// The corner of a class block says how it stands: a pill ("55m left", CANCELLED),
+// a tick for a finished class, a crossed eye for a hidden course, a red dot for a clash.
+// kind: 0 nothing, 1 time left, 2 cancelled, 3 done, 4 hidden, 5 clash.
+component BlockSlot inherits Rectangle {
+    in property <int> kind;
+    in property <string> text;
     in property <color> ink;
     in property <color> paper;
-    width: badge.preferred-width + 10px;
-    height: 16px;
-    border-radius: 4px;
-    background: ink;
-    badge := Text {
-        text: Words.caps(@tr("Cancelled"));
+    in property <length> pill-h: 16px;
+    in property <length> font-size: 9.5px;
+    in property <length> icon: 13px;
+    width: kind == 1 || kind == 2 ? label.preferred-width + 10px : kind == 3 || kind == 4 ? icon : kind == 5 ? 8px : 0px;
+    height: kind == 1 || kind == 2 ? pill-h : kind == 5 ? 8px : icon;
+    border-radius: kind == 5 ? 4px : 4px;
+    background: kind == 1 || kind == 2 ? ink : kind == 5 ? Theme.danger : transparent;
+    visible: kind > 0;
+    label := Text {
+        text: root.kind == 1 || root.kind == 2 ? root.text : "";
         color: root.paper;
-        font-size: Theme.rtl ? 10.5px : 9px;
-        font-weight: 700;
-        letter-spacing: Theme.rtl ? 0px : 0.6px;
+        font-family: Theme.rtl ? "" : Theme.mono;
+        font-size: Theme.rtl ? root.font-size + 1px : root.font-size;
+        font-weight: Theme.rtl ? 700 : 600;
+        letter-spacing: Theme.rtl || root.kind == 1 ? 0px : 0.5px;
+    }
+    if root.kind == 3: Icon { commands: Icons.check; color: root.ink; width: root.icon; height: root.icon; stroke-width: 2.6px; }
+    if root.kind == 4: Icon { commands: Icons.eye-off; color: root.ink; width: root.icon; height: root.icon; stroke-width: 2px; }
+}
+
+// Text with a line through it when `strike` is set (a cancelled class's time).
+component StrikeText inherits Text {
+    in property <bool> strike;
+    overflow: elide;
+    if root.strike: Rectangle {
+        x: Theme.rtl ? parent.width - self.width : 0;
+        y: parent.height / 2;
+        width: min(parent.width, parent.preferred-width);
+        height: 1px;
+        background: root.color;
+    }
+}
+
+// The pin and the room, small.
+component RoomLine inherits HorizontalLayout {
+    in property <string> room;
+    in property <color> ink;
+    in property <length> font-size: 11px;
+    in property <length> icon: 11px;
+    in property <int> weight: 600;
+    in property <float> fade: 1;
+    spacing: 3px;
+    alignment: Theme.rtl ? end : start;
+    if Theme.rtl: Text { text: root.room; color: root.ink; opacity: root.fade; font-size: root.font-size; font-weight: root.weight; overflow: elide; vertical-alignment: center; }
+    VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: root.ink; opacity: root.fade; width: root.icon; height: root.icon; stroke-width: 2.4px; } }
+    if !Theme.rtl: Text { text: root.room; color: root.ink; opacity: root.fade; font-size: root.font-size; font-weight: root.weight; overflow: elide; vertical-alignment: center; }
+}
+
+// A course's emoji that can wiggle (hover) and hop (class starts). `rot` and `hop` come
+// from springs in the block.
+component BlockEmoji inherits Rectangle {
+    in property <int> emoji;
+    in property <length> size: 13px;
+    in property <float> rot;
+    in property <float> hop;
+    width: size;
+    height: size;
+    Image {
+        source: Emoji.all[root.emoji];
+        width: root.size;
+        height: root.size;
+        y: root.hop * 1px;
+        transform-rotation: root.rot * 1deg;
     }
 }
 
@@ -114,10 +171,20 @@ component ClassBlock inherits Rectangle {
             drop.start();
         }
     }
+    // The class that was just dropped here: it lands with the swing it had in the hand
+    // and wobbles into place (no fade-in).
+    property <bool> landed;
     init => {
         appeared = true;
         if fresh {
             drop-waiting = true;
+        }
+        if App.landed-course == block.course && App.landed-column == block.column && App.landed-start == block.start
+            && animation-tick() - App.landed-at < 600ms {
+            landed = true;
+            App.landed-course = -1;
+            tilt.from(App.landed-tilt, App.landed-spin);
+            squish.from(1.05, -1.5);
         }
     }
     // 0 → 1 with a small overshoot at the end (ease-out-back).
@@ -130,11 +197,40 @@ component ClassBlock inherits Rectangle {
     property <bool> faded: block.hidden || block.cancelled;
     property <float> dim: dimmed ? 0.22 : block.hidden ? 0.3 : block.cancelled ? 0.55 : done && mode == 0 ? (Theme.dark ? 0.42 : 0.45) : 1;
     animate dim { duration: Theme.medium; }
-    property <length> lift: (ta.has-hover && mode == 0) || mode != 0 ? 2px : 0px;
-    animate lift { duration: Theme.fast; easing: ease-out; }
+
+    // ----- Springs: everything follows the hand with a bit of weight -----
+    // Hover lifts the block; pressing sinks it a touch; picking it up makes it a bit bigger.
+    lift := Spring { target: (ta.has-hover && root.mode == 0) || root.mode != 0 ? 2 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.02; }
+    squish := Spring {
+        target: root.mode != 0 ? 1.035 : root.holding && !root.faded ? 0.975 : 1;
+        stiffness: Theme.bounce-k;
+        damping: Theme.bounce-d;
+        precision: 0.0005;
+    }
+    // Where the block is while dragging: it chases the snapped spot (5 minutes, whole days).
+    follow-y := Spring { target: root.new-start - root.block.start; stiffness: Theme.quick-k; damping: Theme.quick-d - 4; precision: 0.05; }
+    follow-x := Spring { target: root.col-shift; stiffness: Theme.quick-k; damping: Theme.quick-d - 4; precision: 0.002; }
+    follow-len := Spring { target: (root.new-end - root.new-start) - root.length-min; stiffness: Theme.quick-k; damping: Theme.quick-d; precision: 0.05; }
+    // Tilt (degrees): a small lean once picked up, plus a lean that follows how fast the
+    // hand moves sideways. Let go and it wobbles back to straight.
+    tilt := Spring {
+        target: root.mode == 1 && Theme.motion ? root.hold-tilt + clamp(root.vx * 0.006, -9, 9) : 0;
+        stiffness: Theme.wobble-k;
+        damping: Theme.wobble-d;
+        precision: 0.01;
+    }
+    // The emoji: a wiggle when you hover the block, a hop when the class starts.
+    emoji-rot := Spring { target: 0; stiffness: Theme.wobble-k; damping: Theme.wobble-d + 2; precision: 0.05; }
+    emoji-hop := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 5; precision: 0.05; }
+    changed live => {
+        if live && Theme.motion {
+            emoji-hop.kick(-260);
+            squish.kick(1.2);
+        }
+    }
 
     // ----- Hold to drag -----
-    // Press and hold: a ring appears after 0.75 s and fills; at 2 s the class is picked up.
+    // Press and hold: a ring appears after 0.3 s and fills; at 1 s the class is picked up.
     // Holding near the bottom edge changes when it ends instead of moving it.
     // Moving the mouse before that cancels (so the grid can still scroll).
     property <bool> demo: root.index == App.demo-block;   // screenshots only
@@ -169,6 +265,10 @@ component ClassBlock inherits Rectangle {
             root.mode = root.hold-target;
             App.block-pressed = true;
             App.picked = -1;
+            if root.hold-target == 1 {
+                // Picked up: a little jolt, like lifting a card off the table.
+                tilt.kick(Theme.rtl ? -40 : 40);
+            }
         }
     }
 
@@ -199,14 +299,20 @@ component ClassBlock inherits Rectangle {
     property <bool> drag-clash: mode != 0
         && App.overlaps(block.course, block.meeting, block.column, block.column + col-shift, new-start, new-end);
 
-    // Tilt: a small lean once picked up (like lifting a card), plus a lean towards the way
-    // it's being moved between days. Only for moving, and only with animations on.
-    property <angle> hold-tilt: mode == 1 && Theme.motion ? (Theme.rtl ? -1.6deg : 1.6deg) : 0deg;
-    animate hold-tilt { duration: 320ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
-    property <angle> lean-raw;
-    property <duration> moved-at;
-    property <angle> lean: mode == 1 && Theme.motion && animation-tick() - moved-at < 120ms ? lean-raw : 0deg;
-    animate lean { duration: 200ms; easing: ease-out; }
+    // How fast the hand moves sideways (px/s), for the tilt. It dies down when the hand stops.
+    property <float> hold-tilt: Theme.rtl ? -1.6 : 1.6;
+    property <float> vx;
+    property <length> vx-mouse;
+    property <duration> vx-at;
+    Timer {
+        interval: 40ms;
+        running: root.mode == 1 && root.vx != 0;
+        triggered => {
+            if animation-tick() - root.vx-at > 60ms {
+                root.vx = abs(root.vx) < 20 ? 0 : root.vx * 0.45;
+            }
+        }
+    }
 
     function reset() {
         mode = 0;
@@ -214,11 +320,19 @@ component ClassBlock inherits Rectangle {
         ring-shown = false;
         dx = 0;
         dy = 0;
+        vx = 0;
         App.block-pressed = false;
     }
 
     function finish() {
         if mode != 0 && (new-start != block.start || new-end != block.end || col-shift != 0) {
+            // The block is rebuilt at its new place: hand over the swing so it lands with it.
+            App.landed-course = block.course;
+            App.landed-column = block.column + col-shift;
+            App.landed-start = new-start;
+            App.landed-tilt = tilt.value;
+            App.landed-spin = tilt.velocity - (Theme.rtl ? -60 : 60);
+            App.landed-at = animation-tick();
             root.moved(block.column + col-shift, new-start, new-end);
         }
         reset();
@@ -230,6 +344,9 @@ component ClassBlock inherits Rectangle {
     changed hovering => {
         if !hovering {
             tip-ready = false;
+        } else if course.emoji >= 0 && mode == 0 {
+            // The emoji wiggles hello.
+            emoji-rot.kick(Math.mod(index, 2) == 0 ? 320 : -320);
         }
     }
     Timer {
@@ -240,24 +357,43 @@ component ClassBlock inherits Rectangle {
     property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
-    opacity: pop * dim * day-fade * drop-fade;
+    opacity: (landed ? 1 : pop) * dim * day-fade * drop-fade;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
     accessible-action-default => { root.clicked(); }
 
     property <color> ink: Theme.ink(course.color);
+    property <color> paper: Theme.fill(course.color);
     property <TextHorizontalAlignment> start-align: Theme.rtl ? right : left;
-    property <string> time-text: mode != 0 ? App.format-time(new-start) + " – " + App.format-time(new-end) : block.time;
+
+    // ----- What the block shows, by size (see the class-block concept) -----
+    // Week: under 46 px one line; under 72 the name and one bottom line; under 118 a
+    // dashed tear line with the time and room on their own lines; taller: a bigger emoji,
+    // a two-line name and (from 150 px) the teacher. Narrow columns show only the start.
+    property <length> h: card.height;
+    property <int> tier: wide ? 4 : h < 46px ? 0 : h < 72px ? 1 : h < 118px ? 2 : 3;
+    property <bool> narrow: root.width < 112px;
+    property <int> slot: block.cancelled ? 2 : live ? 1 : block.hidden ? 4 : block.clash && mode == 0 ? 5 : done ? 3 : 0;
+    property <string> left-text: App.format-number(max(0, block.end - App.now-minutes));
+    property <string> slot-text: slot == 1
+        ? (wide ? @tr("{} min left", left-text) : narrow || tier == 0 ? @tr("{}m", left-text) : @tr("{}m left", left-text))
+        : slot == 2 ? (tier == 0 ? @tr("OFF") : Words.caps(@tr("Cancelled")))
+        : "";
+    // Week blocks leave out AM/PM ("11:00–12:15"); the Day view keeps it.
+    property <string> time-text: mode != 0
+        ? (wide ? App.format-time(new-start) + " – " + App.format-time(new-end)
+            : narrow ? App.format-clock(new-start) : App.format-clock(new-start) + "–" + App.format-clock(new-end))
+        : wide ? block.time : narrow ? block.start-short : block.time-short;
 
     card := Rectangle {
-        x: root.col-shift * root.col-w * (Theme.rtl ? -1 : 1);
-        y: (1 - root.pop) * 10px - (1 - root.drop-t) * 18px - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
-        transform-scale: 0.86 + 0.14 * root.drop-t;
-        transform-rotation: root.hold-tilt + root.lean;
+        x: follow-x.value * root.col-w * (Theme.rtl ? -1 : 1);
+        y: (1 - root.pop) * (root.landed ? 0px : 10px) - (1 - root.drop-t) * 18px - lift.value * 1px + follow-y.value / 60 * root.hour-h;
+        transform-scale: (0.86 + 0.14 * root.drop-t) * squish.value;
+        transform-rotation: tilt.value * 1deg;
         width: parent.width;
-        height: parent.height + ((root.new-end - root.new-start) - root.length-min) / 60 * root.hour-h;
+        height: parent.height + follow-len.value / 60 * root.hour-h;
         border-radius: root.wide ? 10px : Theme.radius-block;
-        background: Theme.fill(root.course.color);
+        background: root.paper;
         // Flat: no outline, except a ring for the class happening now, while dragging, or on a clash.
         border-width: root.mode != 0 || root.live ? 2px : root.block.clash ? 1.5px : 0px;
         border-color: root.drag-clash ? Theme.danger : root.mode != 0 || root.live ? Theme.accent : Theme.danger;
@@ -267,103 +403,147 @@ component ClassBlock inherits Rectangle {
         clip: true;
         animate background, drop-shadow-blur, drop-shadow-color { duration: Theme.medium; }
 
-        // Week view: code, (name), time, room, stacked.
-        if !root.wide: VerticalLayout {
-            padding-left: 9px;
-            padding-right: 9px;
-            padding-top: 5px;
-            padding-bottom: 4px;
-            spacing: 0px;
-            alignment: start;
+        // One line: emoji, code … start time or the corner mark.
+        if root.tier == 0: HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 5px;
+            if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
+            if Theme.rtl && root.slot == 0 && !root.narrow: StrikeText { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 10.5px; vertical-alignment: center; horizontal-stretch: 0; }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+            if root.course.emoji >= 0: VerticalLayout { alignment: center; BlockEmoji { emoji: root.course.emoji; rot: emoji-rot.value; hop: emoji-hop.value; } }
+            if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl && root.slot == 0 && !root.narrow: StrikeText { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 10.5px; vertical-alignment: center; horizontal-stretch: 0; }
+            if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
+        }
 
+        // Week blocks with room for more.
+        if root.tier >= 1 && root.tier <= 3: VerticalLayout {
+            padding-left: root.tier == 3 ? 10px : 9px;
+            padding-right: root.tier == 3 ? 10px : 9px;
+            padding-top: root.tier == 3 ? 8px : root.tier == 2 ? 6px : 5px;
+            padding-bottom: root.tier == 3 ? 7px : root.tier == 2 ? 6px : 5px;
+            spacing: 0px;
+
+            // Header: emoji, code … the corner mark.
             HorizontalLayout {
-                spacing: 4px;
-                alignment: Theme.rtl ? end : start;
-                if Theme.rtl: Text {
-                    text: root.course.code;
-                    color: root.ink;
-                    font-family: Theme.mono;
-                    font-size: 11px;
-                    font-weight: 600;
-                    overflow: elide;
+                height: root.tier == 3 ? 24px : 15px;
+                spacing: root.tier == 3 ? 6px : 4px;
+                if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
+                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                if root.course.emoji >= 0: VerticalLayout {
+                    alignment: center;
+                    BlockEmoji { emoji: root.course.emoji; size: root.tier == 3 ? 22px : 13px; rot: emoji-rot.value; hop: emoji-hop.value; }
                 }
-                if root.course.emoji >= 0: Image {
-                    source: Emoji.all[root.course.emoji];
-                    width: 13px;
-                    height: 13px;
-                    y: 1px;
-                }
-                if !Theme.rtl: Text {
-                    text: root.course.code;
-                    color: root.ink;
-                    font-family: Theme.mono;
-                    font-size: 11px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
+                if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
             }
-            if root.length-min >= 70 && card.height > 64px && root.course.name != "": Text {
+            if root.course.name != "": Rectangle { height: root.tier == 3 ? 5px : 1px; }
+            // The name: one line, or two on tall blocks.
+            if root.course.name != "": Text {
+                property <bool> two: root.tier == 3 || (root.tier == 2 && root.h >= 100px);
                 text: root.course.name;
                 color: root.ink;
-                font-size: 12px;
-                font-weight: 600;
+                font-size: root.tier == 3 ? 14px : root.tier == 2 ? 12.5px : 12px;
+                font-weight: root.tier == 1 ? 600 : 650;
+                wrap: self.two ? word-wrap : no-wrap;
                 overflow: elide;
+                max-height: (self.two ? 2 : 1) * (root.tier == 3 ? 17px : 15px) + 1px;
                 horizontal-alignment: root.start-align;
             }
-            if card.height > 32px && root.width > 56px: Text {
-                text: root.time-text;
-                color: root.ink;
-                font-family: Theme.mono;
-                font-size: 10.5px;
-                font-weight: root.mode != 0 ? 600 : 400;
-                overflow: elide;
-                horizontal-alignment: root.start-align;
-            }
-            if card.height > 50px && root.block.room != "": Text {
-                text: root.block.room;
+            // The teacher, only on long classes.
+            if root.tier == 3 && root.h >= 150px && root.course.instructor != "": Text {
+                text: root.course.instructor;
                 color: root.ink;
                 opacity: 0.8;
                 font-size: 11px;
                 overflow: elide;
                 horizontal-alignment: root.start-align;
             }
+            Rectangle { vertical-stretch: 1; min-height: 0px; }
+            // The tear line, then the time and the room, pinned to the bottom.
+            if root.tier >= 2: VerticalLayout {
+                padding-bottom: 4px;
+                DashedLine { line-color: root.ink.with-alpha(0.3); dash: 4px; gap: 3px; }
+            }
+            if root.tier >= 2: StrikeText {
+                text: root.time-text;
+                strike: root.block.cancelled;
+                color: root.ink;
+                font-family: Theme.mono;
+                font-size: 10.5px;
+                font-weight: root.mode != 0 ? 600 : 400;
+                horizontal-alignment: root.start-align;
+            }
+            if root.tier >= 2 && root.block.room != "": Rectangle { height: 1px; }
+            if root.tier >= 2 && root.block.room != "": RoomLine { room: root.block.room; ink: root.ink; }
+            // Short blocks: the time and room share one line.
+            if root.tier == 1: HorizontalLayout {
+                spacing: 6px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl && root.block.room != "" && !root.narrow: RoomLine { room: root.block.room; ink: root.ink; icon: 10px; weight: 400; fade: 0.85; }
+                StrikeText {
+                    text: root.time-text;
+                    strike: root.block.cancelled;
+                    color: root.ink;
+                    font-family: Theme.mono;
+                    font-size: 10.5px;
+                    font-weight: root.mode != 0 ? 600 : 400;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                if !Theme.rtl && root.block.room != "" && !root.narrow: RoomLine { room: root.block.room; ink: root.ink; icon: 10px; weight: 400; fade: 0.85; }
+            }
         }
 
-        // Day view: code and name on the left, time and room on the right (mirrored for Arabic).
+        // Day view: emoji tile (or the code's first letters), code and name with the corner
+        // mark, details; a dashed line, then the time and room (mirrored for Arabic).
         if root.wide: HorizontalLayout {
-            padding-left: 18px;
-            padding-right: 18px;
-            padding-top: 9px;
-            spacing: 24px;
-            if Theme.rtl: VerticalLayout {
-                alignment: start;
-                spacing: 4px;
-                Text { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; horizontal-alignment: left; }
-                if root.block.room != "": HorizontalLayout {
-                    spacing: 5px;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 14px;
+            property <length> tile: root.h >= 90px ? 44px : 38px;
+
+            if Theme.rtl: HorizontalLayout {
+                spacing: 14px;
+                VerticalLayout {
+                    min-width: 102px;
                     alignment: start;
-                    Text { text: root.block.room; color: root.ink; font-size: 12.5px; font-weight: 600; }
-                    VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: root.ink; width: 13px; height: 13px; } }
+                    spacing: 4px;
+                    StrikeText { text: root.time-text; strike: root.block.cancelled; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
+                    if root.block.room != "": RoomLine { room: root.block.room; ink: root.ink; font-size: 12.5px; icon: 12px; }
                 }
+                DashedColumn { line-color: root.ink.with-alpha(0.3); }
+            }
+            if !Theme.rtl: day-tile := Rectangle {
+                width: parent.tile;
+                height: parent.tile;
+                border-radius: 10px;
+                background: root.ink.with-alpha(0.1);
+                if root.course.emoji >= 0: BlockEmoji { emoji: root.course.emoji; size: day-tile.width >= 44px ? 28px : 24px; rot: emoji-rot.value; hop: emoji-hop.value; }
+                if root.course.emoji < 0: Text { text: root.course.initials; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
             }
             VerticalLayout {
                 alignment: start;
-                spacing: 4px;
+                spacing: 3px;
                 horizontal-stretch: 1;
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: 9px;
                     alignment: Theme.rtl ? end : start;
-                    if root.block.cancelled && Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                    if root.block.cancelled && Theme.rtl: VerticalLayout { alignment: center; CancelledBadge { ink: root.ink; paper: Theme.fill(root.course.color); } }
-                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: root.block.cancelled ? 0 : 1; horizontal-alignment: right; }
+                    if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
+                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-alignment: right; vertical-alignment: center; }
                     if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    if root.course.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.course.emoji]; width: 18px; height: 18px; } }
                     if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: root.block.cancelled ? 0 : 1; }
-                    if root.block.cancelled && !Theme.rtl: VerticalLayout { alignment: center; CancelledBadge { ink: root.ink; paper: Theme.fill(root.course.color); } }
-                    if root.block.cancelled && !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; vertical-alignment: center; }
+                    if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
                 }
-                if card.height > 58px && Words.course-meta(root.course) != "": Text {
+                if root.h > 58px && Words.course-meta(root.course) != "": Text {
                     text: Words.course-meta(root.course);
                     color: root.ink;
                     opacity: 0.85;
@@ -372,15 +552,23 @@ component ClassBlock inherits Rectangle {
                     horizontal-alignment: root.start-align;
                 }
             }
-            if !Theme.rtl: VerticalLayout {
-                alignment: start;
-                spacing: 4px;
-                Text { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
-                if root.block.room != "": HorizontalLayout {
-                    spacing: 5px;
-                    alignment: end;
-                    VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: root.ink; width: 13px; height: 13px; } }
-                    Text { text: root.block.room; color: root.ink; font-size: 12.5px; font-weight: 600; }
+            if Theme.rtl: day-tile-r := Rectangle {
+                width: parent.tile;
+                height: parent.tile;
+                border-radius: 10px;
+                background: root.ink.with-alpha(0.1);
+                if root.course.emoji >= 0: BlockEmoji { emoji: root.course.emoji; size: day-tile-r.width >= 44px ? 28px : 24px; rot: emoji-rot.value; hop: emoji-hop.value; }
+                if root.course.emoji < 0: Text { text: root.course.initials; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
+            }
+            if !Theme.rtl: HorizontalLayout {
+                spacing: 14px;
+                DashedColumn { line-color: root.ink.with-alpha(0.3); }
+                VerticalLayout {
+                    min-width: 102px;
+                    alignment: start;
+                    spacing: 4px;
+                    StrikeText { text: root.time-text; strike: root.block.cancelled; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; }
+                    if root.block.room != "": RoomLine { room: root.block.room; ink: root.ink; font-size: 12.5px; icon: 12px; }
                 }
             }
         }
@@ -392,25 +580,6 @@ component ClassBlock inherits Rectangle {
             width: parent.width * root.progress;
             x: Theme.rtl ? parent.width - self.width : 0;
             background: root.ink;
-        }
-
-        // "Cancelled" badge (this week only), in the top corner of a week block. The Day view
-        // shows it next to the name instead.
-        if root.block.cancelled && !root.wide: CancelledBadge {
-            x: Theme.rtl ? 4px : parent.width - self.width - 4px;
-            y: 4px;
-            ink: root.ink;
-            paper: Theme.fill(root.course.color);
-        }
-
-        // Red dot in the corner when this class overlaps another.
-        if root.block.clash && root.mode == 0 && !root.block.cancelled: Rectangle {
-            x: Theme.rtl ? 5px : parent.width - 13px;
-            y: 5px;
-            width: 8px;
-            height: 8px;
-            border-radius: 4px;
-            background: Theme.danger;
         }
 
         // Grip on the bottom edge while hovering: hold it to change when the class ends.
@@ -464,11 +633,14 @@ component ClassBlock inherits Rectangle {
         moved => {
             if self.pressed {
                 if root.mode == 1 {
-                    // Lean towards the movement: faster sideways moves lean more.
-                    let step = (self.mouse-x - self.pressed-x - root.dx) / 1px;
-                    if abs(step) >= 1 {
-                        root.lean-raw = clamp(step * 0.45, -6, 6) * 1deg;
-                        root.moved-at = animation-tick();
+                    // How fast the hand moves sideways (smoothed), for the tilt.
+                    let now = animation-tick();
+                    let ms = (now - root.vx-at) / 1ms;
+                    if ms >= 8 {
+                        let speed = (self.mouse-x - root.vx-mouse) / 1px / ms * 1000;
+                        root.vx = ms > 120 ? speed * 0.6 : root.vx * 0.4 + speed * 0.6;
+                        root.vx-mouse = self.mouse-x;
+                        root.vx-at = now;
                     }
                 }
                 root.dx = self.mouse-x - self.pressed-x;
@@ -482,14 +654,14 @@ component ClassBlock inherits Rectangle {
     }
 
     ring := HoldRing {
-        width: root.ring-shown || root.demo ? 30px : 16px;
+        grow := Spring { target: root.ring-shown || root.demo ? 30 : 16; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.05; }
+        width: grow.value * 1px;
         height: self.width;
         x: (root.demo ? root.width / 2 : root.press-x) - self.width / 2;
         y: (root.demo ? root.height / 2 : root.press-y) - self.height / 2;
         progress: root.demo ? 0.62 : root.ring-progress;
         ink: Theme.ink(root.course.color);
         opacity: root.ring-shown || root.demo ? 1 : 0;
-        animate width { duration: 160ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
         animate opacity { duration: 120ms; }
     }
 

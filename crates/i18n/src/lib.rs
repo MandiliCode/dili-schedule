@@ -154,6 +154,11 @@ impl Format {
         self.digits(&text)
     }
 
+    /// "11:00–12:15": both ends without AM/PM, for the week's class blocks.
+    pub fn clock_range(&self, start: u32, end: u32) -> String {
+        format!("{}–{}", self.clock(start), self.clock(end))
+    }
+
     /// "8:00 – 8:50 AM" (one AM/PM when both share it), "11:00 AM – 12:15 PM", or "08:00 – 08:50".
     pub fn range(&self, start: u32, end: u32) -> String {
         let same_half = (start / 60 % 24 >= 12) == (end / 60 % 24 >= 12);

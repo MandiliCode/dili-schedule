@@ -6,6 +6,7 @@ mod controller;
 mod editor;
 mod emoji_list;
 mod reminders;
+mod sound;
 mod system;
 mod view;
 
@@ -48,8 +49,10 @@ struct Options {
     size: Option<(f32, f32)>,
     /// Behave as if Windows' "Animation effects" were off.
     reduce_motion: bool,
-    /// Show an "are you sure?" dialog: semester, sample, clear or zero (screenshots).
+    /// Show an "are you sure?" dialog: semester, sample, clear, zero or unsaved (screenshots).
     confirm: Option<String>,
+    /// Play a class moment for course 0 after a moment: start, end or last (screenshots).
+    moment: Option<String>,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -71,6 +74,7 @@ fn parse_options() -> Result<Options, String> {
             "--day-view" => o.day_view = true,
             "--reduce-motion" => o.reduce_motion = true,
             "--confirm" => o.confirm = Some(value()?),
+            "--moment" => o.moment = Some(value()?),
             "--hide-course" => o.hide_course = Some(value()?.parse().map_err(|_| "bad --hide-course")?),
             "--hide-dialog" => o.hide_dialog = Some(value()?.parse().map_err(|_| "bad --hide-dialog")?),
             "--size" => {
@@ -182,13 +186,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     if options.day_view {
         app.invoke_open_day_view();
     }
+    let _moment_timer = match options.moment.as_deref() {
+        None => None,
+        Some(kind) => {
+            let kind = match kind {
+                "start" => 1,
+                "end" => 2,
+                "last" => 3,
+                _ => return Err("--moment expects start, end or last".into()),
+            };
+            let code = app.get_courses().row_data(0).map(|c| c.code.to_string()).unwrap_or_default();
+            let c = controller.clone();
+            let t = slint::Timer::default();
+            t.start(slint::TimerMode::SingleShot, Duration::from_millis(1700), move || c.show_moment(kind, &code));
+            Some(t)
+        }
+    };
     if let Some(kind) = &options.confirm {
         let kind = match kind.as_str() {
             "semester" => ConfirmKind::DeleteSemester,
             "sample" => ConfirmKind::LoadSample,
             "clear" => ConfirmKind::Clear,
             "zero" => ConfirmKind::ZeroHours,
-            _ => return Err("--confirm expects semester, sample, clear or zero".into()),
+            "unsaved" => ConfirmKind::Unsaved,
+            _ => return Err("--confirm expects semester, sample, clear, zero or unsaved".into()),
         };
         let subject = match kind {
             ConfirmKind::DeleteSemester => app.get_semesters().row_data(0).map(|s| s.name).unwrap_or_default(),

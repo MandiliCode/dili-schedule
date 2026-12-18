@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# The "pick a sound file" dialog (Windows' own Open dialog).
+rfd = { version = "0.18", default-features = false }
 winreg = "0.56"
 windows = { version = "0.101", features = [
     "Data_Xml_Dom",

@@ -238,6 +238,38 @@ impl Draft {
 /// More credit hours than this in one semester gets a friendly comment in the editor.
 pub const HEAVY_HOURS: u32 = 21;
 
+/// More credit hours than this for one course gets its own friendly comment.
+pub const BIG_COURSE_HOURS: u32 = 3;
+
+/// The credit hours typed for this course (Arabic digits too), 0 when empty or unreadable.
+pub fn course_hours(units: &str) -> u32 {
+    digits_to_ascii(units.trim()).parse::<u32>().unwrap_or(0)
+}
+
+/// Everything the student can change in the editor, as one comparable string, so the editor
+/// knows whether anything changed since it opened (a click outside then asks before closing).
+pub fn fingerprint(fields: &DraftFields, meetings: &[DraftMeeting]) -> String {
+    let mut names: Vec<&(String, String)> = fields.other_names.iter().filter(|(_, n)| !n.trim().is_empty()).collect();
+    names.sort();
+    let custom = if fields.reminder_mode == 1 { fields.reminder_custom.trim() } else { "" };
+    format!(
+        "{}|{}|{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
+        fields.code.trim(),
+        fields.name.trim(),
+        if fields.hue.is_some() { 99 } else { fields.color },
+        fields.hue,
+        fields.emoji,
+        fields.crn.trim(),
+        fields.section.trim(),
+        course_hours(&fields.units),
+        fields.instructor.trim(),
+        fields.reminder_mode,
+        custom,
+        names,
+        meetings,
+    )
+}
+
 /// The semester's credit hours with `units` (as typed in the editor) in place of the course
 /// being edited (`index`; `None` for a new course). Hidden courses count, like the sidebar total.
 pub fn total_with(schedule: &Schedule, index: Option<usize>, units: &str) -> u32 {
@@ -249,7 +281,7 @@ pub fn total_with(schedule: &Schedule, index: Option<usize>, units: &str) -> u32
         .filter_map(|(_, c)| c.units)
         .map(u32::from)
         .sum();
-    others + digits_to_ascii(units.trim()).parse::<u32>().unwrap_or(0)
+    others + course_hours(units)
 }
 
 /// The code of another course that already wears this colour (or one that looks the same),
@@ -322,6 +354,43 @@ fn digits_to_ascii(s: &str) -> String {
 mod tests {
     use super::*;
     use Weekday::*;
+
+    #[test]
+    fn hours_typed_in_any_digits() {
+        assert_eq!(course_hours(" 4 "), 4);
+        assert_eq!(course_hours("٤"), 4);
+        assert_eq!(course_hours(""), 0);
+        assert_eq!(course_hours("three"), 0);
+    }
+
+    #[test]
+    fn fingerprint_notices_real_changes_only() {
+        let fields = DraftFields {
+            code: "CS 201".into(),
+            name: "Data Structures".into(),
+            units: "3".into(),
+            other_names: vec![("en".into(), String::new()), ("ar".into(), "هياكل".into())],
+            ..Default::default()
+        };
+        let meetings = vec![DraftMeeting::default()];
+        let base = fingerprint(&fields, &meetings);
+        // Spaces, the order of the other names and empty names don't count.
+        let same = DraftFields {
+            code: " CS 201 ".into(),
+            units: "٣".into(),
+            other_names: vec![("ar".into(), "هياكل".into()), ("id".into(), " ".into())],
+            ..fields.clone()
+        };
+        assert_eq!(fingerprint(&same, &meetings), base);
+        // A custom reminder text only counts in custom mode.
+        let hidden_text = DraftFields { reminder_custom: "30".into(), ..fields.clone() };
+        assert_eq!(fingerprint(&hidden_text, &meetings), base);
+        // Real changes do.
+        assert_ne!(fingerprint(&DraftFields { name: "Algorithms".into(), ..fields.clone() }, &meetings), base);
+        assert_ne!(fingerprint(&DraftFields { emoji: Some("📚".into()), ..fields.clone() }, &meetings), base);
+        let moved = vec![DraftMeeting { room: "Lab 3".into(), ..Default::default() }];
+        assert_ne!(fingerprint(&fields, &moved), base);
+    }
 
     fn fmt() -> Format {
         Format::new("en", None, false)

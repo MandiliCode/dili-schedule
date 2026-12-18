@@ -26,7 +26,7 @@
 
 - 🗓️ **The whole week on one screen.** Class blocks are sized to their real times, a live red line and time pill mark the current time, and the week's finished classes fade.
 - 📅 **Or one day at a time.** The Day view shows wide blocks with every detail; switch with Tab, step through days with A and D or the arrow keys.
-- 🔔 **Reminders before class.** A notification or a ringing alarm, as early as you like, with snooze. Set it per course, or pause it for a day.
+- 🔔 **Reminders before class.** A notification or a ringing alarm, as early as you like, with snooze. Pick a sound (or your own MP3/WAV) and a volume. Set it per course, or pause it for a day.
 - 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
 - ⏱️ **Now and next.** The Now card shows the class you're in with a countdown and what comes after, the next class, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
@@ -38,7 +38,8 @@
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red, also while you drag one, and you're told when a change makes two classes overlap.
 - 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable any time (with a silly two-second loading card).
-- 🌗 **Light, dark, or follow Windows,** with smooth animations throughout (they calm down when Windows' "Animation effects" is off).
+- 🌗 **Light, dark, or follow Windows,** with springy, lively animations throughout: classes tilt as you drag them and wobble into place (they calm down when Windows' "Animation effects" is off).
+- 🎉 **Little moments.** A short note when a class starts or ends, confetti after the last one, emoji that wiggle and hop. All can be switched off.
 - 👋 **Friendly first launch.** A short welcome tour sets up your language, look and study week.
 - 🔒 **Private by design.** Works offline. No accounts, no tracking, no ads.
 

@@ -97,8 +97,14 @@ pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<
             ),
             hidden: c.is_hidden(),
             hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
+            initials: initials(&c.code).into(),
         })
         .collect()
+}
+
+/// The first two letters of a course code ("CS 201" → "CS"), for the Day view's tile.
+pub fn initials(code: &str) -> String {
+    code.split_whitespace().next().unwrap_or("").chars().filter(|c| c.is_alphanumeric()).take(2).collect()
 }
 
 /// Sum of all courses' units (hidden ones too: they still count for the semester), or `None`.
@@ -202,6 +208,8 @@ pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool, week_of: &st
                 start: b.start.minutes().into(),
                 end: b.end.minutes().into(),
                 time: range(fmt, b.start, b.end).into(),
+                time_short: fmt.clock_range(b.start.minutes().into(), b.end.minutes().into()).into(),
+                start_short: fmt.clock(b.start.minutes().into()).into(),
                 room: meeting.room.as_deref().unwrap_or("").into(),
                 clash: clashing.contains(&(b.course, b.meeting, b.day)),
                 hidden: schedule.courses[b.course].is_hidden(),
@@ -312,6 +320,15 @@ mod tests {
     use slint::Model;
 
     use super::*;
+
+    #[test]
+    fn initials_for_the_day_tile() {
+        assert_eq!(initials("CS 201"), "CS");
+        assert_eq!(initials("MATH 202"), "MA");
+        assert_eq!(initials("رياض 101"), "ري");
+        assert_eq!(initials("CS-201L"), "CS");
+        assert_eq!(initials(""), "");
+    }
 
     #[test]
     fn sample_is_valid_on_every_preset_week() {

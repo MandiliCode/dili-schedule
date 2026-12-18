@@ -4,7 +4,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, SemesterView, Words } from "state.slint";
 import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
-import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint } from "widgets.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint, Spring, Slider } from "widgets.slint";
 
 // A titled card: "REMINDERS" above a white card with its settings.
 component Section inherits VerticalLayout {
@@ -111,16 +111,76 @@ component SemesterRow inherits Rectangle {
 }
 
 
+// The sounds for the chosen style, as chips; the last one is the student's own file.
+component SoundChips inherits HorizontalLayout {
+    property <[string]> names: App.reminder-style == 0
+        ? [@tr("Chime"), @tr("Pop"), @tr("Bell"), @tr("Marimba"), @tr("Silent"), @tr("Your own file")]
+        : [@tr("Classic"), @tr("Rising"), @tr("Pulse"), @tr("Bells"), @tr("Your own file")];
+    spacing: 6px;
+    alignment: Theme.rtl ? end : start;
+    // Two rows, so the chips never squeeze.
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: Theme.rtl ? end : start;
+            for k in Theme.rtl ? [2, 1, 0] : [0, 1, 2]: Chip {
+                text: root.names[k];
+                on: App.reminder-sound == k;
+                clicked => { App.set-reminder-sound(k); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: Theme.rtl ? end : start;
+            for k in Theme.rtl ? (root.names.length == 6 ? [5, 4, 3] : [4, 3]) : (root.names.length == 6 ? [3, 4, 5] : [3, 4]): Chip {
+                text: root.names[k];
+                on: App.reminder-sound == k;
+                clicked => { App.set-reminder-sound(k); }
+            }
+        }
+    }
+}
+
+// ▶ Play / ■ Stop for the chosen sound.
+component PlayButton inherits Rectangle {
+    width: 40px;
+    height: 32px;
+    border-radius: 8px;
+    background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : Theme.accent;
+    opacity: App.can-play ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: App.sound-playing ? @tr("Stop") : @tr("Play");
+    squish := Spring { target: ta.pressed ? 0.9 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    transform-scale: squish.value;
+    // ▶ (pointing the reading way) or ■.
+    if !App.sound-playing: Path {
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        fill: Theme.on-accent;
+        commands: Theme.rtl ? "M10 1L2 6L10 11Z" : "M2 1L10 6L2 11Z";
+    }
+    if App.sound-playing: Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.on-accent; }
+    ta := TouchArea {
+        enabled: App.can-play;
+        mouse-cursor: pointer;
+        clicked => { App.preview-sound(); }
+    }
+}
+
 export component SettingsSheet inherits Rectangle {
-    property <float> open: App.settings-open ? 1 : 0;
-    animate open { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-    visible: open > 0.001;
+    // Slides in on a soft spring (a touch of overshoot, then it settles against the edge).
+    sheet-spring := Spring { target: App.settings-open ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d; precision: 0.001; }
+    property <float> open: sheet-spring.value;
+    visible: App.settings-open || open > 0.001;
     clip: true;
 
     // Dimmed backdrop; tap to close.
     Rectangle {
         background: Theme.scrim;
-        opacity: root.open;
+        opacity: clamp(root.open, 0, 1);
         TouchArea { clicked => { App.settings-open = false; } }
     }
 
@@ -234,15 +294,38 @@ export component SettingsSheet inherits Rectangle {
                                     : @tr("Stays on screen and rings until you snooze or dismiss it.");
                             }
 
-                            Caption { text: @tr("Sound"); }
-                            Segmented {
-                                font-size: 12.5px;
-                                options: App.reminder-style == 0
-                                    ? [@tr("Default"), @tr("Reminder"), @tr("Chime"), @tr("Silent")]
-                                    : [@tr("Alarm"), @tr("Beacon"), @tr("Pulse"), @tr("Ring")];
-                                selected: App.reminder-sound;
-                                picked(i) => { App.set-reminder-sound(i); }
+                            Caption { text: @tr("Sound (tap to hear it)"); }
+                            // Each style keeps its own sound. Tapping one plays it.
+                            SoundChips { }
+                            if App.reminder-sound == (App.reminder-style == 0 ? 5 : 4): HorizontalLayout {
+                                spacing: 8px;
+                                alignment: Theme.rtl ? end : start;
+                                if Theme.rtl: Button { text: App.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { App.choose-sound-file(); } }
+                                Label {
+                                    text: App.sound-file == "" ? @tr("No file chosen yet.") : App.sound-file;
+                                    color: Theme.text-2;
+                                    font-size: 12.5px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                if !Theme.rtl: Button { text: App.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { App.choose-sound-file(); } }
                             }
+
+                            Caption { text: @tr("Volume"); }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                if Theme.rtl: PlayButton { }
+                                if Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: left; } }
+                                volume := Slider {
+                                    horizontal-stretch: 1;
+                                    value: App.volume;
+                                    label: @tr("Volume");
+                                    released(v) => { App.set-volume(v); }
+                                }
+                                if !Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: right; } }
+                                if !Theme.rtl: PlayButton { }
+                            }
+                            if !App.can-play: Caption { text: @tr("No speakers found, so reminders use Windows' own sound."); }
 
                             Caption { text: @tr("Snooze for"); }
                             Segmented {
@@ -295,6 +378,23 @@ export component SettingsSheet inherits Rectangle {
                                 }
                             }
                         }
+                    }
+
+                    Section {
+                        title: @tr("LITTLE EXTRAS");
+                        icon: Icons.sparkles;
+                        ToggleRow {
+                            text: @tr("Class start and end moments");
+                            checked: App.class-moments;
+                            toggled(on) => { App.set-class-moments(on); }
+                        }
+                        Caption { text: @tr("A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."); }
+                        ToggleRow {
+                            text: @tr("Sound effects");
+                            checked: App.sound-effects;
+                            toggled(on) => { App.set-sound-effects(on); }
+                        }
+                        Caption { text: @tr("A little bonk when two classes clash."); }
                     }
 
                     Section {

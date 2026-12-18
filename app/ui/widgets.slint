@@ -35,6 +35,78 @@ export global Icons {
     out property <string> pencil: "M4 20H8L19 9L15 5L4 16Z";
 }
 
+// A spring: `value` follows `target` with a bit of weight and settles with a soft bounce,
+// like something held in the hand. A new target halfway keeps the current speed, so the
+// motion never snaps. kick() adds speed (a wiggle, a bump). Runs a timer only while it
+// moves; with animations off it jumps straight to the target.
+// Presets: Theme.spring-* (stiffness, damping). Higher stiffness = quicker, higher
+// damping = less bounce.
+export component Spring {
+    in property <float> target;
+    in property <float> stiffness: 300;
+    in property <float> damping: 22;
+    // Close enough to stop (in the value's own units).
+    in property <float> precision: 0.002;
+    out property <float> value;
+    out property <float> velocity;
+    out property <bool> moving;
+    property <duration> last;
+    init => {
+        value = target;
+    }
+    changed target => {
+        root.wake();
+    }
+    // Adds speed (units per second) without changing the target: it swings and comes back.
+    public function kick(speed: float) {
+        velocity += speed;
+        root.wake();
+    }
+    // Jumps to `v` (with speed `speed`) and springs back to the target from there.
+    public function from(v: float, speed: float) {
+        value = v;
+        velocity = speed;
+        root.wake();
+    }
+    // Jumps straight to the target, no motion.
+    public function settle() {
+        value = target;
+        velocity = 0;
+        moving = false;
+    }
+    function wake() {
+        if !Theme.motion {
+            root.settle();
+            return;
+        }
+        if !moving {
+            last = animation-tick();
+            moving = true;
+        }
+    }
+    // Two half-steps of semi-implicit Euler per tick (stable for these stiffnesses).
+    function step() {
+        let now = animation-tick();
+        let h = clamp((now - last) / 1s, 0, 0.05) / 2;
+        last = now;
+        let v1 = velocity + (stiffness * (target - value) - damping * velocity) * h;
+        let x1 = value + v1 * h;
+        let v2 = v1 + (stiffness * (target - x1) - damping * v1) * h;
+        let x2 = x1 + v2 * h;
+        if abs(target - x2) < precision && abs(v2) < precision * 20 {
+            root.settle();
+        } else {
+            velocity = v2;
+            value = x2;
+        }
+    }
+    Timer {
+        interval: 16ms;
+        running: root.moving;
+        triggered => { root.step(); }
+    }
+}
+
 export component Icon inherits Path {
     in property <color> color: Theme.text;
     width: 18px;
@@ -61,6 +133,8 @@ export component IconButton inherits Rectangle {
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { root.clicked(); }
+    squish := Spring { target: ta.pressed ? Theme.press-scale : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    transform-scale: squish.value;
 
     Icon {
         commands: root.icon;
@@ -96,6 +170,9 @@ export component Button inherits Rectangle {
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { if enabled { root.clicked(); } }
+    // Presses in a little and springs back.
+    squish := Spring { target: ta.pressed ? 0.96 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    transform-scale: squish.value;
 
     lay := HorizontalLayout {
         padding-left: 16px;
@@ -141,16 +218,17 @@ export component Toggle inherits Rectangle {
     accessible-checked: checked;
     accessible-action-default => { root.toggled(!root.checked); }
 
+    // 0 = start, 1 = end; overshoots a touch, like a real switch snapping over.
+    flip := Spring { target: root.checked != Theme.rtl ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d + 3; }
     knob := Rectangle {
         y: 3px;
-        x: root.checked != Theme.rtl ? parent.width - self.width - 3px : 3px;
-        width: 18px;
+        x: 3px + flip.value * (parent.width - self.width - 6px);
+        width: 18px + (flip.moving ? min(abs(flip.velocity) * 0.9px, 5px) : 0px);
         height: 18px;
         border-radius: 9px;
         background: root.checked ? Theme.on-accent : #ffffff;
         drop-shadow-blur: 3px;
         drop-shadow-color: #00000040;
-        animate x { duration: Theme.medium; easing: ease-out; }
     }
 
     TouchArea {
@@ -178,8 +256,11 @@ export component Segmented inherits Rectangle {
     background: Theme.track;
     clip: true;
 
+    // The thumb springs over to the picked option (it follows the index, so resizing
+    // the control never makes it slide).
+    slide := Spring { target: root.selected; stiffness: Theme.bounce-k; damping: Theme.bounce-d + 4; }
     Rectangle {
-        x: seg-x(root.selected);
+        x: root.mirror ? root.width - 3px - (slide.value + 1) * root.seg-w : 3px + slide.value * root.seg-w;
         y: 3px;
         width: root.seg-w;
         height: parent.height - 6px;
@@ -188,7 +269,6 @@ export component Segmented inherits Rectangle {
         drop-shadow-blur: 2px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: Theme.shadow;
-        animate x { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     }
 
     for option[i] in root.options: Rectangle {
@@ -456,6 +536,8 @@ export component DayToggle inherits Rectangle {
     accessible-checked: on;
     accessible-label: text;
     accessible-action-default => { root.toggled(!root.on); }
+    squish := Spring { target: ta.pressed ? 0.9 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    transform-scale: squish.value;
 
     label := Text {
         text: root.text;
@@ -559,6 +641,8 @@ export component Chip inherits Rectangle {
     accessible-checked: on;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
+    squish := Spring { target: ta.pressed ? Theme.press-scale : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    transform-scale: squish.value;
     chip-text := Text {
         text: root.text;
         color: root.on ? Theme.on-accent : Theme.text;
@@ -569,6 +653,78 @@ export component Chip inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+// A blocky slider from 0 to 100 (volume): drag the knob or tap anywhere on the track.
+// The knob follows the hand on a spring; the value is reported when you let go.
+// Mirrored for Arabic (more is to the left).
+export component Slider inherits Rectangle {
+    in property <int> value;
+    in property <string> label;
+    out property <int> shown-value: round(live);
+    callback released(int);
+    property <bool> dragging;
+    property <float> drag-value;
+    property <float> live: dragging ? drag-value : value;
+    property <length> knob-w: 18px;
+    property <length> travel: self.width - knob-w;
+    pure function at(x: length) -> float {
+        let t = clamp((x - knob-w / 2) / max(1px, travel), 0, 1);
+        return round((Theme.rtl ? 1 - t : t) * 100);
+    }
+    pos := Spring { target: root.live / 100; stiffness: Theme.quick-k; damping: Theme.quick-d; precision: 0.0005; }
+    grab := Spring { target: root.dragging ? 1.15 : ta.has-hover ? 1.06 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    property <length> knob-x: Theme.rtl ? travel - pos.value * travel : pos.value * travel;
+    height: 32px;
+    accessible-role: slider;
+    accessible-label: label;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.track;
+    }
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 8px;
+        width: root.knob-w / 2 + pos.value * root.travel;
+        x: Theme.rtl ? parent.width - self.width : 0;
+        border-radius: 4px;
+        background: Theme.accent;
+    }
+    Rectangle {
+        x: root.knob-x;
+        y: (parent.height - self.height) / 2;
+        width: root.knob-w;
+        height: 24px;
+        border-radius: 7px;
+        background: Theme.surface;
+        border-width: 2px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.shadow;
+        transform-scale: grab.value;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.drag-value = root.at(self.mouse-x);
+                root.dragging = true;
+            }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.dragging {
+                root.dragging = false;
+                root.released(round(root.drag-value));
+            }
+        }
+        moved => {
+            if root.dragging {
+                root.drag-value = root.at(self.mouse-x);
+            }
+        }
     }
 }
 

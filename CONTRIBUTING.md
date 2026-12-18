@@ -18,7 +18,7 @@ The Arabic translation uses a friendly, everyday Saudi tone ("يا هلا", "ب�
 
 ## Working on the code
 
-You need [Rust](https://rustup.rs) (stable). On Linux, also `libfontconfig1-dev libxkbcommon-dev`.
+You need [Rust](https://rustup.rs) (stable). On Linux, also `libfontconfig1-dev libxkbcommon-dev libasound2-dev`.
 
 ```sh
 cargo run -p dili-schedule -- --data-dir ./dev-data   # run with a throwaway data folder

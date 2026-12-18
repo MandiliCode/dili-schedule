@@ -27,6 +27,9 @@ dili-platform.workspace = true
 dili-storage.workspace = true
 jiff.workspace = true
 opener = "0.9"
+# Reminder, alarm and clash sounds, played by the app itself (built-in tones or the
+# student's own MP3/WAV file).
+rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "wav"] }
 png = { version = "0.18", optional = true }
 slint.workspace = true
 

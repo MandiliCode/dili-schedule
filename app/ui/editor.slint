@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, ToastKind, LeadView } from "state.slint";
 import { TimePicker } from "picker.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween, Caps } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 
 export struct MeetingDraft {
@@ -61,6 +61,10 @@ export global Editor {
     // The semester's total credit hours with this course as typed, formatted; "" while
     // it's 21 or less.
     in property <string> heavy-total;
+    // This course's own credit hours, formatted, when they're more than 3; otherwise "".
+    in property <string> big-hours;
+    // Something changed since the editor opened (a click outside then asks first).
+    in property <bool> dirty;
     // Changes every time the editor opens, so the friendly lines vary.
     in property <int> quip;
 
@@ -99,7 +103,7 @@ export global NameDialog {
 
 // "Are you sure?" before something big: deleting a semester, replacing or clearing the
 // schedule from the welcome tour, or saving a course with 0 credit hours.
-export enum ConfirmKind { none, delete-semester, load-sample, clear, zero-hours }
+export enum ConfirmKind { none, delete-semester, load-sample, clear, zero-hours, unsaved }
 
 export global Confirm {
     in-out property <bool> open;
@@ -126,7 +130,14 @@ export global Confirm {
         } else if kind == ConfirmKind.zero-hours {
             Editor.zero-hours-ok = true;
             Editor.save();
+        } else if kind == ConfirmKind.unsaved {
+            Editor.save();
         }
+    }
+    // The third choice of "Save your changes?": close the editor without saving.
+    public function discard() {
+        open = false;
+        Editor.cancel();
     }
 }
 
@@ -447,28 +458,33 @@ component Dialog inherits Rectangle {
     in property <bool> open;
     in property <length> dialog-width: 560px;
     callback dismissed();
+    callback outside-clicked();   // nothing happens unless the dialog handles it
     callback save-key();   // Ctrl+S
     public function focus-keys() {
         keys.focus();
     }
 
-    property <float> shown: open ? 1 : 0;
-    animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    // Rises in on a spring and settles; sinks back when it closes.
+    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 60; damping: Theme.bounce-d + 5; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.1);
     // Visible as soon as it opens, so it can take the keyboard focus right away.
-    visible: open || shown > 0.01;
+    visible: open || pop.value > 0.01;
 
     Rectangle {
         background: Theme.scrim;
-        opacity: root.shown;
-        TouchArea { }  // a stray click outside shouldn't throw away what you typed
+        opacity: clamp(root.shown, 0, 1);
+        // A click outside: the dialog decides (the course editor closes, or asks first
+        // when something changed).
+        TouchArea { clicked => { root.outside-clicked(); } }
     }
 
     box := Rectangle {
         width: min(root.dialog-width, root.width - 40px);
         height: min(inner.preferred-height, root.height - 40px);
         x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2 + (1 - root.shown) * 16px;
-        opacity: root.shown;
+        y: (root.height - self.height) / 2 + (1 - root.shown) * 22px;
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.95 + 0.05 * root.shown;
         border-radius: 18px;
         background: Theme.surface;
         border-width: 1px;
@@ -702,6 +718,14 @@ export component CourseEditor inherits Dialog {
         }
     }
     save-key => { Editor.save(); }
+    // A click outside closes the editor when nothing changed; otherwise it asks first.
+    outside-clicked => {
+        if Editor.dirty {
+            Confirm.ask(ConfirmKind.unsaved, Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits, -1);
+        } else {
+            Editor.cancel();
+        }
+    }
 
     property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
 
@@ -919,6 +943,14 @@ export component CourseEditor inherits Dialog {
                    @tr("{} credit hours. Your bed is going to miss you.", Editor.heavy-total),
                    @tr("{} hours? Respect. Also, drink some water.", Editor.heavy-total)][Math.mod(Editor.quip, 4)];
         }
+        // One course with 4 or more credit hours: its own friendly comment.
+        if Editor.big-hours != "": Notice {
+            warning: true;
+            text: [@tr("Bro, {} hours? What will you even study?!", Editor.big-hours),
+                   @tr("{} hours?! My egg sandwich is cheaper than that.", Editor.big-hours),
+                   @tr("{} hours for one course. Is it a course or a lifestyle?", Editor.big-hours),
+                   @tr("{} hours… hope the teacher is nice.", Editor.big-hours)][Math.mod(Editor.quip, 4)];
+        }
         if Editor.clash-count > 0: Notice {
             warning: true;
             text: @tr("Overlaps with {} on {} at {}", Editor.clash-code, Days.long(Editor.clash-day), Editor.clash-time)
@@ -1081,9 +1113,9 @@ component FloatingCard inherits Rectangle {
     public function focus-keys() {
         keys.focus();
     }
-    property <float> shown: open ? 1 : 0;
-    animate shown { duration: 160ms; easing: ease-out; }
-    visible: open || shown > 0.01;
+    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d + 3; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.1);
+    visible: open || pop.value > 0.01;
 
     TouchArea { clicked => { root.close(); } }   // a tap outside closes it
 
@@ -1093,8 +1125,9 @@ component FloatingCard inherits Rectangle {
         x: clamp(root.anchor-x + root.anchor-w / 2 - self.width / 2, 12px, root.width - self.width - 12px);
         y: root.anchor-y + root.anchor-h + 8px + self.height + 12px > root.height
             ? max(12px, root.anchor-y - self.height - 8px)
-            : root.anchor-y + root.anchor-h + 8px + (1 - root.shown) * 6px;
-        opacity: root.shown;
+            : root.anchor-y + root.anchor-h + 8px + (1 - root.shown) * 8px;
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.92 + 0.08 * root.shown;
         border-radius: 14px;
         background: Theme.surface;
         border-width: 1px;
@@ -1315,10 +1348,12 @@ export component ConfirmDialogView inherits Dialog {
     property <ConfirmKind> k: Confirm.kind;
     property <string> s: Confirm.subject;
     property <int> v: Confirm.variant;
-    property <bool> danger: k != ConfirmKind.zero-hours;
+    property <bool> danger: k != ConfirmKind.zero-hours && k != ConfirmKind.unsaved;
+    outside-clicked => { Confirm.open = false; }
     property <string> title: k == ConfirmKind.delete-semester ? @tr("Delete {}?", s)
         : k == ConfirmKind.load-sample ? @tr("Swap your courses for the sample?")
         : k == ConfirmKind.clear ? @tr("Start with an empty schedule?")
+        : k == ConfirmKind.unsaved ? @tr("Save your changes?")
         : @tr("Zero credit hours?");
     property <string> body: k == ConfirmKind.delete-semester
         ? [@tr("Its courses go with it. You can still undo right after."),
@@ -1332,6 +1367,11 @@ export component ConfirmDialogView inherits Dialog {
         ? [@tr("Every course in this semester will be cleared. You can undo right after."),
            @tr("A fresh start: all the courses in this semester go. Undo is right there if you need it."),
            @tr("Wiping the board clean? Your courses go, but you can undo right after.")][Math.mod(v, 3)]
+        : k == ConfirmKind.unsaved
+        ? [@tr("You changed a few things. Keep them or toss them?"),
+           @tr("Leaving already? Your edits are still warm."),
+           @tr("Wait! You didn't save. Should I?"),
+           @tr("Your changes are waving goodbye. Save them first?")][Math.mod(v, 4)]
         : [@tr("{} is worth 0 hours? Lucky you. Or is it a typo?", s),
            @tr("A course with no hours at all. Free knowledge! Save it like that?"),
            @tr("0 hours for {}… sounds too good to be true. Save it anyway?", s),
@@ -1339,8 +1379,9 @@ export component ConfirmDialogView inherits Dialog {
     property <string> yes-text: k == ConfirmKind.delete-semester ? @tr("Delete")
         : k == ConfirmKind.load-sample ? @tr("Use the sample")
         : k == ConfirmKind.clear ? @tr("Clear it")
+        : k == ConfirmKind.unsaved ? @tr("Save")
         : @tr("Save anyway");
-    property <string> no-text: k == ConfirmKind.zero-hours ? @tr("Fix it") : @tr("Keep it");
+    property <string> no-text: k == ConfirmKind.zero-hours ? @tr("Fix it") : k == ConfirmKind.unsaved ? @tr("Keep editing") : @tr("Keep it");
 
     DialogHeader {
         title: root.title;
@@ -1363,7 +1404,10 @@ export component ConfirmDialogView inherits Dialog {
         spacing: 10px;
         alignment: Theme.rtl ? start : end;
         if Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
+        // "Save your changes?" also offers to throw them away.
+        if !Theme.rtl && root.k == ConfirmKind.unsaved: Button { danger: true; text: @tr("Discard"); clicked => { Confirm.discard(); } }
         Button { text: root.no-text; clicked => { Confirm.open = false; } }
+        if Theme.rtl && root.k == ConfirmKind.unsaved: Button { danger: true; text: @tr("Discard"); clicked => { Confirm.discard(); } }
         if !Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
     }
 }
@@ -1371,8 +1415,17 @@ export component ConfirmDialogView inherits Dialog {
 // "Deleted CS 201 · Undo" at the bottom of the window. Same shape as the class blocks.
 export component Toast inherits Rectangle {
     property <bool> active: App.toast != ToastKind.none;
-    property <float> shown: active ? 1 : 0;
-    animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    // Bounces up from the bottom edge, and drops away again.
+    pop := Spring { target: root.active ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.002; }
+    property <float> shown: pop.value;
+    // A new message while one is showing: a little bump, so you notice it changed.
+    property <int> seen-variant: App.toast-variant;
+    changed seen-variant => {
+        if active {
+            bump.kick(-1.2);
+        }
+    }
+    bump := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 4; precision: 0.002; }
     // Keep the last message while sliding out.
     property <ToastKind> kind: ToastKind.none;
     property <ToastKind> watched: App.toast;
@@ -1400,6 +1453,9 @@ export component Toast inherits Rectangle {
         ? [@tr("{} is back", s), @tr("Welcome back, {}!", s), @tr("{} is on the timetable again", s)][Math.mod(v, 3)]
         : kind == ToastKind.cancelled
         ? [@tr("{} is off this week. Enjoy!", s), @tr("No {} this time. Free time unlocked!", s), @tr("Cancelled {} for this week", s)][Math.mod(v, 3)]
+        : kind == ToastKind.cancelled-day
+        ? [@tr("{}'s {} class is off. Enjoy!", s, Days.long(App.toast-day)), @tr("No {} on {} this week. Free time unlocked!", s, Days.long(App.toast-day)),
+           @tr("{} is off on {}. The rest of the week stays as usual.", s, Days.long(App.toast-day))][Math.mod(v, 3)]
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash
@@ -1407,14 +1463,14 @@ export component Toast inherits Rectangle {
            @tr("Double-booked! {} and {} overlap", s, App.toast-subject-2)][Math.mod(v, 3)]
         : "";
 
-    visible: shown > 0.01;
+    visible: active || shown > 0.01;
 
     box := Rectangle {
         width: row.preferred-width;
         height: 44px;
         x: (root.width - self.width) / 2;
-        y: root.height - 24px - self.height + (1 - root.shown) * 30px;
-        opacity: root.shown;
+        y: root.height - 24px - self.height + (1 - root.shown) * 40px + bump.value * 8px;
+        opacity: clamp(root.shown, 0, 1);
         border-radius: 12px;
         background: Theme.toast-bg;
         drop-shadow-blur: 30px;

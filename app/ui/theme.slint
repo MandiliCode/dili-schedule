@@ -121,6 +121,21 @@ export global Theme {
     // Movement, or none when animations are off.
     out property <duration> move: motion ? medium : 0ms;
 
+    // Springs (see `Spring` in widgets.slint): things follow the hand with a bit of weight
+    // and settle with a soft bounce instead of sliding at a fixed speed.
+    // quick: hover and press. bounce: things popping into place. soft: panels and slides.
+    // wobble: tilts that swing back and forth before they settle.
+    out property <float> quick-k: 560;
+    out property <float> quick-d: 30;
+    out property <float> bounce-k: 340;
+    out property <float> bounce-d: 17;
+    out property <float> soft-k: 210;
+    out property <float> soft-d: 24;
+    out property <float> wobble-k: 380;
+    out property <float> wobble-d: 8;
+    // How much a pressed control shrinks (it springs back on release).
+    out property <float> press-scale: 0.95;
+
     // A single tap waits this long before opening the course popup, so a double-click
     // only opens the editor. Shorter than Windows' double-click time (500 ms): a slower
     // second click still closes the popup and opens the editor.

@@ -25,7 +25,8 @@ import { TimePicker, TimePickerView } from "picker.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
 import { LanguageMoment } from "moment.slint";
-import { Tween } from "widgets.slint";
+import { ClassMoment } from "cheer.slint";
+import { Tween, Spring } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
@@ -173,9 +174,27 @@ export component AppWindow inherits Window {
     }
 
     // English: sidebar | timetable | nav bar.  Arabic: timetable | sidebar | nav bar.
+    // The docked sidebar folds away (and back) on a spring when the window gets narrow:
+    // it slides out under its own edge while the timetable widens to fill the room.
+    fold := Spring { target: App.narrow ? 0 : 1; stiffness: Theme.soft-k; damping: Theme.soft-d; precision: 0.001; }
+    property <float> folded-share: clamp(fold.value, 0, 1);
+    property <length> docked-w: root.side-w * root.folded-share;
+
     HorizontalLayout {
-        if !Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
-        if !Theme.rtl && !App.narrow: SidebarHandle { limit: root.width - root.nav-w - 1px - root.min-table; }
+        if !Theme.rtl && root.docked-w > 0.5px: Rectangle {
+            width: root.docked-w;
+            clip: true;
+            Sidebar {
+                width: root.side-w;
+                // Anchored to the moving edge, so it slides out to the left.
+                x: parent.width - self.width;
+                opacity: clamp(root.folded-share * 1.6, 0, 1);
+            }
+        }
+        if !Theme.rtl && root.docked-w > 0.5px: SidebarHandle {
+            limit: root.width - root.nav-w - 1px - root.min-table;
+            opacity: root.folded-share;
+        }
 
         VerticalLayout {
             horizontal-stretch: 1;
@@ -218,23 +237,35 @@ export component AppWindow inherits Window {
             if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
         }
 
-        if Theme.rtl && !App.narrow: SidebarHandle { limit: root.width - root.nav-w - 1px - root.min-table; }
-        if Theme.rtl && !App.narrow: Sidebar { width: root.side-w; }
+        if Theme.rtl && root.docked-w > 0.5px: SidebarHandle {
+            limit: root.width - root.nav-w - 1px - root.min-table;
+            opacity: root.folded-share;
+        }
+        if Theme.rtl && root.docked-w > 0.5px: Rectangle {
+            width: root.docked-w;
+            clip: true;
+            Sidebar {
+                width: root.side-w;
+                // Slides towards the nav bar.
+                x: 0;
+                opacity: clamp(root.folded-share * 1.6, 0, 1);
+            }
+        }
         Rectangle { width: 1px; background: Theme.divider; }
         NavBar { width: root.nav-w; }
     }
 
     // Narrow windows: the sidebar slides in over the timetable (from its own side).
     if App.narrow: Rectangle {
-        property <float> shown: App.sidebar-open ? 1 : 0;
-        animate shown { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        slide := Spring { target: App.sidebar-open ? 1 : 0; stiffness: Theme.soft-k + 60; damping: Theme.soft-d; precision: 0.001; }
+        property <float> shown: slide.value;
         width: root.width - root.nav-w - 1px;
         x: 0;
-        visible: self.shown > 0.01;
+        visible: App.sidebar-open || self.shown > 0.01;
         clip: true;
         Rectangle {
             background: Theme.scrim;
-            opacity: parent.shown;
+            opacity: clamp(parent.shown, 0, 1);
             TouchArea { clicked => { App.sidebar-open = false; } }
         }
         Sidebar {
@@ -258,6 +289,12 @@ export component AppWindow inherits Window {
     }
 
     Toast {
+        width: root.width - root.nav-w;
+        height: root.height;
+    }
+
+    // A class started or ended (never takes a click).
+    ClassMoment {
         width: root.width - root.nav-w;
         height: root.height;
     }

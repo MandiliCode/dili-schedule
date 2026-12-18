@@ -13,6 +13,10 @@ pub fn show_toast(toast: &Toast, _on_activated: OnActivated) -> Result<(), Strin
     Ok(())
 }
 
+pub fn pick_sound_file(_title: &str) -> Option<std::path::PathBuf> {
+    None
+}
+
 pub fn notifications_blocked() -> bool {
     false
 }

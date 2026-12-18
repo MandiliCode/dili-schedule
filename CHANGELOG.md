@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+Sounds and fun, with fluid motion everywhere.
+
+### Added
+- Reminder sounds played by the app itself: Chime, Pop, Bell, Marimba or Silent for notifications, and Classic, Rising, Pulse or Bells for alarms, or your own MP3/WAV file. Each style keeps its own choice; tapping a sound plays it. A volume slider and a play/stop button sit right under them. Alarms ring until you snooze, dismiss or click the notification (at most 10 minutes). Without speakers (or with a file that won't play), Windows' own sound is used.
+- A little "bonk" when a move or a save makes two classes clash (once per change). Settings → Little extras → Sound effects turns it off.
+- Class moments: a short note drops in at the top when a class starts or ends ("CS 201 just started. You've got this!"), and confetti after the day's last class. Never in the way of clicks, only while the window is open, and off with Windows' animation effects or Settings → Little extras.
+- Emoji come alive: they wiggle when you point at a class, hop when it starts, and in a course's details a few quick taps make it spin and say something.
+- The course editor closes when you click outside it. If you changed something, it asks first: Save, Don't save, or Keep editing (with a few silly phrasings).
+- A friendly comment in the editor when one course has more than 3 credit hours ("4 hours?! My egg sandwich is cheaper than that."). It doesn't stop you from saving.
+
+### Changed
+- Springy motion everywhere: things follow the hand with a little weight and settle with a soft bounce. A picked-up class tilts with how fast you move it and wobbles into place when you drop it; buttons, chips and day toggles press in; switches, the Week/Day thumb and the day strip's highlight spring across; popups, dialogs, the toast and Settings pop in and settle.
+- The side panel folds away (and back) smoothly when the window gets narrow, and the course list rolls up when you fold it.
+- Class blocks were redesigned to use their space better: what they show depends on their size (one line for short classes; the name; a dashed tear line with the time and room; a bigger emoji, a two-line name and the teacher on long ones). Week blocks leave out AM/PM. A corner shows the class's state: time left, CANCELLED, ✓ when done, a crossed eye when hidden, a red dot for a clash. In the Day view, courses without an emoji get a tile with their code's first letters.
+- Cancelling a class names the day when the course still has other classes that week ("CS 201's Tuesday class is off. Enjoy!").
+- The old Windows sound choices (Default, Reminder, Chime, Silent, Alarm, Beacon, Pulse, Ring) are replaced by the new ones; your previous choice goes back to the default.
+
 ## [0.5.1] - 2026-12-18
 
 Look and feel, and week tweaks.
@@ -176,7 +195,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...v0.4.2

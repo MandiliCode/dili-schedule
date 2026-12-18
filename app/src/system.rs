@@ -3,7 +3,7 @@
 
 use std::{io, path::Path};
 
-use dili_storage::{ReminderSound, ThemeMode};
+use dili_storage::ThemeMode;
 
 /// Opens a text file for editing (Notepad on Windows, the default app elsewhere).
 pub fn open_in_editor(path: &Path) -> io::Result<()> {
@@ -45,18 +45,10 @@ pub fn set_title_bar_theme(window: &slint::Window, mode: ThemeMode) {
     }
 }
 
-/// The Windows sound for a reminder; `None` = silent.
-pub fn sound_uri(sound: ReminderSound) -> Option<String> {
-    let name = match sound {
-        ReminderSound::Default => "Notification.Default",
-        ReminderSound::Reminder => "Notification.Reminder",
-        ReminderSound::Chime => "Notification.IM",
-        ReminderSound::Silent => return None,
-        ReminderSound::Alarm => "Notification.Looping.Alarm",
-        ReminderSound::Beacon => "Notification.Looping.Alarm2",
-        ReminderSound::Pulse => "Notification.Looping.Alarm5",
-        ReminderSound::Ring => "Notification.Looping.Call",
-    };
+/// Windows' own sound for a reminder, used when the app can't play its own
+/// (no speakers, or the chosen file won't play).
+pub fn sound_uri(alarm: bool) -> Option<String> {
+    let name = if alarm { "Notification.Looping.Alarm" } else { "Notification.Reminder" };
     Some(format!("ms-winsoundevent:{name}"))
 }
 

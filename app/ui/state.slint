@@ -23,6 +23,7 @@ export struct CourseView {
     meetings: [MeetingView],
     hidden: bool,
     hidden-reason: string,  // "finished", "dropped", "break" (translated here), or the student's own words
+    initials: string, // the code's first two letters ("CS"), for the Day view's tile when there's no emoji
 }
 
 export struct BlockView {
@@ -31,7 +32,9 @@ export struct BlockView {
     column: int,      // index into App.week
     start: int,       // minutes since midnight
     end: int,
-    time: string,
+    time: string,         // "11:00 AM – 12:15 PM" (Day view, popup)
+    time-short: string,   // "11:00–12:15", without AM/PM (week blocks)
+    start-short: string,  // "11:00" (narrow week columns)
     room: string,
     clash: bool,
     hidden: bool,     // a hidden course, shown faded (tap only)
@@ -88,7 +91,7 @@ export struct SemesterView {
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, restored, clash }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash }
 
 export struct LanguageView {
     code: string,
@@ -205,13 +208,35 @@ export global App {
     // Set by Rust right before the blocks are rebuilt; cleared by the window after a moment.
     in-out property <int> fresh-course: -1;
     in-out property <bool> block-pressed;  // a class block is being dragged (stops the grid from scrolling)
+    // The class just dropped by dragging: the rebuilt block lands with the tilt and spin it
+    // had in the hand (set by the block before it reports the move).
+    in-out property <int> landed-course: -1;
+    in-out property <int> landed-column;
+    in-out property <int> landed-start;
+    in-out property <float> landed-tilt;
+    in-out property <float> landed-spin;
+    in-out property <duration> landed-at;
+    // A class just started or ended: a short note at the top (and a burst of confetti after
+    // the last class of the day). kind: 0 none, 1 started, 2 ended, 3 the day's last one ended.
+    // Counting up `cheer-count` plays it again.
+    in property <int> cheer-kind;
+    in property <string> cheer-code;
+    in property <int> cheer-emoji: -1;
+    in property <int> cheer-color;
+    in property <int> cheer-count;
     in property <int> demo-block: -1;    // screenshots: show the hold ring and tooltip on this block
 
     // ----- Reminders and Windows -----
     in property <bool> reminders-enabled;
     in property <[LeadView]> reminder-leads; // the "how early" chips
     in property <int> reminder-style;        // 0 = notification, 1 = alarm
-    in property <int> reminder-sound;        // 0–3 within the style's sounds
+    in property <int> reminder-sound;        // position in the style's sounds (the last one is "Your own file")
+    in property <string> sound-file;         // the own file's name for this style, "" if none
+    in property <int> volume: 80;            // 0–100
+    in property <bool> sound-playing;        // a preview is playing (the button says Stop)
+    in property <bool> can-play: true;       // there's a sound device
+    in property <bool> sound-effects;        // the clash sound
+    in property <bool> class-moments;        // notes when a class starts or ends
     in property <int> snooze-minutes;
     in property <bool> reminders-paused;     // paused for today (from the tray)
     in property <bool> notifications-blocked;
@@ -223,6 +248,7 @@ export global App {
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
     in property <string> toast-subject-2;  // clash: the other course's code
+    in property <int> toast-day;         // cancelled-day: the weekday (0 = Sunday)
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;         // the toast offers Undo
     in property <bool> undo-available;   // anything to undo at all (nav bar button)
@@ -287,6 +313,11 @@ export global App {
     callback toggle-reminder-lead(int);
     callback set-reminder-style(int);
     callback set-reminder-sound(int);
+    callback choose-sound-file();
+    callback preview-sound();               // plays the chosen sound, or stops it
+    callback set-volume(int);
+    callback set-sound-effects(bool);
+    callback set-class-moments(bool);
     callback set-snooze(int);
     callback toggle-pause();
     callback send-test-reminder();
@@ -376,6 +407,10 @@ export global Messages {
 
     public pure function snooze-label(minutes-text: string) -> string {
         return @tr("Snooze {} min", minutes-text);
+    }
+
+    public pure function pick-sound-title() -> string {
+        return @tr("Pick a sound (MP3 or WAV)");
     }
 
     public pure function test-title() -> string {

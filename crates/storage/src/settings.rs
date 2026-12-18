@@ -24,6 +24,10 @@ pub struct Settings {
     pub sidebar_width: u16,
     /// Show hidden courses faded on the timetable (false: leave them out completely).
     pub hidden_faded: bool,
+    /// Little sounds in the app itself (a clash after moving or saving a class).
+    pub sound_effects: bool,
+    /// A short note when a class starts or ends, and a burst after the last class of the day.
+    pub class_moments: bool,
 }
 
 impl Default for Settings {
@@ -40,6 +44,8 @@ impl Default for Settings {
             fit_to_window: false,
             sidebar_width: 312,
             hidden_faded: true,
+            sound_effects: true,
+            class_moments: true,
         }
     }
 }
@@ -52,7 +58,16 @@ pub struct ReminderSettings {
     /// Minutes before class, e.g. `[30, 10]` for two reminders. Courses can override this.
     pub before: Vec<u16>,
     pub style: ReminderStyle,
-    pub sound: ReminderSound,
+    /// The sound of a notification, and of an alarm (each style keeps its own choice).
+    pub notification_sound: ReminderSound,
+    pub alarm_sound: ReminderSound,
+    /// The student's own MP3 or WAV files, for `ReminderSound::File`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notification_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alarm_file: Option<String>,
+    /// 0–100.
+    pub volume: u8,
     /// Minutes the Snooze button waits.
     pub snooze: u16,
     /// Reminders are paused for this date ("2026-12-15"), set from the tray.
@@ -66,9 +81,23 @@ impl Default for ReminderSettings {
             enabled: true,
             before: vec![10],
             style: ReminderStyle::Notification,
-            sound: ReminderSound::Default,
+            notification_sound: ReminderSound::Chime,
+            alarm_sound: ReminderSound::Classic,
+            notification_file: None,
+            alarm_file: None,
+            volume: 80,
             snooze: 5,
             paused_on: None,
+        }
+    }
+}
+
+impl ReminderSettings {
+    /// The sound for the chosen style, and the file it uses (for `File`).
+    pub fn sound(&self) -> (ReminderSound, Option<&str>) {
+        match self.style {
+            ReminderStyle::Notification => (self.notification_sound, self.notification_file.as_deref()),
+            ReminderStyle::Alarm => (self.alarm_sound, self.alarm_file.as_deref()),
         }
     }
 }
@@ -83,30 +112,45 @@ pub enum ReminderStyle {
     Alarm,
 }
 
-/// Windows' built-in notification sounds. The first four suit notifications, the rest loop as alarms.
+/// The sounds the app plays itself (made by the app, nothing to download), or the
+/// student's own file. The first set suits notifications, the second loops as alarms.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReminderSound {
     #[default]
-    Default,
-    Reminder,
     Chime,
+    Pop,
+    Bell,
+    Marimba,
     Silent,
-    Alarm,
-    Beacon,
+    Classic,
+    Rising,
     Pulse,
-    Ring,
+    Bells,
+    /// The student's own MP3 or WAV file.
+    File,
 }
 
 impl ReminderSound {
-    pub const NOTIFICATION: [ReminderSound; 4] =
-        [ReminderSound::Default, ReminderSound::Reminder, ReminderSound::Chime, ReminderSound::Silent];
-    pub const ALARM: [ReminderSound; 4] =
-        [ReminderSound::Alarm, ReminderSound::Beacon, ReminderSound::Pulse, ReminderSound::Ring];
+    pub const NOTIFICATION: [ReminderSound; 6] = [
+        ReminderSound::Chime,
+        ReminderSound::Pop,
+        ReminderSound::Bell,
+        ReminderSound::Marimba,
+        ReminderSound::Silent,
+        ReminderSound::File,
+    ];
+    pub const ALARM: [ReminderSound; 5] = [
+        ReminderSound::Classic,
+        ReminderSound::Rising,
+        ReminderSound::Pulse,
+        ReminderSound::Bells,
+        ReminderSound::File,
+    ];
 
     /// Whether this sound belongs to the alarm set.
     pub fn is_alarm(self) -> bool {
-        Self::ALARM.contains(&self)
+        matches!(self, ReminderSound::Classic | ReminderSound::Rising | ReminderSound::Pulse | ReminderSound::Bells)
     }
 }
 

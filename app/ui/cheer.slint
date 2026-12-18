@@ -1,0 +1,121 @@
+// "CS 201 just started. You've got this!": a short note that drops in at the top of the
+// window when a class starts or ends, and a burst of confetti after the day's last class.
+// It never takes a click (nothing here catches the mouse), stays under 3 seconds, and only
+// plays while the window is shown, the setting is on and Windows' animations are on
+// (Rust checks all three before setting App.cheer-count).
+
+import { Theme } from "theme.slint";
+import { App } from "state.slint";
+import { Spring, Tween, Icon, Icons } from "widgets.slint";
+import { Emoji } from "emoji.slint";
+
+// One piece of confetti, thrown from (ox, oy) with speed (vx, vy) in px/s, then falling.
+component Bit inherits Rectangle {
+    in property <float> t;          // 0 → 1 over the burst
+    in property <length> ox;
+    in property <length> oy;
+    in property <float> vx;
+    in property <float> vy;
+    in property <float> spin;       // degrees per second
+    property <float> s: t * 1.7;    // seconds since the throw
+    x: ox + (vx * s) * 1px - self.width / 2;
+    y: oy + (vy * s + 760 * s * s) * 1px;
+    transform-rotation: spin * s * 1deg;
+    opacity: t < 0.7 ? 1 : (1 - t) / 0.3;
+}
+
+export component ClassMoment inherits Rectangle {
+    property <int> count: App.cheer-count;
+    property <int> kind;
+    property <bool> showing;
+    property <int> v;   // which phrasing
+    changed count => {
+        if App.cheer-kind > 0 {
+            kind = App.cheer-kind;
+            v = count;
+            showing = true;
+            hop.kick(-320);
+            if kind == 3 {
+                burst.start();
+            }
+        }
+    }
+    Timer {
+        interval: 2800ms;
+        running: root.showing;
+        triggered => { root.showing = false; }
+    }
+    drop := Spring { target: root.showing ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.002; }
+    hop := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 5; precision: 0.05; }
+    burst := Tween { length: 1700ms; }
+    visible: showing || drop.value > 0.01 || burst.running;
+
+    property <string> code: App.cheer-code;
+    property <string> text: kind == 1
+        ? [@tr("{} just started. You've got this!", code), @tr("{} is on. Phones down, brain on.", code), @tr("Here we go: {}!", code),
+           @tr("{} started. Sit somewhere good.", code), @tr("Showtime! {} is starting.", code)][Math.mod(v, 5)]
+        : kind == 2
+        ? [@tr("{} is done. Nice!", code), @tr("That's {} done. Stretch a bit.", code), @tr("{} is over. One step closer to the weekend.", code),
+           @tr("Done with {}. Water break?", code)][Math.mod(v, 4)]
+        : [@tr("That's it for today! You're free!"), @tr("Last class done. Go home, champion!"), @tr("Classes are over. The rest of the day is yours!"),
+           @tr("Free! Go do something fun.")][Math.mod(v, 4)];
+
+    card := Rectangle {
+        width: row.preferred-width + 30px;
+        height: 50px;
+        x: (root.width - self.width) / 2;
+        y: -self.height - 10px + drop.value * (self.height + 28px);
+        opacity: clamp(drop.value * 2, 0, 1);
+        border-radius: 14px;
+        background: Theme.toast-bg;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: Theme.shadow;
+
+        row := HorizontalLayout {
+            x: 15px;
+            width: self.preferred-width;
+            spacing: 11px;
+            // The course's emoji (or its colour), or sparkles for the end of the day. Hops in.
+            if !Theme.rtl: VerticalLayout { alignment: center; tile-l := Rectangle {
+                width: 28px;
+                height: 28px;
+                if root.kind == 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
+                if root.kind != 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
+                if root.kind != 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
+            } }
+            Text {
+                text: root.text;
+                color: Theme.toast-fg;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if Theme.rtl: VerticalLayout { alignment: center; tile-r := Rectangle {
+                width: 28px;
+                height: 28px;
+                if root.kind == 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
+                if root.kind != 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
+                if root.kind != 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
+            } }
+        }
+    }
+
+    // Confetti, thrown up and out from under the note, in the course colours and the signal colour.
+    if burst.running: Rectangle {
+        for i in 44: Bit {
+            property <angle> a: (200 + Math.mod(i * 37, 140)) * 1deg;
+            property <float> speed: 380 + Math.mod(i * 53, 260);
+            t: burst.progress;
+            ox: root.width / 2 + (Math.mod(i * 29, 120) - 60) * 1px;
+            oy: card.y + card.height;
+            vx: self.speed * cos(self.a);
+            vy: self.speed * sin(self.a) * 0.9;
+            spin: Math.mod(i, 2) == 0 ? 420 + i * 9 : -380 - i * 7;
+            width: Math.mod(i, 3) == 0 ? 6px : 8px;
+            height: Math.mod(i, 3) == 0 ? 6px : 4px;
+            border-radius: Math.mod(i, 3) == 0 ? 3px : 1px;
+            background: Math.mod(i, 5) == 0 ? Theme.now : Theme.dot(1 + Math.mod(i, 8));
+        }
+    }
+}

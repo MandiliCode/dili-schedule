@@ -5,7 +5,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
-import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween } from "widgets.slint";
+import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 
 // ----- Week / Day switch -----
@@ -46,17 +46,19 @@ export component ViewSwitch inherits Rectangle {
     border-radius: 9px;
     background: Theme.track;
 
+    // The thumb springs across, stretching a little while it moves.
+    side := Spring { target: root.thumb-right ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d + 4; }
+    property <length> stretch: side.moving ? min(abs(side.velocity) * 2.5px, 14px) : 0px;
     Rectangle {
-        x: root.thumb-right ? 3px + root.half : 3px;
+        x: 3px + side.value * root.half - (side.velocity < 0 ? root.stretch : 0px);
         y: 3px;
-        width: root.half;
+        width: root.half + root.stretch;
         height: parent.height - 6px;
         border-radius: 7px;
         background: Theme.thumb;
         drop-shadow-blur: 2px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: Theme.dark ? transparent : #14141614;
-        animate x { duration: Theme.medium; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     }
     SwitchOption {
         x: Theme.rtl ? 3px + root.half : 3px;
@@ -392,6 +394,7 @@ export component CourseList inherits VerticalLayout {
         height: 28px;
         accessible-role: button;
         accessible-label: @tr("Courses");
+        fold := Spring { target: App.courses-folded ? 0 : 1; stiffness: Theme.soft-k + 40; damping: Theme.soft-d; precision: 0.001; }
         TouchArea {
             mouse-cursor: pointer;
             clicked => { App.courses-folded = !App.courses-folded; }
@@ -411,43 +414,58 @@ export component CourseList inherits VerticalLayout {
         }
     }
 
-    if !App.courses-folded: Flickable {
+    // Folding the list rolls it up (and down) on a spring instead of snapping
+    // (the spring sits in the header, so it takes no room in this layout).
+    property <float> open-share: clamp(fold.value, 0, 1);
+    if !App.courses-folded || root.open-share > 0.005: Rectangle {
         vertical-stretch: 1;
-        min-height: min(list.preferred-height, 72px);
-        preferred-height: list.preferred-height;
-        // Never taller than the list, so the total sits right under it.
-        max-height: list.preferred-height;
-        content-height: list.preferred-height;
-        interactive: list.preferred-height > self.height;
-        list := VerticalLayout {
+        clip: true;
+        min-height: min(body.preferred-height, 72px) * root.open-share;
+        preferred-height: body.preferred-height * root.open-share;
+        max-height: body.preferred-height * root.open-share;
+        opacity: root.open-share;
+        body := VerticalLayout {
+            alignment: start;
             spacing: 0px;
-            for c[i] in App.courses: VerticalLayout {
-                if !c.hidden: CourseRow { index: i; }
+            Flickable {
+                vertical-stretch: 1;
+                min-height: min(list.preferred-height, 72px);
+                preferred-height: list.preferred-height;
+                // Never taller than the list, so the total sits right under it.
+                max-height: list.preferred-height;
+                content-height: list.preferred-height;
+                interactive: list.preferred-height > self.height;
+                list := VerticalLayout {
+                    spacing: 0px;
+                    for c[i] in App.courses: VerticalLayout {
+                        if !c.hidden: CourseRow { index: i; }
+                    }
+                    for c[i] in App.courses: VerticalLayout {
+                        padding-top: c.hidden ? 4px : 0px;
+                        if c.hidden: HiddenRow { index: i; }
+                    }
+                }
             }
-            for c[i] in App.courses: VerticalLayout {
-                padding-top: c.hidden ? 4px : 0px;
-                if c.hidden: HiddenRow { index: i; }
+            if App.total-units != "": VerticalLayout {
+                vertical-stretch: 0;
+                padding-top: 8px;
+                Rectangle { height: 1px; background: Theme.divider; }
+                HorizontalLayout {
+                    padding-top: 10px;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    if Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
+                    Text {
+                        text: @tr("Total credit hours");
+                        vertical-alignment: center;
+                        color: Theme.text-2;
+                        font-size: Theme.rtl ? 13px : 12.5px;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: Theme.rtl ? right : left;
+                    }
+                    if !Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
+                }
             }
-        }
-    }
-    if App.total-units != "" && !App.courses-folded: VerticalLayout {
-        vertical-stretch: 0;
-        padding-top: 8px;
-        Rectangle { height: 1px; background: Theme.divider; }
-        HorizontalLayout {
-            padding-top: 10px;
-            padding-left: 4px;
-            padding-right: 4px;
-            if Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
-            Text {
-                text: @tr("Total credit hours");
-                vertical-alignment: center;
-                color: Theme.text-2;
-                font-size: Theme.rtl ? 13px : 12.5px;
-                horizontal-stretch: 1;
-                horizontal-alignment: Theme.rtl ? right : left;
-            }
-            if !Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
         }
     }
     // The rest of the panel stays empty (room for the checklist later).
@@ -566,13 +584,15 @@ export component DayStrip inherits Rectangle {
 
     // The sliding ink block. Hidden while crossfading; by the time the fade ends it has
     // reached the new day, so it takes over without a jump.
+    // It follows the chosen day's place in the strip on a spring.
+    ink := Spring { target: root.rank(root.day-slot); stiffness: Theme.bounce-k; damping: Theme.bounce-d + 3; precision: 0.001; }
     Rectangle {
-        x: root.cell-x(root.day-slot);
+        property <length> at: ink.value * (root.cell-w + root.gap);
+        x: Theme.rtl ? root.width - self.at - root.cell-w : self.at;
         width: root.cell-w;
         border-radius: 9px;
         background: Theme.accent;
         opacity: root.fading ? 0 : 1;
-        animate x, width { duration: Theme.move; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     }
     for d[slot] in App.window: StripDay {
         x: root.cell-x(slot);

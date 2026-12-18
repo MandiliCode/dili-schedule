@@ -6,6 +6,45 @@ msgstr ""
 "Language: id\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "{} just started. You've got this!"
+msgstr "{} baru mulai. Kamu pasti bisa!"
+
+msgid "{} is on. Phones down, brain on."
+msgstr "{} mulai. HP taruh, otak nyalain."
+
+msgid "Here we go: {}!"
+msgstr "Gas: {}!"
+
+msgid "{} started. Sit somewhere good."
+msgstr "{} udah mulai. Cari tempat duduk yang enak."
+
+msgid "Showtime! {} is starting."
+msgstr "Waktunya beraksi! {} mulai."
+
+msgid "{} is done. Nice!"
+msgstr "{} selesai. Mantap!"
+
+msgid "That's {} done. Stretch a bit."
+msgstr "{} beres. Peregangan dulu, yuk."
+
+msgid "{} is over. One step closer to the weekend."
+msgstr "{} selesai. Akhir pekan makin dekat."
+
+msgid "Done with {}. Water break?"
+msgstr "{} kelar. Minum dulu?"
+
+msgid "That's it for today! You're free!"
+msgstr "Udah semua buat hari ini! Kamu bebas!"
+
+msgid "Last class done. Go home, champion!"
+msgstr "Kelas terakhir selesai. Pulang sana, juara!"
+
+msgid "Classes are over. The rest of the day is yours!"
+msgstr "Kuliah selesai. Sisa hari ini punyamu!"
+
+msgid "Free! Go do something fun."
+msgstr "Bebas! Sana lakuin hal yang seru."
+
 msgid "Undo"
 msgstr "Urungkan"
 
@@ -120,6 +159,18 @@ msgstr "{} SKS. Kasurmu bakal kangen."
 msgid "{} hours? Respect. Also, drink some water."
 msgstr "{} SKS? Salut. Tapi jangan lupa minum air."
 
+msgid "Bro, {} hours? What will you even study?!"
+msgstr "Bro, {} SKS? Mau belajar apa aja sih?!"
+
+msgid "{} hours?! My egg sandwich is cheaper than that."
+msgstr "{} SKS?! Roti telurku lebih murah dari itu."
+
+msgid "{} hours for one course. Is it a course or a lifestyle?"
+msgstr "{} SKS buat satu matkul. Ini matkul atau gaya hidup?"
+
+msgid "{} hours… hope the teacher is nice."
+msgstr "{} SKS… semoga dosennya baik."
+
 msgid "Overlaps with {} on {} at {}"
 msgstr "Bentrok dengan {} hari {} pukul {}"
 
@@ -225,6 +276,9 @@ msgstr "Ganti mata kuliahmu dengan jadwal contoh?"
 msgid "Start with an empty schedule?"
 msgstr "Mulai dengan jadwal kosong?"
 
+msgid "Save your changes?"
+msgstr "Simpan perubahanmu?"
+
 msgid "Zero credit hours?"
 msgstr "Nol SKS?"
 
@@ -255,6 +309,18 @@ msgstr "Mulai dari nol: semua mata kuliah semester ini hilang. Ada Urungkan kala
 msgid "Wiping the board clean? Your courses go, but you can undo right after."
 msgstr "Mau bersih-bersih total? Mata kuliahmu hilang, tapi bisa diurungkan setelahnya."
 
+msgid "You changed a few things. Keep them or toss them?"
+msgstr "Kamu ngubah beberapa hal. Disimpan atau dibuang?"
+
+msgid "Leaving already? Your edits are still warm."
+msgstr "Udah mau pergi? Editanmu masih hangat."
+
+msgid "Wait! You didn't save. Should I?"
+msgstr "Tunggu! Kamu belum simpan. Aku simpan ya?"
+
+msgid "Your changes are waving goodbye. Save them first?"
+msgstr "Perubahanmu lagi dadah-dadah. Simpan dulu?"
+
 msgid "{} is worth 0 hours? Lucky you. Or is it a typo?"
 msgstr "{} cuma 0 SKS? Enak banget. Atau salah ketik?"
 
@@ -279,8 +345,14 @@ msgstr "Tetap simpan"
 msgid "Fix it"
 msgstr "Perbaiki"
 
+msgid "Keep editing"
+msgstr "Lanjut edit"
+
 msgid "Keep it"
 msgstr "Jangan"
+
+msgid "Discard"
+msgstr "Buang"
 
 msgid "Deleted {}"
 msgstr "{} dihapus"
@@ -350,6 +422,15 @@ msgstr "Nggak ada {} kali ini. Waktu luang terbuka!"
 
 msgid "Cancelled {} for this week"
 msgstr "{} dibatalkan pekan ini"
+
+msgid "{}'s {} class is off. Enjoy!"
+msgstr "Kelas {} hari {} libur. Nikmati!"
+
+msgid "No {} on {} this week. Free time unlocked!"
+msgstr "Nggak ada {} hari {} pekan ini. Waktu luang terbuka!"
+
+msgid "{} is off on {}. The rest of the week stays as usual."
+msgstr "{} libur hari {}. Sisa pekan ini tetap seperti biasa."
 
 msgid "{} is back on"
 msgstr "{} jadi lagi"
@@ -448,6 +529,21 @@ msgstr "Tampilkan lagi"
 msgid "Hide for now"
 msgstr "Sembunyikan dulu"
 
+msgid "Hey! That tickles."
+msgstr "Hei! Geli tahu."
+
+msgid "Okay okay, I'm awake!"
+msgstr "Iya iya, aku udah bangun!"
+
+msgid "Poke me again and I'm skipping class."
+msgstr "Colek lagi, aku bolos kelas."
+
+msgid "Easy, I'm fragile."
+msgstr "Pelan-pelan, aku rapuh."
+
+msgid "You really have nothing to study?"
+msgstr "Kamu beneran nggak ada yang dipelajari?"
+
 msgid "Bring it back ({})"
 msgstr "Kembalikan ({})"
 
@@ -463,6 +559,42 @@ msgstr "Ubah"
 msgid "{n} course"
 msgid_plural "{n} courses"
 msgstr[0] "{n} mata kuliah"
+
+msgid "Chime"
+msgstr "Denting"
+
+msgid "Pop"
+msgstr "Pop"
+
+msgid "Bell"
+msgstr "Lonceng"
+
+msgid "Marimba"
+msgstr "Marimba"
+
+msgid "Silent"
+msgstr "Senyap"
+
+msgid "Your own file"
+msgstr "File kamu sendiri"
+
+msgid "Classic"
+msgstr "Klasik"
+
+msgid "Rising"
+msgstr "Naik"
+
+msgid "Pulse"
+msgstr "Denyut"
+
+msgid "Bells"
+msgstr "Lonceng-lonceng"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "Play"
+msgstr "Putar"
 
 msgid "LANGUAGE"
 msgstr "BAHASA"
@@ -518,29 +650,23 @@ msgstr "Pop-up dengan suara singkat."
 msgid "Stays on screen and rings until you snooze or dismiss it."
 msgstr "Tetap di layar dan berbunyi sampai kamu tunda atau tutup."
 
-msgid "Sound"
-msgstr "Suara"
+msgid "Sound (tap to hear it)"
+msgstr "Suara (ketuk untuk dengar)"
 
-msgid "Default"
-msgstr "Bawaan"
+msgid "Choose a file"
+msgstr "Pilih file"
 
-msgid "Reminder"
-msgstr "Pengingat"
+msgid "Change"
+msgstr "Ganti"
 
-msgid "Chime"
-msgstr "Denting"
+msgid "No file chosen yet."
+msgstr "Belum ada file yang dipilih."
 
-msgid "Silent"
-msgstr "Senyap"
+msgid "Volume"
+msgstr "Volume"
 
-msgid "Beacon"
-msgstr "Suar"
-
-msgid "Pulse"
-msgstr "Denyut"
-
-msgid "Ring"
-msgstr "Dering"
+msgid "No speakers found, so reminders use Windows' own sound."
+msgstr "Speaker nggak ketemu, jadi pengingat pakai suara Windows."
 
 msgid "Snooze for"
 msgstr "Tunda selama"
@@ -562,6 +688,21 @@ msgstr "Windows memblokir notifikasi dari Dili Schedule, jadi pengingat tidak bi
 
 msgid "Open Windows notification settings"
 msgstr "Buka pengaturan notifikasi Windows"
+
+msgid "LITTLE EXTRAS"
+msgstr "EKSTRA KECIL"
+
+msgid "Class start and end moments"
+msgstr "Momen mulai dan selesai kelas"
+
+msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
+msgstr "Catatan singkat saat kelas mulai atau selesai, dan konfeti setelah kelas terakhir. Mati kalau efek animasi Windows mati."
+
+msgid "Sound effects"
+msgstr "Efek suara"
+
+msgid "A little bonk when two classes clash."
+msgstr "Bunyi 'tuk' kecil saat dua kelas bentrok."
 
 msgid "TIME FORMAT"
 msgstr "FORMAT WAKTU"
@@ -825,6 +966,9 @@ msgstr "{} dalam {} menit. Waktunya berangkat!"
 msgid "Snooze {} min"
 msgstr "Tunda {} menit"
 
+msgid "Pick a sound (MP3 or WAV)"
+msgstr "Pilih suara (MP3 atau WAV)"
+
 msgid "This is how your reminders will look"
 msgstr "Begini tampilan pengingatmu"
 
@@ -842,6 +986,15 @@ msgstr "Sekarang: {} · selesai pukul {}"
 
 msgid "Next: {} · {} at {}"
 msgstr "Berikutnya: {} · {} pukul {}"
+
+msgid "{}m"
+msgstr "{} mnt"
+
+msgid "{}m left"
+msgstr "{} mnt lagi"
+
+msgid "OFF"
+msgstr "BATAL"
 
 msgid "Tap for details · hold to move"
 msgstr "Ketuk untuk detail · tahan untuk memindahkan"

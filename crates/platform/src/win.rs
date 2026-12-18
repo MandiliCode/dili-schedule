@@ -8,7 +8,10 @@ use std::{cell::RefCell, io, path::Path};
 use windows::{
     Data::Xml::Dom::XmlDocument,
     Foundation::TypedEventHandler,
-    UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager},
+    UI::Notifications::{
+        NotificationSetting, ToastActivatedEventArgs, ToastDismissedEventArgs, ToastNotification,
+        ToastNotificationManager,
+    },
     Win32::{
         Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
         System::Threading::{CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForSingleObject},
@@ -63,6 +66,7 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
         notification.SetGroup(&HSTRING::from("dili")).map_err(err)?;
     }
 
+    let on_dismissed = on_activated.clone();
     let handler = TypedEventHandler::new(move |_sender: Ref<ToastNotification>, args: Ref<IInspectable>| {
         if let Some(args) = args.as_ref()
             && let Ok(args) = args.cast::<ToastActivatedEventArgs>()
@@ -73,6 +77,15 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
         Ok(())
     });
     notification.Activated(&handler).map_err(err)?;
+    // Closed without a click (Dismiss, swiped away, timed out): reported as "dismissed|<tag>",
+    // so the app can stop an alarm sound it plays itself.
+    let tag = toast.tag.clone();
+    let dismissed =
+        TypedEventHandler::new(move |_sender: Ref<ToastNotification>, _args: Ref<ToastDismissedEventArgs>| {
+            on_dismissed(format!("{}{tag}", crate::DISMISSED));
+            Ok(())
+        });
+    notification.Dismissed(&dismissed).map_err(err)?;
 
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))
         .map_err(err)?
@@ -87,6 +100,10 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
         }
     });
     Ok(())
+}
+
+pub fn pick_sound_file(title: &str) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title(title).add_filter("MP3 / WAV", &["mp3", "wav"]).pick_file()
 }
 
 pub fn notifications_blocked() -> bool {

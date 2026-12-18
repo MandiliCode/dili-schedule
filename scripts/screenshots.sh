@@ -56,3 +56,6 @@ shot hidden-arabic   ar dark  sample "Tue 11:20" --hide-course 6
 shot hide-dialog     en light sample "Tue 11:20" --hide-dialog 6
 shot narrow          en light sample "Tue 11:20" --size 940x720
 shot compact-arabic  ar dark  sample "Tue 11:20" --size 820x700
+shot class-moment    en light sample "Tue 11:20" --moment start
+shot last-class-ar   ar dark  sample "Tue 11:20" --moment last
+shot unsaved-changes en light sample "Tue 11:20" --edit-course 0 --confirm unsaved

@@ -18,6 +18,7 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel
 
 use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
 use crate::reminders::{Engine, Fire};
+use crate::sound::{Play, Speaker};
 use crate::{
     App, AppTray, AppWindow, Confirm, ConfirmKind, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog,
     SemesterView, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
@@ -59,6 +60,9 @@ fn sync_chips(model: &VecModel<LeadView>, new: &[LeadView]) {
         model.remove(model.row_count() - 1);
     }
 }
+
+/// The classes running at a moment: (course code, start in minutes).
+type LiveClasses = Vec<(String, u16)>;
 
 /// The "how early" choices offered in Settings (minutes before class).
 const LEAD_PRESETS: [u16; 5] = [5, 10, 15, 30, 60];
@@ -140,6 +144,22 @@ pub struct Controller {
     draft_hue: Cell<Option<u16>>,
     /// Counts editor openings, so its friendly lines vary.
     editor_opens: Cell<i32>,
+    /// The editor's contents when it opened (see [`crate::editor::fingerprint`]).
+    editor_baseline: RefCell<String>,
+    /// Plays reminders, alarms, previews and the clash sound.
+    speaker: RefCell<Speaker>,
+    /// While a preview plays: notices when it ends (and stops an alarm's after a few rounds).
+    preview_timer: slint::Timer,
+    preview_started: Cell<Option<std::time::Instant>>,
+    /// A reminder's sound is playing (an alarm loops until the notification is dismissed,
+    /// snoozed or clicked, or this timer runs out).
+    reminder_sounding: Cell<bool>,
+    alarm_timer: slint::Timer,
+    /// The classes running at the last clock tick (code, start), for the start/end moments.
+    live_classes: RefCell<Option<(jiff::civil::Date, LiveClasses)>>,
+    /// The next tick only records the classes (it follows an edit, not the clock).
+    quiet_tick: Cell<bool>,
+    moment_count: Cell<i32>,
 }
 
 impl Controller {
@@ -161,6 +181,15 @@ impl Controller {
             motion: Cell::new(None),
             draft_hue: Cell::new(None),
             editor_opens: Cell::new(0),
+            editor_baseline: RefCell::default(),
+            speaker: RefCell::default(),
+            preview_timer: slint::Timer::default(),
+            preview_started: Cell::new(None),
+            reminder_sounding: Cell::new(false),
+            alarm_timer: slint::Timer::default(),
+            live_classes: RefCell::default(),
+            quiet_tick: Cell::new(false),
+            moment_count: Cell::new(0),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
@@ -265,18 +294,27 @@ impl Controller {
                 before.sort_unstable_by(|a, b| b.cmp(a));
             }
         }));
-        on!(app.on_set_reminder_style, |c, i| c.update_settings(|s| {
-            s.reminders.style = if i == 1 { ReminderStyle::Alarm } else { ReminderStyle::Notification };
-            s.reminders.sound = if i == 1 { ReminderSound::ALARM[0] } else { ReminderSound::NOTIFICATION[0] };
-        }));
-        on!(app.on_set_reminder_sound, |c, i| c.update_settings(|s| {
-            let set = if s.reminders.style == ReminderStyle::Alarm {
-                ReminderSound::ALARM
+        on!(app.on_set_reminder_style, |c, i| {
+            c.stop_preview();
+            c.update_settings(|s| {
+                s.reminders.style = if i == 1 { ReminderStyle::Alarm } else { ReminderStyle::Notification };
+            });
+        });
+        on!(app.on_set_reminder_sound, |c, i| c.pick_sound(i.max(0) as usize));
+        on!(app.on_choose_sound_file, |c| c.choose_sound_file());
+        on!(app.on_preview_sound, |c| {
+            if c.preview_started.get().is_some() {
+                c.stop_preview();
             } else {
-                ReminderSound::NOTIFICATION
-            };
-            s.reminders.sound = set[(i as usize).min(set.len() - 1)];
-        }));
+                c.start_preview();
+            }
+        });
+        on!(app.on_set_volume, |c, v| {
+            c.update_settings(|s| s.reminders.volume = v.clamp(0, 100) as u8);
+            c.start_preview();
+        });
+        on!(app.on_set_sound_effects, |c, on| c.update_settings(|s| s.sound_effects = on));
+        on!(app.on_set_class_moments, |c, on| c.update_settings(|s| s.class_moments = on));
         on!(app.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
         on!(app.on_toggle_pause, |c| c.toggle_pause());
         on!(app.on_send_test_reminder, |c| c.send_test_reminder());
@@ -519,6 +557,14 @@ impl Controller {
         if let Some(other) = after.iter().find(|o| !before.contains(o)) {
             self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
             self.show_toast(ToastKind::Clash, code, true);
+            // Once per move or save: a little "bonk".
+            let (on, volume) = {
+                let st = self.state.borrow();
+                (st.settings.sound_effects, st.settings.reminders.volume)
+            };
+            if on {
+                self.speaker.borrow_mut().effect(crate::sound::clash(), volume);
+            }
         }
     }
 
@@ -556,7 +602,19 @@ impl Controller {
             true
         });
         if changed {
-            self.show_toast(if now_cancelled { ToastKind::Cancelled } else { ToastKind::Restored }, &code, true);
+            // When the course still has other classes this week, the message names the day.
+            let others_left = now_cancelled && {
+                let st = self.state.borrow();
+                let this_week = st.schedule().this_week(&week_of);
+                this_week.blocks().iter().any(|b| this_week.courses.get(b.course).is_some_and(|c| c.code == code))
+            };
+            let kind = match (now_cancelled, others_left) {
+                (true, true) => ToastKind::CancelledDay,
+                (true, false) => ToastKind::Cancelled,
+                _ => ToastKind::Restored,
+            };
+            self.with_ui(|ui| ui.global::<App>().set_toast_day(day.index() as i32));
+            self.show_toast(kind, &code, true);
         }
     }
 
@@ -716,8 +774,14 @@ impl Controller {
             e.set_zero_hours_ok(false);
             e.set_show_problem(false);
             e.set_problem(EditorProblem::None);
+            e.set_dirty(false);
             e.set_open(true);
         });
+        let baseline = {
+            let draft = self.draft.borrow();
+            draft.as_ref().map(|d| crate::editor::fingerprint(&self.fields(), &d.meetings)).unwrap_or_default()
+        };
+        *self.editor_baseline.borrow_mut() = baseline;
         self.check_draft();
     }
 
@@ -801,10 +865,15 @@ impl Controller {
         let twin = crate::editor::color_twin(schedule, draft.index, preset, fields.hue).unwrap_or_default();
         let total = crate::editor::total_with(schedule, draft.index, &fields.units);
         let heavy = if total > crate::editor::HEAVY_HOURS { fmt.number(total.into()) } else { String::new() };
+        let hours = crate::editor::course_hours(&fields.units);
+        let big = if hours > crate::editor::BIG_COURSE_HOURS { fmt.number(hours.into()) } else { String::new() };
+        let dirty = crate::editor::fingerprint(&fields, &draft.meetings) != *self.editor_baseline.borrow();
         self.with_ui(|ui| {
             let e = ui.global::<Editor>();
             e.set_color_twin(twin.into());
             e.set_heavy_total(heavy.into());
+            e.set_big_hours(big.into());
+            e.set_dirty(dirty);
             match clash {
                 Some((other, day, start, count)) => {
                     e.set_clash_count(count as i32);
@@ -1024,8 +1093,19 @@ impl Controller {
             );
             let alarm = r.style == ReminderStyle::Alarm;
             app.set_reminder_style(alarm.into());
-            let set = if alarm { ReminderSound::ALARM } else { ReminderSound::NOTIFICATION };
-            app.set_reminder_sound(set.iter().position(|s| *s == r.sound).unwrap_or(0) as i32);
+            let set: &[ReminderSound] = if alarm { &ReminderSound::ALARM } else { &ReminderSound::NOTIFICATION };
+            let (sound, file) = r.sound();
+            app.set_reminder_sound(set.iter().position(|s| *s == sound).unwrap_or(0) as i32);
+            app.set_sound_file(
+                file.and_then(|f| std::path::Path::new(f).file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+                    .into(),
+            );
+            app.set_volume(r.volume.into());
+            app.set_can_play(!self.speaker.borrow().unavailable());
+            app.set_sound_effects(settings.sound_effects);
+            app.set_class_moments(settings.class_moments);
             app.set_snooze_minutes(r.snooze.into());
             app.set_on_windows(cfg!(windows));
             app.set_close_to_tray(settings.close_to_tray);
@@ -1096,6 +1176,8 @@ impl Controller {
             app.set_undo_available(undo_available);
         });
         drop(st);
+        // Edits can make a class "start" (moved onto now): no moment for those.
+        self.quiet_tick.set(true);
         self.tick();
     }
 
@@ -1200,9 +1282,73 @@ impl Controller {
         });
         let code = schedule.courses.get(status.course as usize).map(|c| c.code.clone()).unwrap_or_default();
         let paused = self.paused_today(&st.settings, now.date);
+        let moment = self.class_moment(&this_week, &now);
+        let moments_on = st.settings.class_moments && motion;
         drop(st);
         self.refresh_tray(&status, &code, paused);
         self.check_reminders(&now);
+        if let Some((kind, code)) = moment
+            && moments_on
+        {
+            self.show_moment(kind, &code);
+        }
+    }
+
+    /// Compares the classes running now with those at the last tick: 1 = one started,
+    /// 2 = one ended, 3 = the day's last one ended. Nothing on the first tick of a day,
+    /// or right after an edit.
+    fn class_moment(&self, this_week: &Schedule, now: &Now) -> Option<(i32, String)> {
+        let today: Vec<_> =
+            this_week.blocks().into_iter().filter(|b| b.day == now.day && this_week.week.contains(&b.day)).collect();
+        let live: Vec<(String, u16)> = today
+            .iter()
+            .filter(|b| b.start <= now.time && now.time < b.end)
+            .filter_map(|b| this_week.courses.get(b.course).map(|c| (c.code.clone(), b.start.minutes())))
+            .collect();
+        let later = today.iter().any(|b| b.start > now.time);
+        let before = self.live_classes.replace(Some((now.date, live.clone())));
+        if self.quiet_tick.replace(false) {
+            return None;
+        }
+        let (date, before) = before?;
+        if date != now.date {
+            return None;
+        }
+        if let Some((code, _)) = live.iter().find(|c| !before.contains(c)) {
+            return Some((1, code.clone()));
+        }
+        before
+            .iter()
+            .find(|c| !live.contains(c))
+            .map(|(code, _)| (if live.is_empty() && !later { 3 } else { 2 }, code.clone()))
+    }
+
+    /// Plays a class moment (only while the window is on screen).
+    pub fn show_moment(&self, kind: i32, code: &str) {
+        let (emoji, color) = {
+            let st = self.state.borrow();
+            let schedule = st.schedule();
+            let colors = view::color_indices(schedule);
+            schedule
+                .courses
+                .iter()
+                .position(|c| c.code == code)
+                .map(|i| (view::emoji_index(schedule.courses[i].emoji.as_deref()), colors[i]))
+                .unwrap_or((-1, 0))
+        };
+        let count = self.moment_count.get().wrapping_add(1);
+        self.moment_count.set(count);
+        self.with_ui(|ui| {
+            if !ui.window().is_visible() {
+                return;
+            }
+            let app = ui.global::<App>();
+            app.set_cheer_kind(kind);
+            app.set_cheer_code(code.into());
+            app.set_cheer_emoji(emoji);
+            app.set_cheer_color(color);
+            app.set_cheer_count(count);
+        });
     }
 
     // ----- Reminders -----
@@ -1266,17 +1412,150 @@ impl Controller {
         if r.style == ReminderStyle::Alarm {
             actions.push(Action { label: String::new(), argument: None });
         }
+        let reminders = r.clone();
+        let tag = format!("{}-{}", fire.start.minutes(), course.code).chars().take(60).collect();
+        let title = title.to_string();
+        drop(st);
         let toast = Toast {
-            tag: format!("{}-{}", fire.start.minutes(), course.code).chars().take(60).collect(),
-            title: title.into(),
+            tag,
+            title,
             body: body.join("  ·  "),
             launch: "open".into(),
-            alarm: r.style == ReminderStyle::Alarm,
-            sound: system::sound_uri(r.sound),
+            alarm: reminders.style == ReminderStyle::Alarm,
+            sound: self.ring(&reminders),
             actions,
         };
-        drop(st);
         self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+    }
+
+    /// Plays the reminder's sound in the app (an alarm loops until it's dismissed, for at
+    /// most 10 minutes). Returns the sound the notification itself should make: none when the
+    /// app plays it, Windows' own when the app can't (no speakers, a file that won't play).
+    fn ring(&self, r: &dili_storage::ReminderSettings) -> Option<String> {
+        let (sound, file) = r.sound();
+        if sound == ReminderSound::Silent {
+            return None;
+        }
+        let alarm = r.style == ReminderStyle::Alarm;
+        self.stop_preview();
+        let played = self.speaker.borrow_mut().play(&Play { sound, file, volume: r.volume, looping: alarm });
+        match played {
+            Ok(()) => {
+                self.reminder_sounding.set(true);
+                if alarm {
+                    self.alarm_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(600), || {
+                        if let Some(c) = current() {
+                            c.stop_reminder_sound();
+                        }
+                    });
+                }
+                None
+            }
+            Err(_) => {
+                self.with_ui(|ui| ui.global::<App>().set_can_play(!self.speaker.borrow().unavailable()));
+                system::sound_uri(alarm)
+            }
+        }
+    }
+
+    fn stop_reminder_sound(&self) {
+        self.alarm_timer.stop();
+        if self.reminder_sounding.replace(false) {
+            self.speaker.borrow_mut().stop();
+        }
+    }
+
+    // ----- Sounds in Settings -----
+
+    /// A sound chip was tapped: choose it (and play it). "Your own file" asks for a file the first time.
+    fn pick_sound(&self, i: usize) {
+        let (style, has_file) = {
+            let st = self.state.borrow();
+            let r = &st.settings.reminders;
+            let file = match r.style {
+                ReminderStyle::Notification => &r.notification_file,
+                ReminderStyle::Alarm => &r.alarm_file,
+            };
+            (r.style, file.is_some())
+        };
+        let set: &[ReminderSound] =
+            if style == ReminderStyle::Alarm { &ReminderSound::ALARM } else { &ReminderSound::NOTIFICATION };
+        let sound = set[i.min(set.len() - 1)];
+        if sound == ReminderSound::File && !has_file {
+            self.choose_sound_file();
+            return;
+        }
+        self.update_settings(|s| match s.reminders.style {
+            ReminderStyle::Notification => s.reminders.notification_sound = sound,
+            ReminderStyle::Alarm => s.reminders.alarm_sound = sound,
+        });
+        self.start_preview();
+    }
+
+    /// Asks for an MP3 or WAV file and uses it for the chosen style.
+    fn choose_sound_file(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let title = ui.global::<Messages>().invoke_pick_sound_title();
+        self.stop_preview();
+        let Some(path) = dili_platform::pick_sound_file(&title) else { return };
+        let path = path.to_string_lossy().into_owned();
+        self.update_settings(|s| match s.reminders.style {
+            ReminderStyle::Notification => {
+                s.reminders.notification_file = Some(path);
+                s.reminders.notification_sound = ReminderSound::File;
+            }
+            ReminderStyle::Alarm => {
+                s.reminders.alarm_file = Some(path);
+                s.reminders.alarm_sound = ReminderSound::File;
+            }
+        });
+        self.start_preview();
+    }
+
+    /// Plays the chosen sound once (an alarm's for about four seconds).
+    fn start_preview(&self) {
+        self.stop_reminder_sound();
+        let r = self.state.borrow().settings.reminders.clone();
+        let (sound, file) = r.sound();
+        let looping = r.style == ReminderStyle::Alarm;
+        let result = self.speaker.borrow_mut().play(&Play { sound, file, volume: r.volume, looping });
+        let playing = result.is_ok() && sound != ReminderSound::Silent;
+        if let Err(e) = result
+            && sound == ReminderSound::File
+            && !self.speaker.borrow().unavailable()
+        {
+            self.report(Some(e));
+        }
+        self.with_ui(|ui| {
+            let app = ui.global::<App>();
+            app.set_sound_playing(playing);
+            app.set_can_play(!self.speaker.borrow().unavailable());
+        });
+        if !playing {
+            self.preview_started.set(None);
+            return;
+        }
+        self.preview_started.set(Some(std::time::Instant::now()));
+        self.preview_timer.start(slint::TimerMode::Repeated, Duration::from_millis(200), move || {
+            if let Some(c) = current() {
+                c.check_preview(looping);
+            }
+        });
+    }
+
+    fn check_preview(&self, looping: bool) {
+        let long_enough = self.preview_started.get().is_some_and(|t| t.elapsed() > Duration::from_secs(4));
+        if !self.speaker.borrow().is_playing() || (looping && long_enough) {
+            self.stop_preview();
+        }
+    }
+
+    fn stop_preview(&self) {
+        self.preview_timer.stop();
+        if self.preview_started.take().is_some() {
+            self.speaker.borrow_mut().stop();
+        }
+        self.with_ui(|ui| ui.global::<App>().set_sound_playing(false));
     }
 
     fn send_test_reminder(&self) {
@@ -1290,7 +1569,7 @@ impl Controller {
             body: messages.invoke_test_body().into(),
             launch: "open".into(),
             alarm,
-            sound: system::sound_uri(r.sound),
+            sound: self.ring(&r),
             actions: if alarm { vec![Action { label: String::new(), argument: None }] } else { Vec::new() },
         };
         self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
@@ -1299,6 +1578,11 @@ impl Controller {
 
     /// A click on one of our notifications (already back on the UI thread).
     fn notification_clicked(&self, argument: &str) {
+        // Any answer to a reminder (a click, Snooze, Dismiss, swiped away) stops its sound.
+        self.stop_reminder_sound();
+        if argument.starts_with(dili_platform::DISMISSED) {
+            return;
+        }
         let mut parts = argument.splitn(3, '|');
         match (parts.next(), parts.next(), parts.next()) {
             (Some("snooze"), Some(start), Some(code)) => {
@@ -1395,6 +1679,11 @@ impl Controller {
     pub fn open_editor_for(&self, course: Option<usize>) {
         self.open_editor(course, None);
     }
+}
+
+/// The controller (for timers that call back into it).
+fn current() -> Option<Rc<Controller>> {
+    CURRENT.with(|current| current.borrow().upgrade())
 }
 
 /// Shows the window of the running app (a second copy of the app asked for it).

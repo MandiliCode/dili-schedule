@@ -4,7 +4,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView, BlockView } from "state.slint";
 import { Emoji } from "emoji.slint";
-import { Icon, IconButton, Icons, Button, Caps, Mono } from "widgets.slint";
+import { Icon, IconButton, Icons, Button, Caps, Mono, Spring } from "widgets.slint";
 import { HideDialog } from "editor.slint";
 
 component CloseButton inherits Rectangle {
@@ -156,6 +156,84 @@ component WeekChip inherits Rectangle {
     }
 }
 
+// The course's emoji in the popup, as a little toy: it wiggles when you point at it, hops
+// on every tap, and after a few quick taps it spins and says something.
+component EmojiToy inherits Rectangle {
+    in property <int> emoji;
+    in property <length> size: 22px;
+    width: size;
+    height: size;
+    rot := Spring { target: 0; stiffness: Theme.wobble-k; damping: Theme.wobble-d + 2; precision: 0.05; }
+    hop := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 5; precision: 0.05; }
+    zoom := Spring { target: 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 4; precision: 0.001; }
+    property <int> taps;
+    property <duration> first-tap;
+    property <int> reactions;
+    property <bool> bubble;
+    property <bool> pointing: ta.has-hover;
+    changed pointing => {
+        if pointing {
+            rot.kick(300);
+        }
+    }
+    Timer {
+        interval: 2200ms;
+        running: root.bubble;
+        triggered => { root.bubble = false; }
+    }
+    accessible-role: button;
+    accessible-label: @tr("Emoji");
+
+    Image {
+        source: Emoji.all[root.emoji];
+        width: root.size;
+        height: root.size;
+        y: hop.value * 1px;
+        transform-rotation: rot.value * 1deg;
+        transform-scale: zoom.value;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            let now = animation-tick();
+            if now - root.first-tap > 1500ms {
+                root.taps = 0;
+                root.first-tap = now;
+            }
+            root.taps += 1;
+            hop.kick(-150);
+            if root.taps >= 4 {
+                root.taps = 0;
+                root.reactions += 1;
+                rot.kick(Math.mod(root.reactions, 2) == 0 ? -1100 : 1100);
+                zoom.from(1.45, 0);
+                hop.kick(-260);
+                root.bubble = true;
+            }
+        }
+    }
+    // What it says (a small ink bubble under it, towards the middle of the popup).
+    if root.bubble: Rectangle {
+        property <length> w: say.preferred-width + 20px;
+        x: Theme.rtl ? root.width - self.w : 0;
+        y: root.height + 6px;
+        width: self.w;
+        height: 30px;
+        border-radius: 8px;
+        background: Theme.toast-bg;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.shadow;
+        say := Text {
+            text: [@tr("Hey! That tickles."), @tr("Okay okay, I'm awake!"), @tr("Poke me again and I'm skipping class."),
+                   @tr("Easy, I'm fragile."), @tr("You really have nothing to study?")][Math.mod(root.reactions - 1, 5)];
+            color: Theme.toast-fg;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+    }
+}
+
 export component CoursePopup inherits Rectangle {
     property <bool> open: App.picked >= 0 && App.picked < App.courses.length;
     // Keep showing the last course while fading out.
@@ -185,9 +263,16 @@ export component CoursePopup inherits Rectangle {
         return t0 + t1 + t2 + t3 + t4 + t5 + t6;
     }
 
-    property <float> shown: open ? 1 : 0;
-    animate shown { duration: 180ms; easing: ease-out; }
-    visible: shown > 0.01;
+    // Pops open on a spring (a small grow and settle) and glides when it moves to another class.
+    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d + 4; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.2);
+    visible: open || pop.value > 0.01;
+    changed open => {
+        if open {
+            glide-x.settle();
+            glide-y.settle();
+        }
+    }
 
     card := Rectangle {
         property <length> gap: 8px;
@@ -205,10 +290,14 @@ export component CoursePopup inherits Rectangle {
 
         width: 340px;
         height: content.preferred-height;
-        x: clamp(App.anchor-below ? below-x : side-x, margin, root.width - self.width - margin);
-        y: clamp(App.anchor-below ? App.anchor-y + App.anchor-h + gap : App.anchor-y, margin, root.height - self.height - margin)
-            + (1 - root.shown) * 6px;
-        opacity: root.shown;
+        property <length> want-x: clamp(App.anchor-below ? below-x : side-x, margin, root.width - self.width - margin);
+        property <length> want-y: clamp(App.anchor-below ? App.anchor-y + App.anchor-h + gap : App.anchor-y, margin, root.height - self.height - margin);
+        glide-x := Spring { target: card.want-x / 1px; stiffness: Theme.quick-k; damping: Theme.quick-d; precision: 0.2; }
+        glide-y := Spring { target: card.want-y / 1px; stiffness: Theme.quick-k; damping: Theme.quick-d; precision: 0.2; }
+        x: glide-x.value * 1px;
+        y: glide-y.value * 1px + (1 - root.shown) * 10px;
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.94 + 0.06 * root.shown;
         border-radius: 16px;
         background: Theme.surface;
         border-width: 1px;
@@ -227,14 +316,15 @@ export component CoursePopup inherits Rectangle {
             padding-bottom: 18px;
             spacing: 14px;
 
-            // Color, code, close
+            // Color, code, close (above the rest, for the emoji's speech bubble)
             HorizontalLayout {
+                z: 5;
                 spacing: 9px;
                 if Theme.rtl: CloseButton { }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
                 VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 4px; background: Theme.dot(root.course.color); } }
-                if root.course.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.course.emoji]; width: 18px; height: 18px; } }
+                if root.course.emoji >= 0: VerticalLayout { alignment: center; EmojiToy { emoji: root.course.emoji; } }
                 if !Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
                 if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if !Theme.rtl: CloseButton { }
