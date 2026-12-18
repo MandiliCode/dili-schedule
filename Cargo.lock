@@ -1014,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "dili-core"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1023,14 +1023,14 @@ dependencies = [
 
 [[package]]
 name = "dili-i18n"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "sys-locale",
 ]
 
 [[package]]
 name = "dili-platform"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "rfd",
  "windows 0.101.0",
@@ -1039,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "dili-schedule"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "dili-core",
  "dili-i18n",
@@ -1056,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "dili-storage"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "dili-core",
  "directories",

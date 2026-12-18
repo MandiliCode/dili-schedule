@@ -385,6 +385,31 @@ component ClassBlock inherits Rectangle {
             : narrow ? App.format-clock(new-start) : App.format-clock(new-start) + "–" + App.format-clock(new-end))
         : wide ? block.time : narrow ? block.start-short : block.time-short;
 
+    // Week blocks put the name beside the code. When it doesn't fit there and the block has
+    // the height for it, the name spills onto its own line(s) under the code instead.
+    // Measured with hidden texts, so the choice doesn't depend on the layout it changes.
+    property <length> pad-x: tier == 3 ? 10px : 9px;
+    property <length> head-gap: tier == 3 ? 6px : 5px;
+    property <length> emoji-w: course.emoji >= 0 ? (tier == 3 ? 20px : 14px) + head-gap : 0px;
+    property <length> slot-w: slot == 1 || slot == 2 ? slot-measure.preferred-width + 10px + head-gap
+        : slot == 3 || slot == 4 ? 13px + head-gap
+        : slot == 5 ? 8px + head-gap
+        : 0px;
+    property <length> name-room: root.width - 2 * pad-x - emoji-w - code-measure.preferred-width - head-gap - slot-w;
+    property <bool> spill: tier >= 2 && tier <= 3 && course.name != "" && name-measure.preferred-width > name-room;
+    property <int> name-lines: tier == 3 || h >= 100px ? 2 : 1;
+    property <length> name-size: tier == 3 ? 13.5px : 12.5px;
+    code-measure := Text { visible: false; text: root.course.code; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; }
+    name-measure := Text { visible: false; text: root.course.name; font-size: root.name-size; font-weight: 700; }
+    slot-measure := Text {
+        visible: false;
+        text: root.slot-text;
+        font-family: Theme.rtl ? "" : Theme.mono;
+        font-size: Theme.rtl ? 10.5px : 9.5px;
+        font-weight: Theme.rtl ? 700 : 600;
+        letter-spacing: Theme.rtl || root.slot == 1 ? 0px : 0.5px;
+    }
+
     card := Rectangle {
         x: follow-x.value * root.col-w * (Theme.rtl ? -1 : 1);
         y: (1 - root.pop) * (root.landed ? 0px : 10px) - (1 - root.drop-t) * 18px - round(lift.value) * 1px + follow-y.value / 60 * root.hour-h;
@@ -419,44 +444,45 @@ component ClassBlock inherits Rectangle {
             if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
         }
 
-        // Week blocks with room for more.
+        // Week blocks with room for more: emoji, code and name on one line (the name elides)
+        // with the corner mark; the teacher on taller blocks; "8:00–8:50 · B11-204" at the
+        // bottom, under a dashed tear line when there's room.
         if root.tier >= 1 && root.tier <= 3: VerticalLayout {
             padding-left: root.tier == 3 ? 10px : 9px;
             padding-right: root.tier == 3 ? 10px : 9px;
-            padding-top: root.tier == 3 ? 8px : root.tier == 2 ? 6px : 5px;
-            padding-bottom: root.tier == 3 ? 7px : root.tier == 2 ? 6px : 5px;
+            padding-top: root.tier == 3 ? 8px : 6px;
+            padding-bottom: root.tier == 3 ? 7px : 6px;
             spacing: 0px;
 
-            // Header: emoji, code … the corner mark.
             HorizontalLayout {
-                height: root.tier == 3 ? 24px : 15px;
-                spacing: root.tier == 3 ? 6px : 4px;
+                height: root.tier == 3 ? 22px : 16px;
+                spacing: root.head-gap;
                 if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
-                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                if Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px ? 0 : 1; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; }
+                if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
                 if root.course.emoji >= 0: VerticalLayout {
                     alignment: center;
-                    BlockEmoji { emoji: root.course.emoji; size: root.tier == 3 ? 22px : 13px; rot: emoji-rot.value; hop: emoji-hop.value; }
+                    BlockEmoji { emoji: root.course.emoji; size: root.tier == 3 ? 20px : 14px; rot: emoji-rot.value; hop: emoji-hop.value; }
                 }
-                if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
+                if !Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px ? 0 : 1; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
                 if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
             }
-            if root.course.name != "": Rectangle { height: root.tier == 3 ? 5px : 1px; }
-            // The name: one line, or two on tall blocks.
-            if root.course.name != "": Text {
-                property <bool> two: root.tier == 3 || (root.tier == 2 && root.h >= 100px);
+            // The name on its own line(s) when it didn't fit beside the code.
+            if root.spill: Rectangle { height: 2px; }
+            if root.spill: Text {
                 text: root.course.name;
                 color: root.ink;
-                font-size: root.tier == 3 ? 14px : root.tier == 2 ? 12.5px : 12px;
-                font-weight: root.tier == 1 ? 600 : 650;
-                wrap: self.two ? word-wrap : no-wrap;
+                font-size: root.name-size;
+                font-weight: 700;
+                wrap: root.name-lines > 1 ? word-wrap : no-wrap;
                 overflow: elide;
-                max-height: (self.two ? 2 : 1) * (root.tier == 3 ? 17px : 15px) + 1px;
+                max-height: root.name-lines * (root.tier == 3 ? 17px : 15px) + 1px;
                 horizontal-alignment: root.start-align;
             }
-            // The teacher, only on long classes.
-            if root.tier == 3 && root.h >= 150px && root.course.instructor != "": Text {
+            // The teacher, when the block has the height for it.
+            if root.tier >= 2 && root.course.instructor != "" && (!root.spill || root.h >= 84px): Rectangle { height: 3px; }
+            if root.tier >= 2 && root.course.instructor != "" && (!root.spill || root.h >= 84px): Text {
                 text: root.course.instructor;
                 color: root.ink;
                 opacity: 0.8;
@@ -465,38 +491,28 @@ component ClassBlock inherits Rectangle {
                 horizontal-alignment: root.start-align;
             }
             Rectangle { vertical-stretch: 1; min-height: 0px; }
-            // The tear line, then the time and the room, pinned to the bottom.
             if root.tier >= 2: VerticalLayout {
                 padding-bottom: 4px;
                 DashedLine { line-color: root.ink.with-alpha(0.3); dash: 4px; gap: 3px; }
             }
-            if root.tier >= 2: StrikeText {
-                text: root.time-text;
-                strike: root.block.cancelled;
-                color: root.ink;
-                font-family: Theme.mono;
-                font-size: 10.5px;
-                font-weight: root.mode != 0 ? 600 : 400;
-                horizontal-alignment: root.start-align;
-            }
-            if root.tier >= 2 && root.block.room != "": Rectangle { height: 1px; }
-            if root.tier >= 2 && root.block.room != "": RoomLine { room: root.block.room; ink: root.ink; }
-            // Short blocks: the time and room share one line.
-            if root.tier == 1: HorizontalLayout {
-                spacing: 6px;
-                alignment: Theme.rtl ? end : start;
-                if Theme.rtl && root.block.room != "" && !root.narrow: RoomLine { room: root.block.room; ink: root.ink; icon: 10px; weight: 400; fade: 0.85; }
+            // Time · room on one line (mirrored for Arabic; the room elides).
+            HorizontalLayout {
+                height: 14px;
+                if Theme.rtl && root.block.room != "": Text { text: root.block.room; color: root.ink; font-family: Theme.mono; font-size: 10.5px; font-weight: root.mode != 0 ? 600 : 500; overflow: elide; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; }
+                if Theme.rtl && root.block.room != "": Text { text: " · "; color: root.ink; opacity: 0.6; font-family: Theme.mono; font-size: 10.5px; horizontal-stretch: 0; vertical-alignment: center; }
                 StrikeText {
                     text: root.time-text;
                     strike: root.block.cancelled;
                     color: root.ink;
                     font-family: Theme.mono;
                     font-size: 10.5px;
-                    font-weight: root.mode != 0 ? 600 : 400;
+                    font-weight: root.mode != 0 ? 600 : 500;
                     vertical-alignment: center;
-                    horizontal-stretch: 0;
+                    horizontal-stretch: root.block.room != "" ? 0 : 1;
+                    horizontal-alignment: root.start-align;
                 }
-                if !Theme.rtl && root.block.room != "" && !root.narrow: RoomLine { room: root.block.room; ink: root.ink; icon: 10px; weight: 400; fade: 0.85; }
+                if !Theme.rtl && root.block.room != "": Text { text: " · "; color: root.ink; opacity: 0.6; font-family: Theme.mono; font-size: 10.5px; horizontal-stretch: 0; vertical-alignment: center; }
+                if !Theme.rtl && root.block.room != "": Text { text: root.block.room; color: root.ink; font-family: Theme.mono; font-size: 10.5px; font-weight: root.mode != 0 ? 600 : 500; overflow: elide; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
             }
         }
 

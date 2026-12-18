@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- Class blocks in the week: the emoji, code and name share the top line; when the name doesn't fit there and the block is tall enough, it moves to its own line (two on long classes). The teacher gets their own line on blocks from about 75 minutes, and the time and room share the bottom line ("8:00–8:50 · B11-204"). When a column is too narrow for any of the name, it's left out instead of showing a lone "…".
+
 ## [0.6.1] - 2026-12-19
 
 Polish after trying v0.6.0.
