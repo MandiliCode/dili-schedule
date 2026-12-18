@@ -270,23 +270,45 @@ component CourseRow inherits Rectangle {
     accessible-role: button;
     accessible-label: c.code + " " + c.name;
 
+    // A single tap waits a moment, so a double-click opens only the editor.
+    property <bool> tap-pending;
+    property <bool> skip-tap;   // the second click of a double-click
+    Timer {
+        interval: Theme.tap-delay;
+        running: root.tap-pending;
+        triggered => {
+            root.tap-pending = false;
+            App.show-course(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+        }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.show-course(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
-        double-clicked => { App.edit-course(root.index); }
+        clicked => {
+            if root.skip-tap {
+                root.skip-tap = false;
+            } else {
+                root.tap-pending = true;
+            }
+        }
+        double-clicked => {
+            root.tap-pending = false;
+            root.skip-tap = true;
+            App.picked = -1;
+            App.edit-course(root.index);
+        }
     }
 
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 4px;
         spacing: 10px;
-        if Theme.rtl: Mono { text: root.c.units; color: Theme.text-2; font-size: 12px; }
+        if Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
         if Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 13px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
         if Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; horizontal-alignment: right; overflow: elide; }
         VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: Theme.dot(root.c.color); } }
         if !Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; overflow: elide; }
         if !Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 12.5px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-        if !Theme.rtl: Mono { text: root.c.units; color: Theme.text-2; font-size: 12px; }
+        if !Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
     }
 }
 
@@ -389,6 +411,8 @@ export component CourseList inherits VerticalLayout {
         vertical-stretch: 1;
         min-height: min(list.preferred-height, 72px);
         preferred-height: list.preferred-height;
+        // Never taller than the list, so the total sits right under it.
+        max-height: list.preferred-height;
         content-height: list.preferred-height;
         interactive: list.preferred-height > self.height;
         list := VerticalLayout {
@@ -402,8 +426,6 @@ export component CourseList inherits VerticalLayout {
             }
         }
     }
-    if App.courses-folded: Rectangle { vertical-stretch: 1; }
-
     if App.total-units != "" && !App.courses-folded: VerticalLayout {
         vertical-stretch: 0;
         padding-top: 8px;
@@ -424,6 +446,8 @@ export component CourseList inherits VerticalLayout {
             if !Theme.rtl: Mono { text: App.total-units; font-size: 12.5px; font-weight: 600; }
         }
     }
+    // The rest of the panel stays empty (room for the checklist later).
+    Rectangle { vertical-stretch: 1; }
 }
 
 
@@ -433,10 +457,11 @@ component StripDay inherits Rectangle {
     in property <int> slot;
     property <DayInfo> d: App.window[slot];
     property <bool> selected: slot == App.day-slot;
+    property <color> ink: selected ? Theme.on-accent : Theme.text;
+    animate ink { duration: Theme.medium; }
     height: 62px;
-    horizontal-stretch: 1;
     border-radius: 9px;
-    background: selected ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    background: selected ? transparent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
     animate background { duration: Theme.fast; }
     accessible-role: button;
     accessible-label: Days.long(d.weekday) + " " + d.number;
@@ -450,7 +475,7 @@ component StripDay inherits Rectangle {
         spacing: 3px;
         Text {
             text: Words.caps(Days.short(d.weekday));
-            color: selected ? Theme.on-accent : Theme.text;
+            color: root.ink;
             opacity: 0.75;
             font-size: Theme.rtl ? 11px : 10.5px;
             font-weight: 600;
@@ -459,7 +484,7 @@ component StripDay inherits Rectangle {
         }
         Text {
             text: d.number;
-            color: selected ? Theme.on-accent : Theme.text;
+            color: root.ink;
             font-family: Theme.mono;
             font-size: 17px;
             font-weight: 500;
@@ -480,14 +505,41 @@ component StripDay inherits Rectangle {
 }
 
 // The study days, plus today when it isn't one (e.g. Friday), so you can see where you are.
-export component DayStrip inherits HorizontalLayout {
-    spacing: 0px;
-    for k in App.window.length: HorizontalLayout {
-        property <int> slot: Theme.rtl ? App.window.length - 1 - k : k;
-        horizontal-stretch: App.window[slot].column >= 0 || slot == App.today-slot ? 1 : 0;
-        padding-left: Theme.rtl || k == 0 ? 0px : 2px;
-        padding-right: !Theme.rtl || k == 0 ? 0px : 2px;
-        if App.window[slot].column >= 0 || slot == App.today-slot: StripDay { slot: slot; }
+// One ink block slides behind the chosen day.
+export component DayStrip inherits Rectangle {
+    property <length> gap: 4px;
+    height: 62px;
+
+    pure function shows(slot: int) -> bool {
+        return slot >= 0 && slot < App.window.length && (App.window[slot].column >= 0 || slot == App.today-slot);
+    }
+    // How many shown days come before `slot` (the window has at most 7 days).
+    pure function rank(slot: int) -> int {
+        return (slot > 0 && shows(0) ? 1 : 0) + (slot > 1 && shows(1) ? 1 : 0) + (slot > 2 && shows(2) ? 1 : 0)
+            + (slot > 3 && shows(3) ? 1 : 0) + (slot > 4 && shows(4) ? 1 : 0) + (slot > 5 && shows(5) ? 1 : 0)
+            + (slot > 6 && shows(6) ? 1 : 0);
+    }
+    property <int> count: rank(7);
+    property <length> cell-w: (self.width - (count - 1) * gap) / max(1, count);
+    pure function cell-x(slot: int) -> length {
+        let x = rank(slot) * (cell-w + gap);
+        return Theme.rtl ? self.width - x - cell-w : x;
+    }
+
+    Rectangle {
+        x: root.cell-x(App.day-slot);
+        width: root.cell-w;
+        border-radius: 9px;
+        background: Theme.accent;
+        opacity: root.shows(App.day-slot) ? 1 : 0;
+        animate x { duration: Theme.move; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        animate opacity { duration: Theme.fast; }
+    }
+    for d[slot] in App.window: StripDay {
+        x: root.cell-x(slot);
+        width: root.cell-w;
+        slot: slot;
+        visible: root.shows(slot);
     }
 }
 
@@ -513,10 +565,31 @@ component AgendaRow inherits Rectangle {
     accessible-role: button;
     accessible-label: c.code + " " + c.name + " " + b.time;
 
+    property <bool> tap-pending;
+    property <bool> skip-tap;
+    Timer {
+        interval: Theme.tap-delay;
+        running: root.tap-pending;
+        triggered => {
+            root.tap-pending = false;
+            App.show-course(root.b.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+        }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.show-course(root.b.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false); }
-        double-clicked => { App.edit-class(root.b.course, root.b.meeting); }
+        clicked => {
+            if root.skip-tap {
+                root.skip-tap = false;
+            } else {
+                root.tap-pending = true;
+            }
+        }
+        double-clicked => {
+            root.tap-pending = false;
+            root.skip-tap = true;
+            App.picked = -1;
+            App.edit-class(root.b.course, root.b.meeting);
+        }
     }
 
     HorizontalLayout {

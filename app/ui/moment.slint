@@ -1,0 +1,95 @@
+// The short "loading" card after changing the language: the app icon bounces, a silly line
+// in the new language, and a thin progress line. About 2 s (0.6 s without animations),
+// can't be skipped, then the app appears in the new language.
+
+import { Theme } from "theme.slint";
+import { App } from "state.slint";
+import { Tween } from "widgets.slint";
+
+export component LanguageMoment inherits Rectangle {
+    property <bool> open: App.language-moment;
+    // Runs while the card is up; drives the bounce and the progress line.
+    clock := Tween { length: Theme.language-moment; }
+    // Fades the card out at the end, so the app appears gently.
+    out-fade := Tween { length: 260ms; }
+    changed open => {
+        if open {
+            clock.start();
+        } else {
+            out-fade.start();
+        }
+    }
+    Timer {
+        interval: Theme.language-moment;
+        running: root.open;
+        triggered => { App.language-moment = false; }
+    }
+
+    // Comes up at once (so the old language never shows), leaves with a fade.
+    opacity: open ? 1 : 1 - out-fade.eased;
+    visible: open || out-fade.running;
+    background: Theme.bg;
+
+    // No skipping: clicks stop here.
+    TouchArea { }
+
+    property <int> pick: Math.mod(App.moment-count + App.status.variant, 5);
+    property <string> phrase: [
+        @tr("Learning a new language… be right back!"),
+        @tr("Swapping all the words. No skipping, sorry!"),
+        @tr("Polishing every word just for you…"),
+        @tr("Hold on, your timetable is changing outfits…"),
+        @tr("Almost there… stretching the letters.")
+    ][pick];
+
+    // Content fades in over the first moment.
+    property <float> enter: clamp(clock.progress * Theme.language-moment / 220ms, 0, 1);
+    property <length> bounce: Theme.motion ? abs(Math.sin(clock.progress * 3 * 180deg)) * 14px : 0px;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 22px;
+        opacity: root.enter;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 84px;
+                height: 84px + 14px;
+                Image {
+                    source: @image-url("../../assets/icon.png");
+                    width: 84px;
+                    height: 84px;
+                    y: 14px - root.bounce;
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: root.phrase;
+                color: Theme.text;
+                font-size: Theme.rtl ? 19px : 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                width: 420px;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 180px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.progress-track;
+                clip: true;
+                Rectangle {
+                    width: parent.width * clock.progress;
+                    x: Theme.rtl ? parent.width - self.width : 0;
+                    background: Theme.accent;
+                }
+            }
+        }
+    }
+}

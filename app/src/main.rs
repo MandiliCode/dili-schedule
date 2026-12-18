@@ -44,6 +44,8 @@ struct Options {
     hide_dialog: Option<i32>,
     /// Window size, e.g. `--size 900x700`.
     size: Option<(f32, f32)>,
+    /// Behave as if Windows' "Animation effects" were off.
+    reduce_motion: bool,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -63,6 +65,7 @@ fn parse_options() -> Result<Options, String> {
             "--delete-course" => o.delete_course = Some(value()?.parse().map_err(|_| "bad --delete-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--day-view" => o.day_view = true,
+            "--reduce-motion" => o.reduce_motion = true,
             "--hide-course" => o.hide_course = Some(value()?.parse().map_err(|_| "bad --hide-course")?),
             "--hide-dialog" => o.hide_dialog = Some(value()?.parse().map_err(|_| "bad --hide-dialog")?),
             "--size" => {
@@ -128,6 +131,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     );
 
+    if options.reduce_motion {
+        controller.motion.set(Some(false));
+        controller.tick();
+    }
     let app = ui.global::<App>();
     if options.open_settings {
         app.set_settings_open(true);

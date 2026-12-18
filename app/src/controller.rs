@@ -24,13 +24,40 @@ use crate::{
 };
 
 /// The editor's reminder chips, labelled in the current language's digits.
-fn reminder_chips_view(custom: &str, fmt: &Format) -> slint::ModelRc<LeadView> {
-    view::model(
-        crate::editor::reminder_chips(custom)
-            .into_iter()
-            .map(|(minutes, on)| LeadView { minutes: minutes.into(), label: fmt.number(minutes.into()).into(), on })
-            .collect(),
-    )
+/// The editor's reminder chips in reading order (reversed for right-to-left).
+fn reminder_chips_view(custom: &str, fmt: &Format) -> Vec<LeadView> {
+    let mut chips: Vec<LeadView> = crate::editor::reminder_chips(custom)
+        .into_iter()
+        .map(|(minutes, on)| LeadView { minutes: minutes.into(), label: fmt.number(minutes.into()).into(), on })
+        .collect();
+    if fmt.language.right_to_left {
+        chips.reverse();
+    }
+    chips
+}
+
+/// Updates the chips in place: only chips that really come or go are added or removed,
+/// so only they animate.
+fn sync_chips(model: &VecModel<LeadView>, new: &[LeadView]) {
+    for i in (0..model.row_count()).rev() {
+        if model.row_data(i).is_some_and(|old| !new.iter().any(|n| n.minutes == old.minutes)) {
+            model.remove(i);
+        }
+    }
+    for (i, chip) in new.iter().enumerate() {
+        match model.row_data(i) {
+            Some(old) if old.minutes == chip.minutes => {
+                if old != *chip {
+                    model.set_row_data(i, chip.clone());
+                }
+            }
+            _ => model.insert(i, chip.clone()),
+        }
+    }
+    // Anything left over (only if the order changed) goes.
+    while model.row_count() > new.len() {
+        model.remove(model.row_count() - 1);
+    }
 }
 
 /// The "how early" choices offered in Settings (minutes before class).
@@ -98,6 +125,7 @@ pub struct Controller {
     undo: RefCell<Vec<Semesters>>,
     draft: RefCell<Option<Draft>>,
     draft_rows: Rc<VecModel<crate::MeetingDraft>>,
+    reminder_chips: Rc<VecModel<LeadView>>,
     toast_timer: slint::Timer,
     /// Counts toasts, so each one can use a different phrasing.
     toast_count: Cell<i32>,
@@ -106,6 +134,8 @@ pub struct Controller {
     tray: RefCell<Option<slint::Weak<AppTray>>>,
     /// What `App.days` was last set to, so it's only replaced when something changed.
     days_key: RefCell<String>,
+    /// Forces animations on or off (`--reduce-motion`); otherwise Windows' setting decides.
+    pub motion: Cell<Option<bool>>,
 }
 
 impl Controller {
@@ -117,12 +147,14 @@ impl Controller {
             undo: RefCell::default(),
             draft: RefCell::default(),
             draft_rows: Rc::new(VecModel::default()),
+            reminder_chips: Rc::new(VecModel::default()),
             toast_timer: slint::Timer::default(),
             toast_count: Cell::new(0),
             reminders: RefCell::default(),
             reminder_count: Cell::new(0),
             tray: RefCell::new(None),
             days_key: RefCell::default(),
+            motion: Cell::new(None),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
@@ -137,6 +169,7 @@ impl Controller {
         ));
         app.set_show_welcome(show_welcome);
         ui.global::<Editor>().set_meetings(slint::ModelRc::from(c.draft_rows.clone()));
+        ui.global::<Editor>().set_reminder_chips(slint::ModelRc::from(c.reminder_chips.clone()));
         c.refresh_all();
         c
     }
@@ -498,7 +531,7 @@ impl Controller {
     fn open_editor(&self, index: Option<usize>, at: Option<(Weekday, Option<TimeOfDay>)>) {
         let fmt = self.format();
         let lang = self.language();
-        let (draft, fields) = {
+        let (draft, fields, own_name_missing) = {
             let st = self.state.borrow();
             let schedule = st.schedule();
             match index.and_then(|i| schedule.courses.get(i).map(|c| (i, c))) {
@@ -511,12 +544,12 @@ impl Controller {
                         .filter(|l| l.code != lang)
                         .map(|l| (l.code.to_owned(), course.name.exact(l.code).unwrap_or("").to_owned()))
                         .collect();
-                    (draft, fields)
+                    (draft, fields, !course.name.has_own(lang))
                 }
                 None => {
                     let (day, start) = at.map_or((None, None), |(d, t)| (Some(d), t));
                     let fields = DraftFields { color: unused_color(schedule), ..Default::default() };
-                    (Draft::new_course(day, start, &fmt), fields)
+                    (Draft::new_course(day, start, &fmt), fields, false)
                 }
             }
         };
@@ -536,14 +569,16 @@ impl Controller {
             e.set_instructor(fields.instructor.into());
             e.set_reminder_mode(fields.reminder_mode);
             e.set_reminder_custom(fields.reminder_custom.as_str().into());
-            e.set_reminder_chips(reminder_chips_view(&fields.reminder_custom, &fmt));
+            self.reminder_chips.set_vec(reminder_chips_view(&fields.reminder_custom, &fmt));
             let other = |code: &str| {
                 fields.other_names.iter().find(|(l, _)| l == code).map(|(_, n)| n.clone()).unwrap_or_default()
             };
             e.set_name_en(other("en").into());
             e.set_name_ar(other("ar").into());
             e.set_name_id(other("id").into());
-            e.set_names_open(fields.other_names.iter().any(|(_, n)| !n.is_empty()));
+            // Folded, unless the course has no name in this language yet but has one in another
+            // (e.g. after switching the app's language).
+            e.set_names_open(own_name_missing && fields.other_names.iter().any(|(_, n)| !n.is_empty()));
             e.set_flash_row(-1);
             e.set_show_problem(false);
             e.set_problem(EditorProblem::None);
@@ -566,7 +601,7 @@ impl Controller {
         self.with_ui(|ui| {
             let e = ui.global::<Editor>();
             let text = crate::editor::set_reminder(&e.get_reminder_custom(), minutes, on);
-            e.set_reminder_chips(reminder_chips_view(&text, &fmt));
+            sync_chips(&self.reminder_chips, &reminder_chips_view(&text, &fmt));
             e.set_reminder_custom(text.into());
         });
         self.check_draft();
@@ -914,7 +949,9 @@ impl Controller {
         let status = view::status(schedule, now.day, now.time, &fmt, now.date.day_of_year() as u32);
         let today = view::today(schedule, now.day, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
+        let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
         self.with_ui(|ui| {
+            ui.global::<Theme>().set_motion(motion);
             let app = ui.global::<App>();
             app.set_today_weekday(now.day.index() as i32);
             app.set_today_date(date.into());
@@ -1150,5 +1187,26 @@ fn theme_mode(choice: ThemeChoice) -> ThemeMode {
         ThemeChoice::Light => ThemeMode::Light,
         ThemeChoice::Dark => ThemeMode::Dark,
         _ => ThemeMode::System,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chip(minutes: i32, on: bool) -> LeadView {
+        LeadView { minutes, label: minutes.to_string().into(), on }
+    }
+
+    #[test]
+    fn chips_update_in_place() {
+        let model = VecModel::from(vec![chip(5, false), chip(10, true), chip(15, false)]);
+        sync_chips(&model, &[chip(5, false), chip(10, true), chip(15, false), chip(30, true)]);
+        assert_eq!(model.iter().map(|c| c.minutes).collect::<Vec<_>>(), [5, 10, 15, 30]);
+        sync_chips(&model, &[chip(5, true), chip(10, true), chip(15, false)]);
+        assert_eq!(model.iter().map(|c| (c.minutes, c.on)).collect::<Vec<_>>(), [(5, true), (10, true), (15, false)]);
+        // Reversed for right-to-left, with a chip in the middle added.
+        sync_chips(&model, &[chip(15, false), chip(10, true), chip(5, true)]);
+        assert_eq!(model.iter().map(|c| c.minutes).collect::<Vec<_>>(), [15, 10, 5]);
     }
 }

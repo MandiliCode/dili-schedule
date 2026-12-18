@@ -98,6 +98,17 @@ export global Theme {
     out property <duration> fast: 150ms;
     out property <duration> medium: 260ms;
     out property <duration> slow: 450ms;
+    // Windows' "Animation effects" setting (set from Rust). When it's off, nothing slides,
+    // zooms or bounces: changes only fade quickly.
+    in property <bool> motion: true;
+    // Movement, or none when animations are off.
+    out property <duration> move: motion ? medium : 0ms;
+
+    // A single tap waits this long before opening the course popup, so a double-click
+    // only opens the editor.
+    out property <duration> tap-delay: 260ms;
+    // The language-change card: how long it stays (shorter without animations).
+    out property <duration> language-moment: motion ? 2000ms : 600ms;
 
     // Hold-to-drag: the ring appears after `hold-ring`, dragging starts after `hold-drag`.
     // Releasing before the ring appears counts as a tap.

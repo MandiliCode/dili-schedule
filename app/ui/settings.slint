@@ -166,7 +166,7 @@ export component SettingsSheet inherits Rectangle {
                             mirror: false;
                             options: [App.languages[0].name, App.languages[1].name, App.languages[2].name];
                             selected: App.language == App.languages[1].code ? 1 : App.language == App.languages[2].code ? 2 : 0;
-                            picked(i) => { App.set-language(App.languages[i].code); }
+                            picked(i) => { App.change-language(App.languages[i].code); }
                         }
                         if App.language == "ar": HorizontalLayout {
                             spacing: 12px;

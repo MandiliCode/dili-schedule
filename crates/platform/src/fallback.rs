@@ -17,6 +17,10 @@ pub fn notifications_blocked() -> bool {
     false
 }
 
+pub fn animations_enabled() -> bool {
+    true
+}
+
 pub fn set_start_with_windows(_enabled: bool) -> Result<(), String> {
     Err("Starting with the system is only available on Windows".into())
 }

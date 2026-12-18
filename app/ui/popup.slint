@@ -43,8 +43,11 @@ component DetailPair inherits HorizontalLayout {
 }
 
 // "Hide for now" (or "Show again" for a hidden course), quietly at the end of the popup's buttons.
+// `index` is the course shown in the popup; it stays set while the popup fades out,
+// so the label doesn't flip and the click still knows what it was about.
 component HideLink inherits Rectangle {
-    property <bool> is-hidden: App.picked >= 0 && App.courses[App.picked].hidden;
+    in property <int> index;
+    property <bool> is-hidden: index >= 0 && index < App.courses.length && App.courses[index].hidden;
     height: 38px;
     width: row.preferred-width + 16px;
     border-radius: 9px;
@@ -53,6 +56,8 @@ component HideLink inherits Rectangle {
     accessible-label: is-hidden ? @tr("Show again") : @tr("Hide for now");
     row := HorizontalLayout {
         x: 8px;
+        y: 0;
+        height: root.height;
         spacing: 6px;
         alignment: center;
         if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.is-hidden ? Icons.eye : Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
@@ -62,9 +67,11 @@ component HideLink inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            let i = App.picked;
+            // Read both before closing the popup.
+            let i = root.index;
+            let was-hidden = root.is-hidden;
             App.picked = -1;
-            if root.is-hidden {
+            if was-hidden {
                 App.unhide-course(i);
             } else {
                 HideDialog.show(i, App.courses[i].code);
@@ -205,14 +212,14 @@ export component CoursePopup inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                if Theme.rtl: HideLink { }
+                if Theme.rtl: HideLink { index: root.shown-course; }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
                 if Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
                 if !Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
                 if !Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
                 if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if !Theme.rtl: HideLink { }
+                if !Theme.rtl: HideLink { index: root.shown-course; }
             }
         }
     }

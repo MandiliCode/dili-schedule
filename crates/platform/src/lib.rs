@@ -56,6 +56,12 @@ pub fn register_identity(icon_png: &Path) -> Result<(), String> {
     imp::register_identity(icon_png)
 }
 
+/// Whether Windows wants animations (Settings → Accessibility → Visual effects →
+/// "Animation effects"). Always true on other systems.
+pub fn animations_enabled() -> bool {
+    imp::animations_enabled()
+}
+
 /// Shows a notification. Clicks are reported to `on_activated` (on a background thread).
 pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String> {
     imp::show_toast(toast, on_activated)

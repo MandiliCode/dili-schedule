@@ -21,6 +21,9 @@ msgstr "‏تخلص"
 msgid "Room (optional)"
 msgstr "‏القاعة (اختياري)"
 
+msgid "{} min"
+msgstr "‏{} دقيقة"
+
 msgid "Add a class time"
 msgstr "‏أضف موعد ثاني"
 
@@ -74,9 +77,6 @@ msgstr "‏مخصص"
 
 msgid "Off"
 msgstr "‏بدون"
-
-msgid "{} min"
-msgstr "‏{} دقيقة"
 
 msgid "CRN"
 msgstr "‏الرقم المرجعي"
@@ -230,6 +230,21 @@ msgstr "‏حيّ الله {} من جديد!"
 
 msgid "{} is on the timetable again"
 msgstr "‏{} رجعت للجدول"
+
+msgid "Learning a new language… be right back!"
+msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
+
+msgid "Swapping all the words. No skipping, sorry!"
+msgstr "‏نبدّل كل الكلمات… وما فيه تخطّي، السموحة!"
+
+msgid "Polishing every word just for you…"
+msgstr "‏نلمّع لك الكلام كلمة كلمة…"
+
+msgid "Hold on, your timetable is changing outfits…"
+msgstr "‏اصبر شوي، جدولك قاعد يغيّر لبسه…"
+
+msgid "Almost there… stretching the letters."
+msgstr "‏قرّبنا… بس نمطّط الحروف شوي."
 
 msgid "Schedule"
 msgstr "‏الجدول"

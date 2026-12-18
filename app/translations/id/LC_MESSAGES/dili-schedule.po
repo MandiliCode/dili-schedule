@@ -21,6 +21,9 @@ msgstr "Selesai"
 msgid "Room (optional)"
 msgstr "Ruang (opsional)"
 
+msgid "{} min"
+msgstr "{} menit"
+
 msgid "Add a class time"
 msgstr "Tambah jadwal"
 
@@ -74,9 +77,6 @@ msgstr "Atur sendiri"
 
 msgid "Off"
 msgstr "Mati"
-
-msgid "{} min"
-msgstr "{} menit"
 
 msgid "CRN"
 msgstr "CRN"
@@ -230,6 +230,21 @@ msgstr "Selamat datang kembali, {}!"
 
 msgid "{} is on the timetable again"
 msgstr "{} ada di jadwal lagi"
+
+msgid "Learning a new language… be right back!"
+msgstr "Bentar ya, lagi belajar bahasa Indonesia… nanti balik lagi!"
+
+msgid "Swapping all the words. No skipping, sorry!"
+msgstr "Lagi tukar semua kata. Nggak bisa di-skip, maaf ya!"
+
+msgid "Polishing every word just for you…"
+msgstr "Lagi poles tiap kata khusus buat kamu…"
+
+msgid "Hold on, your timetable is changing outfits…"
+msgstr "Sabar ya, jadwalmu lagi ganti baju…"
+
+msgid "Almost there… stretching the letters."
+msgstr "Dikit lagi… lagi peregangan huruf dulu."
 
 msgid "Schedule"
 msgstr "Jadwal"

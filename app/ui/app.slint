@@ -24,6 +24,8 @@ import { Timetable, DayTimetable } from "timetable.slint";
 import { TimePicker, TimePickerView } from "picker.slint";
 import { SettingsSheet } from "settings.slint";
 import { Welcome } from "welcome.slint";
+import { LanguageMoment } from "moment.slint";
+import { Tween } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
@@ -105,6 +107,10 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
+            // The language card can't be skipped.
+            if App.language-moment {
+                return accept;
+            }
             if event.modifiers.control && (event.text == "z" || event.text == "Z") {
                 App.undo();
                 return accept;
@@ -154,19 +160,39 @@ export component AppWindow inherits Window {
             horizontal-stretch: 1;
             padding-top: 22px;
             padding-bottom: 20px;
-            padding-left: App.show-day ? 32px : 28px;
-            padding-right: App.show-day ? 32px : 28px;
+            // The same in both views, so the Week and Day tables are equally wide.
+            padding-left: 28px;
+            padding-right: 28px;
             spacing: 14px;
 
             TopBar { }
             if App.warning != "": WarningBanner { }
-            if App.courses.length > 0 && !App.show-day: Timetable {
+            // Week ↔ Day: the old view fades out while the new one fades in with a slight zoom.
+            if App.courses.length > 0: views := Rectangle {
                 vertical-stretch: 1;
                 min-height: 260px;
-            }
-            if App.courses.length > 0 && App.show-day: DayTimetable {
-                vertical-stretch: 1;
-                min-height: 260px;
+                property <bool> day: App.show-day;
+                property <bool> leaving-day;   // which view is fading out
+                changed day => {
+                    leaving-day = !day;
+                    swap.start();
+                }
+                swap := Tween { length: 280ms; }
+                property <float> t: swap.eased;
+                property <float> zoom: Theme.motion ? 0.97 + 0.03 * t : 1;
+
+                if !views.day || (swap.running && !views.leaving-day): Timetable {
+                    width: parent.width;
+                    height: parent.height;
+                    opacity: views.day ? 1 - views.t : views.t;
+                    transform-scale: views.day ? 1 : views.zoom;
+                }
+                if views.day || (swap.running && views.leaving-day): DayTimetable {
+                    width: parent.width;
+                    height: parent.height;
+                    opacity: views.day ? views.t : 1 - views.t;
+                    transform-scale: views.day ? views.zoom : 1;
+                }
             }
             if App.courses.length == 0: EmptyState { vertical-stretch: 1; }
         }
@@ -249,6 +275,11 @@ export component AppWindow inherits Window {
     }
 
     Welcome {
+        width: root.width;
+        height: root.height;
+    }
+
+    LanguageMoment {
         width: root.width;
         height: root.height;
     }

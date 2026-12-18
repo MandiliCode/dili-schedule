@@ -516,3 +516,30 @@ export component Chip inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
+
+// Runs from 0 to 1 over `length` each time start() is called (1 when idle).
+// Reads the animation clock only while running, so nothing redraws when it's done.
+// Used for animations that have to replay, which `animate` can't do.
+export component Tween {
+    in property <duration> length: 250ms;
+    out property <float> progress: running ? clamp((animation-tick() - start-time) / max(1ms, length), 0, 1) : 1;
+    // Ease-out (cubic): quick at first, gentle at the end.
+    out property <float> eased: 1 - (1 - progress) * (1 - progress) * (1 - progress);
+    out property <bool> running;
+    property <duration> start-time;
+
+    public function start() {
+        start-time = animation-tick();
+        running = true;
+    }
+
+    Timer {
+        interval: 30ms;
+        running: root.running;
+        triggered => {
+            if animation-tick() - root.start-time >= root.length {
+                root.running = false;
+            }
+        }
+    }
+}

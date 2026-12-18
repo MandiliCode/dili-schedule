@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-18
+
+Polish and smooth motion, from feedback on 0.4.1.
+
+### Added
+- Changing the language shows a short loading card (about 2 seconds) with the app icon bouncing and a silly line in the new language. It can't be skipped. Works in Settings and in the welcome tour.
+- Smooth animations: the selected day slides along the Day view's day strip; changing day slides the classes in from the side you're heading to (mirrored in Arabic); switching between Week and Day crossfades with a slight zoom; class times and reminder chips slide in and out in the editor.
+- Follows Windows' "Animation effects" setting: when it's off, nothing slides, zooms or bounces (only quick fades), and the language card is shorter.
+
+### Changed
+- A single tap on a class waits a moment before opening its details, so a double-click opens only the editor (also in the course list and the Day view's list).
+- Double-clicking a class opens the editor with that class time beating twice (a small zoom with an ink ring) instead of a static highlight.
+- "Name in other languages" stays folded, unless the course has no name in the app's language yet but has one in another.
+- The total credit hours sit right under the course list, and each course's hours use the same bold style.
+- The Week and Day tables are equally wide (same margins and hour column).
+- In the Day view the day name sits in a fixed-width box, so the ‹ › buttons never move when you click quickly.
+
+### Fixed
+- "Show again" in a hidden course's details opened the Hide dialog instead of showing the course.
+- The Hide / Show link in the course details wasn't lined up with Edit and Delete.
+
 ## [0.4.1] - 2026-12-18
 
 Easier editing and polish, from feedback on 0.4.0.
@@ -117,7 +138,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.2.0...v0.3.0

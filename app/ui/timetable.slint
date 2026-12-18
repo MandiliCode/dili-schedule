@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, BlockView, CourseView } from "state.slint";
-import { Icon, Icons, Caps } from "widgets.slint";
+import { Icon, Icons, Caps, Tween } from "widgets.slint";
 
 // Ring that fills while a class is held, before dragging starts.
 component HoldRing inherits Rectangle {
@@ -71,6 +71,7 @@ component ClassBlock inherits Rectangle {
     in property <length> col-w;
     in property <length> hour-h;
     in property <int> columns;
+    in property <float> day-fade: 1;   // Day view: fading in after changing day
     callback clicked;
     callback double-clicked;
     callback moved(int /* column */, int /* start */, int /* end */);
@@ -99,6 +100,7 @@ component ClassBlock inherits Rectangle {
     property <bool> demo: root.index == App.demo-block;   // screenshots only
     property <bool> holding;
     property <bool> skip-tap;   // the click that completed a double-click
+    property <bool> tap-pending;   // tapped once; opens the popup unless a second click follows
     property <bool> ring-shown;
     property <int> hold-target: 1;          // 1 = move, 2 = resize
     property <length> press-x;
@@ -127,6 +129,15 @@ component ClassBlock inherits Rectangle {
             root.mode = root.hold-target;
             App.block-pressed = true;
             App.picked = -1;
+        }
+    }
+
+    Timer {
+        interval: Theme.tap-delay;
+        running: root.tap-pending;
+        triggered => {
+            root.tap-pending = false;
+            root.clicked();
         }
     }
 
@@ -176,7 +187,7 @@ component ClassBlock inherits Rectangle {
     property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
-    opacity: pop * dim;
+    opacity: pop * dim * day-fade;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
     accessible-action-default => { root.clicked(); }
@@ -349,7 +360,7 @@ component ClassBlock inherits Rectangle {
                 } else {
                     // A quick tap opens the details; letting go mid-hold just cancels.
                     if root.holding && !root.ring-shown && !root.skip-tap {
-                        root.clicked();
+                        root.tap-pending = true;
                     }
                     root.skip-tap = false;
                     root.reset();
@@ -359,6 +370,7 @@ component ClassBlock inherits Rectangle {
         double-clicked => {
             // The release of this second click must not reopen the popup.
             root.skip-tap = true;
+            root.tap-pending = false;
             App.picked = -1;
             root.double-clicked();
         }
@@ -612,7 +624,7 @@ export component DayTimetable inherits Rectangle {
     property <int> state: slot < App.window.length ? App.window[slot].state : 1;
     property <[int]> todays: slot < App.window.length ? App.window[slot].blocks : [];
     property <int> hours: max(1, App.last-hour - App.first-hour);
-    property <length> label-w: 72px;
+    property <length> label-w: 56px;   // the same as the week, so both tables line up
     property <length> pad: 8px;
     property <length> hour-h: App.fit-to-window ? clamp((self.height - 2 * pad) / hours, 40px, 96px) : 80px;
     property <length> body-h: hours * hour-h + 2 * pad;
@@ -623,9 +635,22 @@ export component DayTimetable inherits Rectangle {
     }
     property <bool> now-in-range: is-today && App.today-column >= 0 && App.now-minutes >= App.first-hour * 60 && App.now-minutes <= App.last-hour * 60;
 
+    // Changing day: the classes slide in from the side you're heading to (~24 px) and fade in.
+    property <int> last-slot;
+    init => { last-slot = slot; }
+    property <int> direction: 1;
+    turn := Tween { length: 250ms; }
+    property <length> slide: Theme.motion ? (1 - turn.eased) * 24px * root.direction * (Theme.rtl ? -1 : 1) : 0px;
+    property <float> fade: turn.eased;
+
     // Open at the current time on today, otherwise at the day's first class. Again whenever the day changes.
     property <bool> scrolled;
-    changed slot => { scrolled = false; }
+    changed slot => {
+        scrolled = false;
+        direction = slot >= last-slot ? 1 : -1;
+        last-slot = slot;
+        turn.start();
+    }
     helper := ScrollHelper { view-h: root.height; body-h: root.body-h; }
     Timer {
         interval: 30ms;
@@ -665,14 +690,14 @@ export component DayTimetable inherits Rectangle {
         }
 
         for label[h] in App.hour-labels: Text {
-            x: Theme.rtl ? root.width - root.label-w + 12px : 0;
+            x: Theme.rtl ? root.width - root.label-w + 10px : 0;
             y: root.pad + h * root.hour-h - 8px;
-            width: root.label-w - 12px;
+            width: root.label-w - 10px;
             height: 16px;
             text: label;
             color: Theme.muted;
             font-family: Theme.mono;
-            font-size: 11px;
+            font-size: 10.5px;
             horizontal-alignment: Theme.rtl ? left : right;
             vertical-alignment: center;
             opacity: root.now-in-range && abs(root.time-y(App.now-minutes) - (root.pad + h * root.hour-h)) < 14px ? 0 : 1;
@@ -680,7 +705,7 @@ export component DayTimetable inherits Rectangle {
 
         for i[k] in root.todays: ClassBlock {
             property <BlockView> b: App.blocks[i];
-            x: root.col-x + 6px;
+            x: root.col-x + 6px + root.slide;
             y: root.time-y(self.b.start) + 2px;
             width: root.col-w - 12px;
             height: (self.b.end - self.b.start) / 60 * root.hour-h - 4px;
@@ -697,19 +722,20 @@ export component DayTimetable inherits Rectangle {
             progress: (App.now-minutes - self.b.start) / max(1, self.b.end - self.b.start);
             dimmed: App.picked >= 0 && App.picked != self.b.course;
             focused: App.picked == self.b.course;
+            day-fade: root.fade;
             clicked => { App.show-course(self.b.course, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
             double-clicked => { App.edit-class(self.b.course, self.b.meeting); }
             moved(column, start, end) => { App.move-class(self.b.course, self.b.meeting, self.b.column, self.b.column, start, end); }
         }
 
         if root.now-in-range: NowLine {
-            x: root.col-x - (Theme.rtl ? 0 : 8px);
+            x: root.col-x - (Theme.rtl ? 0 : 5px);
             y: root.time-y(App.now-minutes) - 1px;
-            width: root.col-w + 8px;
+            width: root.col-w + 5px;
             animate y { duration: 800ms; easing: ease-in-out; }
         }
         if root.now-in-range: NowPill {
-            x: Theme.rtl ? root.width - root.label-w + 4px : root.label-w - self.width - 8px;
+            x: Theme.rtl ? root.width - root.label-w + 4px : root.label-w - self.width - 4px;
             y: root.time-y(App.now-minutes) - self.height / 2;
             animate y { duration: 800ms; easing: ease-in-out; }
         }
@@ -717,6 +743,8 @@ export component DayTimetable inherits Rectangle {
 
     // Nothing on this day.
     if root.todays.length == 0: VerticalLayout {
+        x: root.slide;
+        opacity: root.fade;
         alignment: center;
         spacing: 6px;
         Text {

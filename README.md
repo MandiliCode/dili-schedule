@@ -35,8 +35,8 @@
 - 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red.
-- 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable instantly.
-- 🌗 **Light, dark, or follow Windows,** with smooth animations throughout.
+- 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable any time (with a silly two-second loading card).
+- 🌗 **Light, dark, or follow Windows,** with smooth animations throughout (they calm down when Windows' "Animation effects" is off).
 - 👋 **Friendly first launch.** A short welcome tour sets up your language, look and study week.
 - 🔒 **Private by design.** Works offline. No accounts, no tracking, no ads.
 

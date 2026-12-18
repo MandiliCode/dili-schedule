@@ -13,8 +13,11 @@ use windows::{
         Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
         System::Threading::{CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForSingleObject},
         UI::Shell::SetCurrentProcessExplicitAppUserModelID,
+        UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+        },
     },
-    core::{HSTRING, IInspectable, Interface, PCWSTR, Ref},
+    core::{BOOL, HSTRING, IInspectable, Interface, PCWSTR, Ref},
 };
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
@@ -91,6 +94,22 @@ pub fn notifications_blocked() -> bool {
         .and_then(|notifier| notifier.Setting())
         .map(|setting| setting != NotificationSetting::Enabled)
         .unwrap_or(false)
+}
+
+/// Settings → Accessibility → Visual effects → "Animation effects". If Windows can't say, animations stay on.
+pub fn animations_enabled() -> bool {
+    let mut on = BOOL(1);
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL to the pointer, which lives for the whole call.
+    #[allow(unsafe_code)]
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(std::ptr::from_mut(&mut on).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    result.is_err() || on.as_bool()
 }
 
 pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {

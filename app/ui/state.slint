@@ -162,6 +162,18 @@ export global App {
     in-out property <bool> now-folded;   // sidebar sections folded away
     in-out property <bool> courses-folded;
 
+    // Changing the language shows a short, silly loading card in the new language (not skippable).
+    in-out property <bool> language-moment;
+    in-out property <int> moment-count;   // picks the phrase
+    public function change-language(code: string) {
+        if code == language {
+            return;
+        }
+        moment-count += 1;
+        language-moment = true;
+        set-language(code);
+    }
+
     public function open-day-view() {
         day-pick = -1;
         view-day = true;

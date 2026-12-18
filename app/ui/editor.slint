@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, ToastKind, LeadView } from "state.slint";
 import { TimePicker } from "picker.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween } from "widgets.slint";
 
 export struct MeetingDraft {
     days: [bool],     // indexed by weekday, 0 = Sunday
@@ -40,6 +40,8 @@ export global Editor {
     in-out property <bool> names-open;
     // The class time to highlight for a moment (opened by double-clicking a class), -1 = none.
     in-out property <int> flash-row: -1;
+    // True a moment after the editor opened: from then on, added rows and chips slide in.
+    in-out property <bool> settled;
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -196,32 +198,74 @@ component TimeChip inherits Rectangle {
 }
 
 // One class time in its own box: day blocks and a remove button, then start → end and room.
-// Flashes for a moment when the editor was opened by double-clicking this class.
+// Opened by double-clicking this class, it beats twice (a small zoom with an ink ring).
+// Added rows slide open, removed ones fold away.
 component MeetingRow inherits Rectangle {
     in property <int> index;
     in property <MeetingDraft> m;
     in property <bool> removable;
+
+    // ----- Heartbeat -----
     property <bool> flashing: Editor.flash-row == index;
-    border-radius: 11px;
-    border-width: flashing ? 2px : 1px;
-    border-color: flashing ? Theme.accent : Theme.line-strong;
-    background: flashing ? Theme.accent-fill : transparent;
-    animate border-color, background { duration: 300ms; }
-    min-height: lay.preferred-height;
+    beat := Tween { length: 1200ms; }
     Timer {
-        // A bit over a second, counted after the dialog has faded in.
-        interval: 1500ms;
+        // Starts once the dialog has faded in.
+        interval: 300ms;
         running: root.flashing;
-        triggered => { Editor.flash-row = -1; }
+        triggered => {
+            Editor.flash-row = -1;
+            beat.start();
+        }
     }
+    // Two beats in the first 70 %, then the ring fades out.
+    property <float> beats: clamp(beat.progress / 0.7, 0, 1);
+    property <float> ring: !beat.running ? 0 : beat.progress < 0.7 ? 1 : (1 - beat.progress) / 0.3;
+    transform-scale: Theme.motion && beat.running ? 1 + 0.03 * abs(Math.sin(beats * 360deg)) : 1;
+
+    // ----- Sliding in and out -----
+    grow := Tween { length: 220ms; }
+    shrink := Tween { length: 200ms; }
+    property <bool> leaving;
+    init => {
+        if Editor.settled {
+            grow.start();
+        }
+    }
+    Timer {
+        interval: 200ms;
+        running: root.leaving;
+        triggered => {
+            root.leaving = false;
+            Editor.remove-meeting(root.index);
+        }
+    }
+    function remove() {
+        if Theme.motion {
+            leaving = true;
+            shrink.start();
+        } else {
+            Editor.remove-meeting(index);
+        }
+    }
+    property <float> open-share: leaving ? 1 - shrink.eased : grow.eased;
+
+    height: Theme.motion ? lay.preferred-height * open-share : lay.preferred-height;
+    opacity: open-share;
+    clip: true;
+    border-radius: 11px;
+    border-width: 1px + ring * 1px;
+    border-color: Theme.accent.mix(Theme.line-strong, ring);
+    background: Theme.accent-fill.with-alpha(ring);
 
     lay := VerticalLayout {
+        height: self.preferred-height;
+        y: 0;
         padding: 10px;
         spacing: 8px;
 
         HorizontalLayout {
             spacing: 4px;
-            if Theme.rtl: RemoveButton { enabled: root.removable; clicked => { Editor.remove-meeting(root.index); } }
+            if Theme.rtl: RemoveButton { enabled: root.removable && !root.leaving; clicked => { root.remove(); } }
             if Theme.rtl: Rectangle { horizontal-stretch: 1; }
             for d in App.week-display: DayToggle {
                 text: Days.short(d);
@@ -229,7 +273,7 @@ component MeetingRow inherits Rectangle {
                 toggled(on) => { Editor.set-day(root.index, d, on); }
             }
             if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-            if !Theme.rtl: RemoveButton { enabled: root.removable; clicked => { Editor.remove-meeting(root.index); } }
+            if !Theme.rtl: RemoveButton { enabled: root.removable && !root.leaving; clicked => { root.remove(); } }
         }
 
         // Start → end, centered and wide; tap a time to pick it.
@@ -256,6 +300,51 @@ component MeetingRow inherits Rectangle {
             placeholder: @tr("Room (optional)");
             edited(t) => { Editor.set-room(root.index, t); }
             accepted => { Editor.save(); }
+        }
+    }
+}
+
+// A reminder chip that slides in when added and folds away when it goes
+// (a custom time disappears when it's turned off; 5, 10 and 15 always stay).
+component ReminderChip inherits Rectangle {
+    in property <LeadView> lead;
+    property <bool> preset: lead.minutes == 5 || lead.minutes == 10 || lead.minutes == 15;
+    grow := Tween { length: 200ms; }
+    shrink := Tween { length: 180ms; }
+    property <bool> leaving;
+    init => {
+        if Editor.settled {
+            grow.start();
+        }
+    }
+    Timer {
+        interval: 180ms;
+        running: root.leaving;
+        triggered => {
+            root.leaving = false;
+            Editor.toggle-reminder(root.lead.minutes);
+        }
+    }
+    property <float> open-share: leaving ? 1 - shrink.eased : grow.eased;
+    width: Theme.motion ? chip.width * open-share : chip.width;
+    height: 32px;
+    opacity: open-share;
+    clip: true;
+    chip := Chip {
+        x: Theme.rtl ? root.width - self.width : 0;
+        text: @tr("{} min", root.lead.label);
+        on: root.lead.on;
+        mono: true;
+        clicked => {
+            if root.leaving {
+                return;
+            }
+            if root.lead.on && !root.preset && Theme.motion {
+                root.leaving = true;
+                shrink.start();
+            } else {
+                Editor.toggle-reminder(root.lead.minutes);
+            }
         }
     }
 }
@@ -458,6 +547,15 @@ export component CourseEditor inherits Dialog {
 
     property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
 
+    // Rows and chips that appear when the editor opens just show; later ones slide in.
+    property <bool> is-open: Editor.open;
+    changed is-open => { Editor.settled = false; }
+    Timer {
+        interval: 400ms;
+        running: Editor.open && !Editor.settled;
+        triggered => { Editor.settled = true; }
+    }
+
     DialogHeader {
         title: Editor.is-new ? @tr("New course") : @tr("Edit course");
         close => { Editor.cancel(); }
@@ -608,13 +706,8 @@ export component CourseEditor inherits Dialog {
                         spacing: 6px;
                         alignment: Theme.rtl ? end : start;
                         if Theme.rtl: OtherReminderChip { }
-                        for k in Editor.reminder-chips.length: Chip {
-                            property <LeadView> lead: Editor.reminder-chips[Theme.rtl ? Editor.reminder-chips.length - 1 - k : k];
-                            text: @tr("{} min", self.lead.label);
-                            on: self.lead.on;
-                            mono: true;
-                            clicked => { Editor.toggle-reminder(self.lead.minutes); }
-                        }
+                        // Already in reading order (reversed for Arabic by Rust).
+                        for lead in Editor.reminder-chips: ReminderChip { lead: lead; }
                         if !Theme.rtl: OtherReminderChip { }
                     }
                 }

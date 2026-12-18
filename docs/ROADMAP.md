@@ -67,6 +67,17 @@ A new "paper & ink" look and a new layout, shipped together.
 
 Guiding rule from here on: easy configuration over typing.
 
+## v0.4.2: Polish and smooth motion ✅
+
+- [x] A single tap waits a moment before opening the popup, so a double-click only opens the editor
+- [x] Double-clicked class time "beats" twice in the editor instead of a static highlight
+- [x] Animations: the day strip's selection slides, Day view classes slide in when changing day, Week ↔ Day crossfade, class times and reminder chips slide in and out
+- [x] A short, silly loading card when changing the language (Settings and the welcome tour)
+- [x] Follows Windows' "Animation effects" setting (quick fades only when it's off)
+- [x] Fixes: "Show again" opened the Hide dialog; Hide link alignment; Week and Day tables equally wide; Day view arrows never move; total hours right under the course list; names in other languages folded
+
+Guiding rule from here on: smooth animations everywhere (subtle, mirrored for Arabic, following Windows' setting).
+
 ## M5 — v0.5: Week tweaks
 
 - [ ] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)

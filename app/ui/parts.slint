@@ -28,9 +28,12 @@ component StepButton inherits Rectangle {
 }
 
 // "15 December 2026" over "Tuesday".
+// In the Day view it's centered in a fixed-width box, so the ‹ › buttons never move.
 component DayTitle inherits VerticalLayout {
     in property <string> date;
     in property <string> weekday;
+    in property <bool> centered;
+    property <TextHorizontalAlignment> align: centered ? center : Theme.rtl ? right : left;
     alignment: end;
     spacing: 0px;
     Text {
@@ -38,15 +41,17 @@ component DayTitle inherits VerticalLayout {
         color: Theme.muted;
         font-size: 13px;
         font-weight: 500;
-        horizontal-alignment: Theme.rtl ? right : left;
+        overflow: elide;
+        horizontal-alignment: root.align;
     }
     Text {
         text: root.weekday;
+        overflow: elide;
         color: Theme.text;
         font-size: Theme.rtl ? 32px : 34px;
         font-weight: Theme.rtl ? 600 : 800;
         letter-spacing: Theme.rtl ? 0px : -0.8px;
-        horizontal-alignment: Theme.rtl ? right : left;
+        horizontal-alignment: root.align;
     }
 }
 
@@ -91,7 +96,14 @@ export component TopBar inherits HorizontalLayout {
     if Theme.rtl && root.day-view && root.on-today: TodayTag { }
     if Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.back; label: @tr("Next day"); enabled: root.can-forward; clicked => { App.step-day(1); } } }
     if !Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.back; label: @tr("Previous day"); enabled: root.can-back; clicked => { App.step-day(-1); } } }
-    DayTitle { date: root.date; weekday: root.weekday; }
+    DayTitle {
+        date: root.date;
+        weekday: root.weekday;
+        centered: root.day-view;
+        // Wide enough for "Wednesday" / "الأربعاء" / "Minggu" with the date above.
+        min-width: root.day-view ? 236px : 0px;
+        max-width: root.day-view ? 236px : 100000px;
+    }
     if Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.forward; label: @tr("Previous day"); enabled: root.can-back; clicked => { App.step-day(-1); } } }
     if !Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.forward; label: @tr("Next day"); enabled: root.can-forward; clicked => { App.step-day(1); } } }
     if !Theme.rtl && root.day-view && root.on-today: TodayTag { }

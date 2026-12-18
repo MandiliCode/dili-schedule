@@ -196,6 +196,14 @@ impl LocalizedText {
 
 impl LocalizedText {
     /// The text written for exactly this language (no fallback); `None` for a single text.
+    /// Whether there's a name meant for `lang` itself (a single plain name counts for every language).
+    pub fn has_own(&self, lang: &str) -> bool {
+        match self {
+            LocalizedText::Plain(_) => true,
+            LocalizedText::PerLanguage(map) => map.get(lang).is_some_and(|n| !n.trim().is_empty()),
+        }
+    }
+
     pub fn exact(&self, lang: &str) -> Option<&str> {
         match self {
             LocalizedText::Plain(_) => None,
@@ -275,6 +283,16 @@ mod tests {
         assert_eq!(t.get("ar"), "قواعد البيانات");
         assert_eq!(t.get("id"), "Databases");
         assert_eq!(LocalizedText::from("Physics").get("ar"), "Physics");
+    }
+
+    #[test]
+    fn has_own_name_per_language() {
+        let t =
+            LocalizedText::PerLanguage(BTreeMap::from([("en".into(), "Databases".into()), ("id".into(), " ".into())]));
+        assert!(t.has_own("en"));
+        assert!(!t.has_own("ar"));
+        assert!(!t.has_own("id"));
+        assert!(LocalizedText::from("Physics").has_own("ar"));
     }
 
     #[test]

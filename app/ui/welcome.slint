@@ -182,7 +182,7 @@ export component Welcome inherits Rectangle {
                     for lang[i] in App.languages: ChoiceCard {
                         title: lang.name;
                         selected: App.language == lang.code;
-                        clicked => { App.set-language(lang.code); }
+                        clicked => { App.change-language(lang.code); }
                     }
                 }
             }
