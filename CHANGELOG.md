@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-19
+
+Class blocks that use their space better, and soft interaction sounds.
+
 ### Added
 - Soft little interaction sounds: a tiny cork "thup" when you pick up a class and a round one when you put it down, a breath of air when you switch between Week and Day, a page flick when you change day, a faint slide when you flip a toggle, chip or day, a low bloop when a course's details open, two felt notes when you save, a relaxed whoosh when you delete and a faint "fwip" for undo. They're quiet on purpose, made by the app itself (no sound files), and follow Settings → Little extras → Sound effects, which now has its own volume slider (the clash sound uses it too).
 
@@ -219,7 +223,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...v0.5.1
