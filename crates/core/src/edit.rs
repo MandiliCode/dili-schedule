@@ -111,12 +111,14 @@ mod tests {
             instructor: None,
             reminders: None,
             hidden: None,
+            hue: None,
+            emoji: None,
             meetings: vec![Meeting { days: vec![Sun, Tue, Thu], start: t("08:00"), end: t("08:50"), room: None }],
         }
     }
 
     fn schedule() -> Schedule {
-        Schedule { week: vec![Sun, Mon, Tue, Wed, Thu], courses: vec![course()] }
+        Schedule { week: vec![Sun, Mon, Tue, Wed, Thu], courses: vec![course()], cancelled: Vec::new() }
     }
 
     #[test]

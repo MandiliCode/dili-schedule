@@ -136,6 +136,10 @@ pub struct Controller {
     days_key: RefCell<String>,
     /// Forces animations on or off (`--reduce-motion`); otherwise Windows' setting decides.
     pub motion: Cell<Option<bool>>,
+    /// The custom colour being tried in the editor (Theme slot 9).
+    draft_hue: Cell<Option<u16>>,
+    /// Counts editor openings, so its friendly lines vary.
+    editor_opens: Cell<i32>,
 }
 
 impl Controller {
@@ -155,6 +159,8 @@ impl Controller {
             tray: RefCell::new(None),
             days_key: RefCell::default(),
             motion: Cell::new(None),
+            draft_hue: Cell::new(None),
+            editor_opens: Cell::new(0),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
@@ -226,6 +232,20 @@ impl Controller {
         on!(app.on_open_url, |c, url| {
             c.report(opener::open_browser(url.as_str()).err().map(|e| format!("Could not open {url}: {e}")));
         });
+        {
+            let weak = Rc::downgrade(self);
+            app.on_format_clock(move |minutes| {
+                weak.upgrade().map(|c| c.format().clock(minutes.clamp(0, 24 * 60) as u32).into()).unwrap_or_default()
+            });
+        }
+        on!(app.on_toggle_cancel, |c, course, column, start| c.toggle_cancel(course, column, start));
+        {
+            let weak = Rc::downgrade(self);
+            app.on_overlaps(move |course, meeting, from, column, start, end| {
+                weak.upgrade().is_some_and(|c| c.overlaps(course, meeting, from, column, start, end))
+            });
+        }
+        on!(app.on_dismiss_toast, |c| c.hide_toast());
         on!(app.on_dismiss_warning, |c| {
             c.state.borrow_mut().warning.clear();
             c.refresh_warning();
@@ -342,6 +362,17 @@ impl Controller {
             }
         });
         on!(editor.on_save, |c| c.save_draft());
+        on!(editor.on_pick_hue, |c, hue| {
+            let hue = hue.rem_euclid(360) as u16;
+            c.draft_hue.set(Some(hue));
+            c.with_ui(|ui| {
+                let e = ui.global::<Editor>();
+                e.set_hue(hue.into());
+                e.set_color(9);
+            });
+            c.set_custom_colors();
+            c.check_draft();
+        });
         on!(editor.on_code_typed, |c| {
             c.with_ui(|ui| {
                 let e = ui.global::<Editor>();
@@ -457,11 +488,76 @@ impl Controller {
         else {
             return;
         };
+        let before = self.clash_partners(course);
         self.commit_with_toast(
             |s| s.current_mut().schedule.move_class(course, meeting, from, to, start, end),
             ToastKind::Moved,
             &code,
         );
+        self.warn_new_clash(course, &code, &before);
+    }
+
+    /// Codes of the courses `course` overlaps now.
+    fn clash_partners(&self, course: usize) -> Vec<String> {
+        let st = self.state.borrow();
+        let schedule = st.schedule();
+        dili_core::clashes(schedule)
+            .iter()
+            .filter_map(|c| match (c.a.course == course, c.b.course == course) {
+                (true, false) => Some(c.b.course),
+                (false, true) => Some(c.a.course),
+                _ => None,
+            })
+            .filter_map(|i| schedule.courses.get(i).map(|c| c.code.clone()))
+            .collect()
+    }
+
+    /// After a move or save: if `course` now overlaps a course it didn't before, the toast
+    /// says so, with "Keep both" and Undo.
+    fn warn_new_clash(&self, course: usize, code: &str, before: &[String]) {
+        let after = self.clash_partners(course);
+        if let Some(other) = after.iter().find(|o| !before.contains(o)) {
+            self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
+            self.show_toast(ToastKind::Clash, code, true);
+        }
+    }
+
+    /// While dragging: would class `meeting` of `course`, moved from column `from` to `column`
+    /// at `start`–`end` (minutes), overlap another class there? Hidden courses don't count.
+    fn overlaps(&self, course: i32, meeting: i32, from: i32, column: i32, start: i32, end: i32) -> bool {
+        let st = self.state.borrow();
+        let schedule = st.schedule();
+        let (Some(&day), Some(&from_day)) = (schedule.week.get(column as usize), schedule.week.get(from as usize))
+        else {
+            return false;
+        };
+        schedule.blocks().iter().any(|b| {
+            let itself = b.course == course as usize && b.meeting == meeting as usize && b.day == from_day;
+            !itself && b.day == day && i32::from(b.start.minutes()) < end && start < i32::from(b.end.minutes())
+        })
+    }
+
+    /// Calls a class off for the shown week, or brings it back.
+    fn toggle_cancel(&self, course: i32, column: i32, start: i32) {
+        let (week_of, code, day) = {
+            let st = self.state.borrow();
+            let schedule = st.schedule();
+            let now = st.clock.now();
+            (
+                view::week_of(&schedule.week, now.day, now.date),
+                schedule.courses.get(course as usize).map(|c| c.code.clone()),
+                schedule.week.get(column as usize).copied(),
+            )
+        };
+        let (Some(code), Some(day), Some(start)) = (code, day, TimeOfDay::from_minutes(start as u16)) else { return };
+        let mut now_cancelled = false;
+        let changed = self.commit(|s| {
+            now_cancelled = s.current_mut().schedule.toggle_cancelled(&code, day, start, &week_of);
+            true
+        });
+        if changed {
+            self.show_toast(if now_cancelled { ToastKind::Cancelled } else { ToastKind::Restored }, &code, true);
+        }
     }
 
     fn load_sample(&self) {
@@ -532,6 +628,7 @@ impl Controller {
                 let schedule = Schedule {
                     week: current.week.clone(),
                     courses: if copy { current.courses.clone() } else { Vec::new() },
+                    cancelled: Vec::new(),
                 };
                 s.add(Semester { name, schedule });
                 true
@@ -563,12 +660,16 @@ impl Controller {
                 }
                 None => {
                     let (day, start) = at.map_or((None, None), |(d, t)| (Some(d), t));
-                    let fields = DraftFields { color: unused_color(schedule), ..Default::default() };
+                    let fields =
+                        DraftFields { color: unused_color(schedule), units: fmt.number(0), ..Default::default() };
                     (Draft::new_course(day, start, &fmt), fields, false)
                 }
             }
         };
         let is_new = draft.index.is_none();
+        self.editor_opens.set(self.editor_opens.get().wrapping_add(1));
+        self.draft_hue.set(fields.hue);
+        self.set_custom_colors();
         self.draft_rows.set_vec(draft.meetings.iter().map(DraftMeeting::view).collect::<Vec<_>>());
         *self.draft.borrow_mut() = Some(draft);
         self.with_ui(|ui| {
@@ -591,7 +692,10 @@ impl Controller {
                 }
             }
             e.set_name(fields.name.into());
-            e.set_color(fields.color as i32);
+            e.set_color(if fields.hue.is_some() { 9 } else { fields.color as i32 });
+            e.set_hue(fields.hue.map_or(-1, i32::from));
+            e.set_emoji(view::emoji_index(fields.emoji.as_deref()));
+            e.set_quip(self.editor_opens.get());
             e.set_crn(fields.crn.into());
             e.set_section(fields.section.into());
             e.set_units(fields.units.into());
@@ -645,8 +749,13 @@ impl Controller {
         } else {
             dili_core::CodeParts { letters: e.get_code_letters().into(), digits: e.get_code_digits().into() }.join()
         };
+        let hue = (e.get_hue() >= 0).then(|| e.get_hue().rem_euclid(360) as u16);
+        let emoji =
+            usize::try_from(e.get_emoji()).ok().and_then(|i| crate::emoji_list::EMOJI.get(i)).map(|e| (*e).to_owned());
         DraftFields {
             code,
+            hue,
+            emoji,
             name: e.get_name().into(),
             color: e.get_color().max(0) as usize,
             crn: e.get_crn().into(),
@@ -688,8 +797,14 @@ impl Controller {
         let schedule = st.schedule();
         let clash = draft.clashes(schedule);
         let problem = draft.build(&fields, lang, &schedule.week).err();
+        let preset = dili_core::CourseColor::ALL[fields.color.min(8)];
+        let twin = crate::editor::color_twin(schedule, draft.index, preset, fields.hue).unwrap_or_default();
+        let total = crate::editor::total_with(schedule, draft.index, &fields.units);
+        let heavy = if total > crate::editor::HEAVY_HOURS { fmt.number(total.into()) } else { String::new() };
         self.with_ui(|ui| {
             let e = ui.global::<Editor>();
+            e.set_color_twin(twin.into());
+            e.set_heavy_total(heavy.into());
             match clash {
                 Some((other, day, start, count)) => {
                     e.set_clash_count(count as i32);
@@ -739,21 +854,34 @@ impl Controller {
                     let new_index = self.state.borrow().schedule().courses.len() as i32;
                     self.with_ui(|ui| ui.global::<App>().set_fresh_course(new_index));
                 }
+                let before = index.map(|i| self.clash_partners(i)).unwrap_or_default();
+                let mut saved_at = 0;
                 self.commit_with_toast(
                     |s| {
-                        let courses = &mut s.current_mut().schedule.courses;
+                        let schedule = &mut s.current_mut().schedule;
                         match index {
                             // Editing keeps the course hidden if it was.
-                            Some(i) if i < courses.len() => {
-                                courses[i] = dili_core::Course { hidden: courses[i].hidden.take(), ..course }
+                            Some(i) if i < schedule.courses.len() => {
+                                // A new code keeps this week's cancelled classes.
+                                let old_code = schedule.courses[i].code.clone();
+                                for c in schedule.cancelled.iter_mut().filter(|c| c.code == old_code) {
+                                    c.code = course.code.clone();
+                                }
+                                let hidden = schedule.courses[i].hidden.take();
+                                schedule.courses[i] = dili_core::Course { hidden, ..course };
+                                saved_at = i;
                             }
-                            _ => courses.push(course),
+                            _ => {
+                                schedule.courses.push(course);
+                                saved_at = schedule.courses.len() - 1;
+                            }
                         }
                         true
                     },
                     kind,
                     &code,
                 );
+                self.warn_new_clash(saved_at, &code, &before);
             }
         }
     }
@@ -929,10 +1057,16 @@ impl Controller {
         let (first, last) = if faded { hour_range_of(&schedule.all_blocks()) } else { hour_range(schedule) };
         let clash_count = dili_core::clashes(schedule).len();
         let undo_available = !self.undo.borrow().is_empty();
+        let now = st.clock.now();
+        let week_of = view::week_of(&schedule.week, now.day, now.date);
+        drop(st);
+        self.set_custom_colors();
+        let st = self.state.borrow();
+        let schedule = st.schedule();
         self.with_ui(|ui| {
             let app = ui.global::<App>();
             app.set_courses(view::model(view::courses(schedule, lang, &fmt, rtl)));
-            app.set_blocks(view::model(view::blocks(schedule, &fmt, faded)));
+            app.set_blocks(view::model(view::blocks(schedule, &fmt, faded, &week_of)));
             let week: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
             let mut display = week.clone();
             if rtl {
@@ -965,6 +1099,43 @@ impl Controller {
         self.tick();
     }
 
+    /// Theme's custom colour slots: 9 = the editor's draft hue, then each course's own hue.
+    fn set_custom_colors(&self) {
+        let hues: Vec<u16> = {
+            let st = self.state.borrow();
+            std::iter::once(self.draft_hue.get().unwrap_or(0)).chain(view::custom_hues(st.schedule())).collect()
+        };
+        let colors: Vec<crate::colors::HueColors> = hues.into_iter().map(crate::colors::HueColors::for_hue).collect();
+        let list = |pick: fn(&crate::colors::HueColors) -> crate::colors::Rgb| {
+            view::model(colors.iter().map(|c| pick(c).to_slint()).collect())
+        };
+        self.with_ui(|ui| {
+            let theme = ui.global::<Theme>();
+            theme.set_extra_fill_light(list(|c| c.fill_light));
+            theme.set_extra_fill_dark(list(|c| c.fill_dark));
+            theme.set_extra_ink_light(list(|c| c.ink_light));
+            theme.set_extra_ink_dark(list(|c| c.ink_dark));
+            theme.set_extra_dot(list(|c| c.dot));
+        });
+    }
+
+    /// Cancelled classes only count for one week: drop those of other weeks (saved quietly,
+    /// without an undo step).
+    fn prune_cancelled(&self) {
+        let mut st = self.state.borrow_mut();
+        let now = st.clock.now();
+        let mut changed = false;
+        for semester in &mut st.semesters.semesters {
+            let week_of = view::week_of(&semester.schedule.week, now.day, now.date);
+            changed |= semester.schedule.prune_cancelled(&week_of);
+        }
+        if changed {
+            let error = st.store.save_semesters(&st.semesters).err();
+            drop(st);
+            self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+        }
+    }
+
     fn refresh_warning(&self) {
         let warning = self.state.borrow().warning.clone();
         self.with_ui(|ui| ui.global::<App>().set_warning(warning.into()));
@@ -973,16 +1144,24 @@ impl Controller {
     /// Updates everything that depends on the current time. Runs every 20 seconds.
     pub fn tick(&self) {
         let fmt = self.format();
+        self.prune_cancelled();
         let st = self.state.borrow();
         let schedule = st.schedule();
         let now = st.clock.now();
+        // Classes cancelled this week are left out of the Now card, today's summary and reminders.
+        let week_of = view::week_of(&schedule.week, now.day, now.date);
+        let this_week = schedule.this_week(&week_of);
         // Today's column, if today is a study day of the week on screen.
         let column = view::week_offsets(&schedule.week, now.day).iter().position(|o| *o == 0).map_or(-1, |c| c as i32);
-        let blocks = view::blocks(schedule, &fmt, st.settings.hidden_faded);
+        let blocks = view::blocks(schedule, &fmt, st.settings.hidden_faded, &week_of);
         let days = view::days(schedule, &blocks, now.day, now.date, &fmt);
         let (window, today_slot) = view::day_window(schedule, &blocks, now.day, now.date, &fmt);
         let key = |days: &[crate::DayInfo]| {
-            days.iter().map(|d| (d.state, d.column, d.blocks.iter().collect::<Vec<_>>())).collect::<Vec<_>>()
+            days.iter()
+                .map(|d| {
+                    (d.state, d.column, d.blocks.iter().map(|b| (b, blocks[b as usize].cancelled)).collect::<Vec<_>>())
+                })
+                .collect::<Vec<_>>()
         };
         let days_key = format!(
             "{}|{}|{column}|{}|{:?}|{:?}",
@@ -996,8 +1175,8 @@ impl Controller {
         if days_changed {
             *self.days_key.borrow_mut() = days_key;
         }
-        let status = view::status(schedule, now.day, now.time, &fmt, now.date.day_of_year() as u32);
-        let today = view::today(schedule, now.day, now.time);
+        let status = view::status(&this_week, now.day, now.time, &fmt, now.date.day_of_year() as u32);
+        let today = view::today(&this_week, now.day, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
         self.with_ui(|ui| {
@@ -1049,7 +1228,9 @@ impl Controller {
             if !r.enabled || self.paused_today(&st.settings, now.date) {
                 return;
             }
-            self.reminders.borrow_mut().check(now.date, now.day, now.time, st.schedule(), &r.before)
+            let schedule = st.schedule();
+            let this_week = schedule.this_week(&view::week_of(&schedule.week, now.day, now.date));
+            self.reminders.borrow_mut().check(now.date, now.day, now.time, &this_week, &r.before)
         };
         for fire in fires {
             self.send_reminder(&fire);

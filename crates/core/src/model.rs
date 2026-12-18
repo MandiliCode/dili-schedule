@@ -84,6 +84,10 @@ pub struct Schedule {
     pub week: Vec<Weekday>,
     #[serde(default)]
     pub courses: Vec<Course>,
+    /// Classes called off for one study week (see [`Cancelled`]). Only the current week's
+    /// are kept; older ones are dropped by [`Schedule::prune_cancelled`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cancelled: Vec<Cancelled>,
 }
 
 impl Default for Schedule {
@@ -91,8 +95,20 @@ impl Default for Schedule {
         Schedule {
             week: vec![Weekday::Sun, Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu],
             courses: Vec::new(),
+            cancelled: Vec::new(),
         }
     }
+}
+
+/// One class called off in one study week: the course (by code), the day and the start time.
+/// `week_of` is the date of that week's first study day, "2026-12-13", so the entry means
+/// nothing once that week is over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cancelled {
+    pub code: String,
+    pub day: Weekday,
+    pub start: TimeOfDay,
+    pub week_of: String,
 }
 
 impl Schedule {
@@ -144,6 +160,13 @@ pub struct Course {
     /// Known reasons are stored as keys (`finished`, `dropped`, `break`) and translated by the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<String>,
+    /// A custom colour picked on the hue ring, 0–359 (OKLCH hue). `color` then holds the
+    /// closest preset, which older versions of the app show instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hue: Option<u16>,
+    /// An optional emoji shown with the course, e.g. "🧪".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
 }
 
 impl Course {
@@ -268,6 +291,96 @@ impl CourseColor {
     pub fn index(self) -> usize {
         self as usize
     }
+
+    /// The preset's hue on the colour ring (OKLCH, degrees); `None` for gray.
+    pub fn hue(self) -> Option<u16> {
+        match self {
+            CourseColor::Gray => None,
+            CourseColor::Violet => Some(288),
+            CourseColor::Aqua => Some(167),
+            CourseColor::Orange => Some(46),
+            CourseColor::Magenta => Some(357),
+            CourseColor::Blue => Some(253),
+            CourseColor::Yellow => Some(85),
+            CourseColor::Green => Some(135),
+            CourseColor::Red => Some(27),
+        }
+    }
+
+    /// The preset closest to a custom hue (never gray).
+    pub fn closest(hue: u16) -> CourseColor {
+        CourseColor::ALL
+            .into_iter()
+            .filter_map(|c| c.hue().map(|h| (c, hue_distance(h, hue))))
+            .min_by_key(|&(_, d)| d)
+            .map_or(CourseColor::Gray, |(c, _)| c)
+    }
+}
+
+/// Degrees between two hues around the ring, 0–180.
+pub fn hue_distance(a: u16, b: u16) -> u16 {
+    let d = (i32::from(a % 360) - i32::from(b % 360)).unsigned_abs() as u16;
+    d.min(360 - d)
+}
+
+/// How close two hues can be before the courses look alike on the timetable.
+pub const SIMILAR_HUE: u16 = 15;
+
+impl Course {
+    /// The hue this course is drawn with: its custom hue, or its preset's.
+    pub fn effective_hue(&self) -> Option<u16> {
+        self.hue.or(self.color.hue())
+    }
+
+    /// Whether this course's colour looks the same as `other`'s: the same preset, or hues
+    /// within [`SIMILAR_HUE`] degrees of each other (gray only matches gray).
+    pub fn looks_like(&self, color: CourseColor, hue: Option<u16>) -> bool {
+        let theirs = hue.or(color.hue());
+        match (self.effective_hue(), theirs) {
+            (Some(a), Some(b)) => hue_distance(a, b) <= SIMILAR_HUE,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Schedule {
+    /// Whether the class of `code` on `day` at `start` is called off in the week of `week_of`.
+    pub fn is_cancelled(&self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
+        self.cancelled.iter().any(|c| c.code == code && c.day == day && c.start == start && c.week_of == week_of)
+    }
+
+    /// Calls a class off for that week, or brings it back. Returns whether it's cancelled now.
+    pub fn toggle_cancelled(&mut self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
+        let before = self.cancelled.len();
+        self.cancelled.retain(|c| !(c.code == code && c.day == day && c.start == start && c.week_of == week_of));
+        if self.cancelled.len() < before {
+            return false;
+        }
+        self.cancelled.push(Cancelled { code: code.to_owned(), day, start, week_of: week_of.to_owned() });
+        true
+    }
+
+    /// Drops cancellations of other weeks. Returns whether anything was dropped.
+    pub fn prune_cancelled(&mut self, week_of: &str) -> bool {
+        let before = self.cancelled.len();
+        self.cancelled.retain(|c| c.week_of == week_of);
+        self.cancelled.len() < before
+    }
+
+    /// The schedule as it really happens in the week of `week_of`: cancelled classes taken out
+    /// (for the Now card and reminders).
+    pub fn this_week(&self, week_of: &str) -> Schedule {
+        let mut s = self.clone();
+        for c in self.cancelled.iter().filter(|c| c.week_of == week_of) {
+            for course in s.courses.iter_mut().filter(|course| course.code == c.code) {
+                for m in course.meetings.iter_mut().filter(|m| m.start == c.start) {
+                    m.days.retain(|d| *d != c.day);
+                }
+            }
+        }
+        s
+    }
 }
 
 #[cfg(test)]
@@ -373,6 +486,8 @@ mod tests {
             instructor: None,
             reminders: None,
             hidden: Some("finished".into()),
+            hue: None,
+            emoji: None,
             meetings: Vec::new(),
         });
         let text = toml::to_string(&s).unwrap();
@@ -397,6 +512,8 @@ mod tests {
             instructor: None,
             reminders: None,
             hidden: None,
+            hue: None,
+            emoji: None,
             meetings: vec![Meeting {
                 days: vec![Weekday::Fri],
                 start: "10:00".parse().unwrap(),
@@ -405,5 +522,66 @@ mod tests {
             }],
         });
         assert_eq!(s.validate().len(), 2);
+    }
+
+    fn plain(code: &str, color: CourseColor, hue: Option<u16>) -> Course {
+        Course {
+            code: code.into(),
+            name: "x".into(),
+            color,
+            crn: None,
+            section: None,
+            units: None,
+            instructor: None,
+            reminders: None,
+            hidden: None,
+            hue,
+            emoji: None,
+            meetings: vec![Meeting {
+                days: vec![Weekday::Sun, Weekday::Tue],
+                start: "09:00".parse().unwrap(),
+                end: "09:50".parse().unwrap(),
+                room: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn hues_and_lookalikes() {
+        assert_eq!(hue_distance(350, 10), 20);
+        assert_eq!(hue_distance(10, 350), 20);
+        assert_eq!(hue_distance(0, 180), 180);
+        assert_eq!(CourseColor::closest(250), CourseColor::Blue);
+        assert_eq!(CourseColor::closest(5), CourseColor::Magenta);
+        let blue = plain("A", CourseColor::Blue, None);
+        assert!(blue.looks_like(CourseColor::Blue, None));
+        assert!(blue.looks_like(CourseColor::Blue, Some(260))); // custom hue next to the preset
+        assert!(!blue.looks_like(CourseColor::Blue, Some(200)));
+        assert!(!blue.looks_like(CourseColor::Gray, None));
+        assert!(plain("B", CourseColor::Gray, None).looks_like(CourseColor::Gray, None));
+    }
+
+    #[test]
+    fn cancelling_a_class_for_one_week() {
+        let mut s = Schedule::default();
+        s.courses.push(plain("CS 1", CourseColor::Blue, None));
+        let nine = "09:00".parse().unwrap();
+        assert!(s.toggle_cancelled("CS 1", Weekday::Tue, nine, "2026-12-13"));
+        assert!(s.is_cancelled("CS 1", Weekday::Tue, nine, "2026-12-13"));
+        assert!(!s.is_cancelled("CS 1", Weekday::Tue, nine, "2026-12-20"));
+        // Only Tuesday is taken out that week; Sunday stays.
+        let week = s.this_week("2026-12-13");
+        assert_eq!(week.courses[0].meetings[0].days, vec![Weekday::Sun]);
+        assert_eq!(s.this_week("2026-12-20").courses[0].meetings[0].days, vec![Weekday::Sun, Weekday::Tue]);
+        // Saved and loaded again.
+        let text = toml::to_string(&s).unwrap();
+        assert!(text.contains("[[cancelled]]"));
+        assert_eq!(toml::from_str::<Schedule>(&text).unwrap(), s);
+        // Next week it's dropped; toggling again brings a class back.
+        assert!(!s.toggle_cancelled("CS 1", Weekday::Tue, nine, "2026-12-13"));
+        s.toggle_cancelled("CS 1", Weekday::Sun, nine, "2026-12-13");
+        assert!(s.prune_cancelled("2026-12-20"));
+        assert!(s.cancelled.is_empty());
+        assert!(!toml::to_string(&s).unwrap().contains("cancelled"));
     }
 }

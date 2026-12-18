@@ -130,6 +130,8 @@ mod tests {
             instructor: None,
             reminders: None,
             hidden: None,
+            hue: None,
+            emoji: None,
             meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None }],
         }
     }
@@ -143,6 +145,7 @@ mod tests {
                 course("B", &[Sun], "11:00", "12:15"),
                 course("C", &[Wed], "13:00", "14:40"),
             ],
+            cancelled: Vec::new(),
         }
     }
 
@@ -177,7 +180,8 @@ mod tests {
     #[test]
     fn wraps_a_full_week_for_a_single_class() {
         use Weekday::*;
-        let s = Schedule { week: vec![Sun], courses: vec![course("A", &[Sun], "09:00", "10:00")] };
+        let s =
+            Schedule { week: vec![Sun], courses: vec![course("A", &[Sun], "09:00", "10:00")], cancelled: Vec::new() };
         let Status::Next { days_ahead, .. } = status(&s, Sun, t("11:00")) else { panic!() };
         assert_eq!(days_ahead, 7);
         assert_eq!(status(&Schedule::default(), Sun, t("11:00")), Status::Empty);

@@ -14,7 +14,9 @@ mod time;
 
 pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
 pub use edit::CourseProblem;
-pub use model::{Course, CourseColor, LocalizedText, Meeting, Schedule, Semester, Semesters};
+pub use model::{
+    Cancelled, Course, CourseColor, LocalizedText, Meeting, SIMILAR_HUE, Schedule, Semester, Semesters, hue_distance,
+};
 pub use reminders::{DueReminder, due_reminders};
 pub use schedule::{Block, Clash, Status, clashes, hour_range, hour_range_of, status};
 pub use time::{TimeOfDay, Weekday};

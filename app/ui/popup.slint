@@ -2,7 +2,8 @@
 // and floats over the schedule without moving it.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words, CourseView } from "state.slint";
+import { App, Days, Words, CourseView, BlockView } from "state.slint";
+import { Emoji } from "emoji.slint";
 import { Icon, IconButton, Icons, Button, Caps, Mono } from "widgets.slint";
 import { HideDialog } from "editor.slint";
 
@@ -80,6 +81,81 @@ component HideLink inherits Rectangle {
     }
 }
 
+
+// Calls a class off for this week, or brings it back (the popup closes, a toast confirms).
+component CancelButton inherits Rectangle {
+    in property <BlockView> b;
+    in property <string> label;
+    height: 38px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: b.cancelled ? Theme.accent : Theme.line-strong;
+    background: ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 7px;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.b.cancelled ? Icons.undo : Icons.close; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+        Text { text: root.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.b.cancelled ? Icons.undo : Icons.close; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            let course = root.b.course;
+            let column = root.b.column;
+            let start = root.b.start;
+            App.picked = -1;
+            App.toggle-cancel(course, column, start);
+        }
+    }
+}
+
+// One of this week's classes of the course, as a small chip: tap to cancel it or bring it back.
+component WeekChip inherits Rectangle {
+    in property <BlockView> b;
+    in property <bool> with-time: true;   // room for the time too (4 classes a week or fewer)
+    height: 30px;
+    width: chip-row.preferred-width + 14px;
+    border-radius: 7px;
+    background: b.cancelled ? Theme.surface-2 : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    border-width: b.cancelled ? 1px : 0px;
+    border-color: Theme.line-strong;
+    accessible-role: button;
+    accessible-label: Days.long(App.week[b.column]) + " " + b.time;
+    chip-row := HorizontalLayout {
+        x: 7px;
+        height: parent.height;
+        spacing: 5px;
+        Text {
+            text: Words.caps(Days.short(App.week[root.b.column]));
+            color: root.b.cancelled ? Theme.muted : Theme.text;
+            font-size: Theme.rtl ? 11.5px : 10.5px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if root.with-time: Text {
+            text: App.format-clock(root.b.start);
+            color: root.b.cancelled ? Theme.muted : Theme.text-2;
+            font-family: Theme.mono;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+    // A line through a cancelled class.
+    if root.b.cancelled: Rectangle {
+        x: 6px;
+        width: parent.width - 12px;
+        height: 1.5px;
+        background: Theme.muted;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.toggle-cancel(root.b.course, root.b.column, root.b.start); }
+    }
+}
+
 export component CoursePopup inherits Rectangle {
     property <bool> open: App.picked >= 0 && App.picked < App.courses.length;
     // Keep showing the last course while fading out.
@@ -91,6 +167,11 @@ export component CoursePopup inherits Rectangle {
         }
     }
     property <CourseView> course: App.courses[shown-course];
+    // Opened by tapping a class block (of this course), not from a list.
+    property <bool> from-block: App.picked-block >= 0 && App.picked-block < App.blocks.length
+        && App.blocks[App.picked-block].course == shown-course && !App.blocks[App.picked-block].hidden;
+    // How many of this course's classes are on the timetable this week.
+    property <int> week-count: App.courses[shown-course].hidden ? 0 : App.courses[shown-course].classes;
     // "SUN TUE THU" (already in reading order for Arabic).
     pure function day-list(days: [int]) -> string {
         let n = days.length;
@@ -153,6 +234,7 @@ export component CoursePopup inherits Rectangle {
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
                 VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 4px; background: Theme.dot(root.course.color); } }
+                if root.course.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.course.emoji]; width: 18px; height: 18px; } }
                 if !Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
                 if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if !Theme.rtl: CloseButton { }
@@ -207,6 +289,29 @@ export component CoursePopup inherits Rectangle {
                         if !Theme.rtl: Text { text: m.room; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
                     }
                     if i < root.course.meetings.length - 1: Rectangle { height: 1px; background: Theme.line; }
+                }
+            }
+
+            // Opened from a class on the timetable: cancel just that one, this week.
+            if root.from-block: CancelButton {
+                b: App.blocks[App.picked-block];
+                label: self.b.cancelled ? @tr("Bring it back ({})", Days.long(App.week[self.b.column]))
+                    : @tr("Cancel this class ({})", Days.long(App.week[self.b.column]));
+            }
+            // Opened from a list: this week's classes of the course, each one tap to cancel.
+            if !root.from-block && root.week-count > 0: VerticalLayout {
+                spacing: 7px;
+                Caps { text: Words.caps(@tr("This week · tap a class to cancel it")); font-size: Theme.rtl ? 12px : 10px; horizontal-alignment: Theme.rtl ? right : left; }
+                HorizontalLayout {
+                    alignment: Theme.rtl ? end : start;
+                    // Every block is in the loop; other courses' take no room.
+                    for b[i] in App.blocks: Rectangle {
+                        property <bool> mine: b.course == root.shown-course && !b.hidden;
+                        width: mine ? chip.width + 5px : 0px;
+                        height: mine ? chip.height : 0px;
+                        visible: mine;
+                        chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 4; }
+                    }
                 }
             }
 

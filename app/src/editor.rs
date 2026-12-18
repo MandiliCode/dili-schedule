@@ -73,6 +73,10 @@ pub struct DraftFields {
     pub code: String,
     pub name: String,
     pub color: usize,
+    /// A custom colour from the hue ring (then `color` is ignored).
+    pub hue: Option<u16>,
+    /// The course's emoji, e.g. "🧪".
+    pub emoji: Option<String>,
     pub crn: String,
     pub section: String,
     pub units: String,
@@ -118,9 +122,12 @@ impl Draft {
             code: course.code.clone(),
             name: String::new(), // filled by the caller in the current language
             color: course.color.index(),
+            hue: course.hue,
+            emoji: course.emoji.clone(),
             crn: course.crn.clone().unwrap_or_default(),
             section: course.section.clone().unwrap_or_default(),
-            units: course.units.map(|u| fmt.number(u.into())).unwrap_or_default(),
+            // No hours saved counts as 0 (the editor always shows a number).
+            units: fmt.number(course.units.unwrap_or(0).into()),
             instructor: course.instructor.clone().unwrap_or_default(),
             reminder_mode: match &course.reminders {
                 None => 0,
@@ -149,8 +156,9 @@ impl Draft {
             return Err(EditorProblem::MissingName);
         }
         let meetings = self.meetings.iter().map(DraftMeeting::to_meeting).collect::<Result<Vec<_>, _>>()?;
+        // An empty box means 0 hours.
         let units = match digits_to_ascii(f.units.trim()).as_str() {
-            "" => None,
+            "" => Some(0),
             u => Some(u.parse::<u8>().map_err(|_| EditorProblem::BadUnits)?),
         };
         let others: Vec<(&str, &str)> =
@@ -165,7 +173,11 @@ impl Draft {
         let mut course = Course {
             code: f.code.trim().to_owned(),
             name,
-            color: CourseColor::ALL[f.color.min(CourseColor::ALL.len() - 1)],
+            // A custom hue also keeps the closest preset, which older versions show instead.
+            color: match f.hue {
+                Some(h) => CourseColor::closest(h),
+                None => CourseColor::ALL[f.color.min(CourseColor::ALL.len() - 1)],
+            },
             crn: optional(&f.crn),
             section: optional(&f.section),
             units,
@@ -173,6 +185,8 @@ impl Draft {
             reminders,
             meetings,
             hidden: None,
+            hue: f.hue.map(|h| h % 360),
+            emoji: f.emoji.clone().filter(|e| !e.is_empty()),
         };
         course.tidy(week);
         Ok(course)
@@ -190,6 +204,8 @@ impl Draft {
             instructor: None,
             reminders: None,
             hidden: None,
+            hue: None,
+            emoji: None,
             meetings: self.meetings.iter().filter_map(|m| m.to_meeting().ok()).collect(),
         }
     }
@@ -219,13 +235,40 @@ impl Draft {
     }
 }
 
+/// More credit hours than this in one semester gets a friendly comment in the editor.
+pub const HEAVY_HOURS: u32 = 21;
+
+/// The semester's credit hours with `units` (as typed in the editor) in place of the course
+/// being edited (`index`; `None` for a new course). Hidden courses count, like the sidebar total.
+pub fn total_with(schedule: &Schedule, index: Option<usize>, units: &str) -> u32 {
+    let others: u32 = schedule
+        .courses
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != index)
+        .filter_map(|(_, c)| c.units)
+        .map(u32::from)
+        .sum();
+    others + digits_to_ascii(units.trim()).parse::<u32>().unwrap_or(0)
+}
+
+/// The code of another course that already wears this colour (or one that looks the same),
+/// skipping the course being edited.
+pub fn color_twin(schedule: &Schedule, index: Option<usize>, color: CourseColor, hue: Option<u16>) -> Option<String> {
+    schedule
+        .courses
+        .iter()
+        .enumerate()
+        .find(|(i, c)| Some(*i) != index && c.looks_like(color, hue))
+        .map(|(_, c)| c.code.clone())
+}
+
 /// A color the schedule isn't using yet (so new courses look different), else the next in line.
 pub fn unused_color(schedule: &Schedule) -> usize {
-    let used: Vec<CourseColor> = schedule.courses.iter().map(|c| c.color).collect();
     CourseColor::ALL
         .iter()
         .skip(1) // gray is the fallback, not a first pick
-        .position(|c| !used.contains(c))
+        .position(|c| !schedule.courses.iter().any(|other| other.looks_like(*c, None)))
         .map_or(1 + schedule.courses.len() % (CourseColor::ALL.len() - 1), |i| i + 1)
 }
 
@@ -403,5 +446,29 @@ mod tests {
         f.other_names = vec![("ar".into(), "هياكل".into()), ("id".into(), String::new())];
         let c = d.build(&f, "en", &week()).unwrap();
         assert_eq!((c.name.get("ar"), c.name.get("id")), ("هياكل", f.name.as_str()));
+    }
+
+    #[test]
+    fn heavy_semester_total() {
+        let schedule = crate::view::sample_for_week(&[Sun, Mon, Tue, Wed, Thu]);
+        let all: u32 = schedule.courses.iter().filter_map(|c| c.units).map(u32::from).sum();
+        assert_eq!(total_with(&schedule, None, "3"), all + 3);
+        assert_eq!(total_with(&schedule, None, ""), all);
+        let first = u32::from(schedule.courses[0].units.unwrap_or(0));
+        assert_eq!(total_with(&schedule, Some(0), "٥"), all - first + 5);
+    }
+
+    #[test]
+    fn colour_twins() {
+        let schedule = crate::view::sample_for_week(&[Sun, Mon, Tue, Wed, Thu]);
+        let c0 = &schedule.courses[0];
+        // Picking the first course's colour for a new course finds it…
+        assert_eq!(color_twin(&schedule, None, c0.color, c0.hue).as_deref(), Some(c0.code.as_str()));
+        // …but not when editing that course itself (unless another one shares it).
+        let others_share = schedule.courses.iter().skip(1).any(|c| c.looks_like(c0.color, c0.hue));
+        assert_eq!(color_twin(&schedule, Some(0), c0.color, c0.hue).is_some(), others_share);
+        // A custom hue right next to a preset counts too.
+        let near = c0.color.hue().map(|h| (h + 5) % 360);
+        assert!(color_twin(&schedule, None, CourseColor::Gray, near).is_some());
     }
 }

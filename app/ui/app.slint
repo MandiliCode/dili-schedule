@@ -19,7 +19,7 @@ import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem } from "editor.slint";
+import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, HueRing, EmojiPicker, MeetingDraft, EditorProblem } from "editor.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
 import { TimePicker, TimePickerView } from "picker.slint";
 import { SettingsSheet } from "settings.slint";
@@ -268,6 +268,26 @@ export component AppWindow inherits Window {
     }
 
     TimePickerView {
+        width: root.width;
+        height: root.height;
+        closed => {
+            if Editor.open {
+                course-editor.focus-keys();
+            }
+        }
+    }
+
+    HueRingView {
+        width: root.width;
+        height: root.height;
+        closed => {
+            if Editor.open {
+                course-editor.focus-keys();
+            }
+        }
+    }
+
+    EmojiPickerView {
         width: root.width;
         height: root.height;
         closed => {

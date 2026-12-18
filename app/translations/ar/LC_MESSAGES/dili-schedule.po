@@ -9,6 +9,9 @@ msgstr ""
 msgid "Undo"
 msgstr "‏تراجع"
 
+msgid "Keep both"
+msgstr "‏خلّ الثنتين"
+
 msgid "Remove this class time"
 msgstr "‏احذف هذا الموعد"
 
@@ -39,6 +42,9 @@ msgstr "‏الساعات"
 msgid "Save"
 msgstr "‏حفظ"
 
+msgid "Emoji"
+msgstr "‏إيموجي"
+
 msgid "New course"
 msgstr "‏مادة جديدة"
 
@@ -62,6 +68,18 @@ msgstr "‏اختياري: لو تركته فاضي يُستخدم الاسم ا
 
 msgid "Color"
 msgstr "‏اللون"
+
+msgid "{} already wears this colour. Twinning?"
+msgstr "‏{} لابس نفس اللون. توأم؟"
+
+msgid "Same colour as {}. Hope they get along."
+msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
+
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "‏{} حاجز هذا اللون، بس براحتك."
+
+msgid "Matching outfits with {}? Cute."
+msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
 
 msgid "Class times"
 msgstr "‏مواعيد المحاضرات"
@@ -89,6 +107,18 @@ msgstr "‏الشعبة"
 
 msgid "Instructor"
 msgstr "‏الدكتور"
+
+msgid "{} credit hours? Bro, do you sleep or not?"
+msgstr "‏{} ساعة؟ يا شيخ، تنام ولا لا؟"
+
+msgid "{} hours… are you planning to move into the university?"
+msgstr "‏{} ساعة… ناوي تسكن في الجامعة؟"
+
+msgid "{} credit hours. Your bed is going to miss you."
+msgstr "‏{} ساعة. سريرك بيشتاق لك."
+
+msgid "{} hours? Respect. Also, drink some water."
+msgstr "‏{} ساعة؟ احترامي. بس اشرب موية."
 
 msgid "Overlaps with {} on {} at {}"
 msgstr "‏تتعارض مع {} يوم {} الساعة {}"
@@ -170,6 +200,21 @@ msgstr "‏اكتب السبب، مثلًا: بس اختبارات"
 
 msgid "Hide"
 msgstr "‏إخفاء"
+
+msgid "Pick any colour"
+msgstr "‏اختر أي لون"
+
+msgid "Colour {}"
+msgstr "‏اللون {}"
+
+msgid "Your course"
+msgstr "‏مادتك"
+
+msgid "Done"
+msgstr "‏خلصت"
+
+msgid "No emoji"
+msgstr "‏بدون إيموجي"
 
 msgid "Delete {}?"
 msgstr "‏نحذف {}؟"
@@ -297,6 +342,33 @@ msgstr "‏حيّ الله {} من جديد!"
 msgid "{} is on the timetable again"
 msgstr "‏{} رجعت للجدول"
 
+msgid "{} is off this week. Enjoy!"
+msgstr "‏{} ملغية هالأسبوع. استانس!"
+
+msgid "No {} this time. Free time unlocked!"
+msgstr "‏ما فيه {} هالمرة. وقت فاضي!"
+
+msgid "Cancelled {} for this week"
+msgstr "‏ألغينا {} هالأسبوع"
+
+msgid "{} is back on"
+msgstr "‏{} رجعت"
+
+msgid "{} is happening after all"
+msgstr "‏{} راجعة على موعدها"
+
+msgid "Back on the timetable: {}"
+msgstr "‏رجعت للجدول: {}"
+
+msgid "{} now overlaps {}"
+msgstr "‏{} الحين متداخلة مع {}"
+
+msgid "Heads up: {} clashes with {}"
+msgstr "‏انتبه: {} متعارضة مع {}"
+
+msgid "Double-booked! {} and {} overlap"
+msgstr "‏حجز مزدوج! {} و {} متداخلين"
+
 msgid "Learning a new language… be right back!"
 msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
 
@@ -375,14 +447,20 @@ msgstr "‏دقيقة"
 msgid "Add"
 msgstr "‏إضافة"
 
-msgid "Done"
-msgstr "‏خلصت"
-
 msgid "Show again"
 msgstr "‏رجّعها"
 
 msgid "Hide for now"
 msgstr "‏إخفاء مؤقت"
+
+msgid "Bring it back ({})"
+msgstr "‏رجّع المحاضرة ({})"
+
+msgid "Cancel this class ({})"
+msgstr "‏إلغاء هذي المحاضرة ({})"
+
+msgid "This week · tap a class to cancel it"
+msgstr "‏هالأسبوع · اضغط على محاضرة عشان تلغيها"
 
 msgid "Edit"
 msgstr "‏تعديل"
@@ -668,6 +746,9 @@ msgstr "‏الساعات"
 
 msgid "Total credit hours"
 msgstr "‏مجموع الساعات"
+
+msgid "Cancelled"
+msgstr "‏ملغية"
 
 msgid "{} min left"
 msgstr "‏باقي {} دقيقة"

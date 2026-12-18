@@ -1,8 +1,10 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod colors;
 mod controller;
 mod editor;
+mod emoji_list;
 mod reminders;
 mod system;
 mod view;
@@ -143,8 +145,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         app.set_settings_open(true);
     }
     if let Some(course) = options.open_course {
-        // Point the popup at the middle of the timetable.
-        app.invoke_show_course(course, 560.0, 330.0, 200.0, 60.0, false);
+        // Point the popup at the middle of the timetable (as if opened from the course list).
+        app.invoke_show_course(course, -1, 560.0, 330.0, 200.0, 60.0, false);
     }
     if options.welcome_step.is_some() {
         app.set_show_welcome(true);

@@ -6,6 +6,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
 import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween } from "widgets.slint";
+import { Emoji } from "emoji.slint";
 
 // ----- Week / Day switch -----
 
@@ -140,7 +141,7 @@ export component NowCard inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            App.show-course(root.st.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+            App.show-course(root.st.course, -1, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
         }
     }
 
@@ -279,7 +280,7 @@ component CourseRow inherits Rectangle {
         running: root.tap-pending;
         triggered => {
             root.tap-pending = false;
-            App.show-course(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+            App.show-course(root.index, -1, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
         }
     }
     ta := TouchArea {
@@ -305,9 +306,11 @@ component CourseRow inherits Rectangle {
         spacing: 10px;
         if Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
         if Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 13px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+        if Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 15px; height: 15px; } }
         if Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; horizontal-alignment: right; overflow: elide; }
         VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: Theme.dot(root.c.color); } }
         if !Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; overflow: elide; }
+        if !Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 15px; height: 15px; } }
         if !Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 12.5px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
         if !Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
     }
@@ -587,10 +590,11 @@ component AgendaRow inherits Rectangle {
     in property <int> state;   // the day's state: -1 past, 0 today, 1 coming
     property <BlockView> b: App.blocks[block-index];
     property <CourseView> c: App.courses[b.course];
-    property <bool> done: state < 0 || (state == 0 && b.end <= App.now-minutes);
-    property <bool> live: state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
+    property <bool> done: !b.cancelled && (state < 0 || (state == 0 && b.end <= App.now-minutes));
+    property <bool> live: !b.cancelled && state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
     property <int> until: b.start - App.now-minutes;
-    property <string> tag: live ? @tr("{} min left", App.format-number(b.end - App.now-minutes))
+    property <string> tag: b.cancelled ? @tr("Cancelled")
+        : live ? @tr("{} min left", App.format-number(b.end - App.now-minutes))
         : done ? @tr("Done")
         : state == 0 ? @tr("in {}", until < 60 ? @tr("{} min", App.format-number(until))
             : Math.mod(until, 60) == 0 ? @tr("{} h", App.format-number(floor(until / 60)))
@@ -600,7 +604,7 @@ component AgendaRow inherits Rectangle {
     height: 50px;
     border-radius: 10px;
     background: live ? Theme.surface-2 : ta.has-hover ? Theme.hover : transparent;
-    opacity: done ? 0.5 : 1;
+    opacity: done || b.cancelled ? 0.5 : 1;
     accessible-role: button;
     accessible-label: c.code + " " + c.name + " " + b.time;
 
@@ -611,7 +615,7 @@ component AgendaRow inherits Rectangle {
         running: root.tap-pending;
         triggered => {
             root.tap-pending = false;
-            App.show-course(root.b.course, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+            App.show-course(root.b.course, root.block-index, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
         }
     }
     ta := TouchArea {

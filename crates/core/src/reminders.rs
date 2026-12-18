@@ -59,6 +59,8 @@ mod tests {
             instructor: None,
             reminders,
             hidden: None,
+            hue: None,
+            emoji: None,
             meetings: vec![Meeting { days: vec![Sun, Tue], start: t(start), end: t("23:00"), room: None }],
         }
     }
@@ -71,6 +73,7 @@ mod tests {
                 course("B", "11:00", Some(vec![30])),
                 course("C", "10:05", Some(vec![])),
             ],
+            cancelled: Vec::new(),
         }
     }
 

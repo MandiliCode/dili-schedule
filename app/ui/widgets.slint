@@ -358,13 +358,39 @@ export component Field inherits VerticalLayout {
 // The nine course colors as square-ish swatches; the selected one gets an ink ring.
 export component ColorPicker inherits HorizontalLayout {
     in property <int> selected;
+    in property <bool> custom-on;   // a custom colour (Theme slot 9) is picked
     callback picked(int);
+    callback custom-clicked(length, length, length, length);   // the "+" swatch, in window coordinates
     spacing: 7px;
     alignment: Theme.rtl ? end : start;
 
+    // After the presets (before them in Arabic): any colour from the hue ring.
+    if Theme.rtl: custom-l := Rectangle {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        border-width: root.custom-on ? 2px : 0px;
+        border-color: Theme.accent;
+        accessible-role: button;
+        accessible-label: @tr("Pick any colour");
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: root.custom-on ? Theme.dot(9) : transparent;
+            border-width: root.custom-on ? 2px : 1.5px;
+            border-color: root.custom-on ? Theme.surface : Theme.line-strong;
+            if !root.custom-on: Icon { commands: "M12 6V18 M6 12H18"; color: Theme.muted; width: 15px; height: 15px; stroke-width: 2px; }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.custom-clicked(custom-l.absolute-position.x, custom-l.absolute-position.y, custom-l.width, custom-l.height); }
+        }
+    }
+
     for i in 9: sw := Rectangle {
         property <int> swatch: Theme.rtl ? 8 - i : i;
-        property <bool> on: root.selected == swatch;
+        property <bool> on: root.selected == swatch && !root.custom-on;
         width: 36px;
         height: 36px;
         border-radius: 11px;
@@ -386,6 +412,29 @@ export component ColorPicker inherits HorizontalLayout {
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { root.picked(sw.swatch); }
+        }
+    }
+
+    if !Theme.rtl: custom-r := Rectangle {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        border-width: root.custom-on ? 2px : 0px;
+        border-color: Theme.accent;
+        accessible-role: button;
+        accessible-label: @tr("Pick any colour");
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: root.custom-on ? Theme.dot(9) : transparent;
+            border-width: root.custom-on ? 2px : 1.5px;
+            border-color: root.custom-on ? Theme.surface : Theme.line-strong;
+            if !root.custom-on: Icon { commands: "M12 6V18 M6 12H18"; color: Theme.muted; width: 15px; height: 15px; stroke-width: 2px; }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.custom-clicked(custom-r.absolute-position.x, custom-r.absolute-position.y, custom-r.width, custom-r.height); }
         }
     }
 }

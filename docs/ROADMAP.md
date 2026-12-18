@@ -80,7 +80,7 @@ Guiding rule from here on: smooth animations everywhere (subtle, mirrored for Ar
 
 ## M5 — v0.5: Polish, look and feel, week tweaks
 
-Split into three small releases, so each part can be tried on its own.
+Split into two releases, so each part can be tried on its own.
 
 ### v0.5.0: Polish ✅
 - [x] Day view strip: the chosen day fades in and out when it isn't normally in the strip (e.g. Saturday)
@@ -93,14 +93,14 @@ Split into three small releases, so each part can be tried on its own.
 - [x] Keys: A / D change the day like the arrow keys; Tab switches Week / Day
 - [x] Saving a course with 0 credit hours asks first, with a silly line
 
-### v0.5.1: Look and feel
-- [ ] Colour wheel for custom course colours, and brighter default colours
-- [ ] A small tilt when picking up a class and while moving it between days
-- [ ] Optional emoji per course (bundled Fluent Emoji images, curated picker)
-
-### v0.5.2: Week tweaks
-- [ ] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)
-- [ ] Clash warning while dragging, plus a short sound and a "Keep both / Undo" toast on drop or save
+### v0.5.1: Look and feel, week tweaks ✅
+- [x] Brighter default colours, and any colour from a hue ring (always readable)
+- [x] Optional emoji per course (100 bundled Fluent Emoji images, picker in the editor)
+- [x] A small tilt when picking up a class, and a lean while moving it between days
+- [x] Cancel a class for the current week only (faded with a "Cancelled" badge, skipped by reminders and the Now card, undo)
+- [x] Clash warning: red outline while dragging over another class, "Keep both / Undo" toast after a drop or save (a sound comes with v0.6's sounds)
+- [x] Friendly notes in the editor: a colour another course already wears, more than 21 credit hours
+- [x] Credit hours start at 0; welcome tour's ♂ / ♀ symbols and phrases that move on with every tap
 
 ## M6 — v0.6: Sounds and fun
 

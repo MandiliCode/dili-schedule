@@ -78,9 +78,10 @@ component Tip inherits HorizontalLayout {
 }
 
 
-// Male / Female / Something else (the alien) with a big emoji. Only used for the tour's silly lines, never saved.
+// Male / Female (♂ / ♀ in ink) / Something else (the alien) for the tour's silly lines. Only used for the tour's silly lines, never saved.
 component GenderCard inherits ChoiceCard {
     in property <image> emoji;
+    in property <string> symbol;   // an ink line drawing (♂ / ♀) instead of the image
     // Shakes its head (Other can't really be picked).
     public function wiggle() {
         shake.start();
@@ -93,12 +94,21 @@ component GenderCard inherits ChoiceCard {
 
     Rectangle {
         height: 52px;
-        Image {
+        if root.symbol == "": Image {
             source: root.emoji;
             width: 48px;
             height: 48px;
             x: (parent.width - self.width) / 2 + root.offset;
             y: 4px - (Theme.motion ? 6px * root.bounce : 0px);
+        }
+        if root.symbol != "": Icon {
+            commands: root.symbol;
+            color: Theme.text;
+            width: 44px;
+            height: 44px;
+            stroke-width: 1.8px;
+            x: (parent.width - self.width) / 2 + root.offset;
+            y: 6px - (Theme.motion ? 6px * root.bounce : 0px);
         }
     }
 }
@@ -159,10 +169,16 @@ export component Welcome inherits Rectangle {
     property <int> gender;
     // The line under the cards: 0 none, 1 male, 2 female, 3 other, 4 "pick one first".
     property <int> reaction;
-    property <int> reaction-count;   // picks the phrasing, so tapping again says something new
+    // Each choice keeps its own count, so every tap on it (even after another choice)
+    // moves on to its next line.
+    property <int> male-taps;
+    property <int> female-taps;
+    property <int> other-taps;
+    property <int> reaction-count: reaction == 1 ? male-taps - 1 : reaction == 2 ? female-taps - 1 : other-taps - 1;
     function react(kind: int) {
-        // The first tap on a choice gets its first line; tapping it again moves on.
-        reaction-count = kind == reaction ? reaction-count + 1 : 0;
+        if kind == 1 { male-taps += 1; }
+        if kind == 2 { female-taps += 1; }
+        if kind == 3 { other-taps += 1; }
         reaction = kind;
     }
 
@@ -173,6 +189,9 @@ export component Welcome inherits Rectangle {
             start-choice = App.courses.length > 0 ? 0 : 1;
             gender = 0;
             reaction = 0;
+            male-taps = 0;
+            female-taps = 0;
+            other-taps = 0;
         }
     }
 
@@ -252,7 +271,10 @@ export component Welcome inherits Rectangle {
                     for kind in Theme.rtl ? [3, 2, 1] : [1, 2, 3]: gender-card := GenderCard {
                         width: (parent.width - 20px) / 3;
                         title: kind == 1 ? @tr("Male") : kind == 2 ? @tr("Female") : @tr("Something else");
-                        emoji: kind == 1 ? @image-url("emoji/1f468.svg") : kind == 2 ? @image-url("emoji/1f469.svg") : @image-url("emoji/1f47d.svg");
+                        // ♂ and ♀ drawn in ink; the alien stays a picture.
+                        symbol: kind == 1 ? "M5 14a5 5 0 1 0 10 0a5 5 0 1 0 -10 0 M13.6 10.4L19.5 4.5 M14.5 4.5H19.5V9.5"
+                            : kind == 2 ? "M7 9a5 5 0 1 0 10 0a5 5 0 1 0 -10 0 M12 14V21.5 M8.5 18H15.5" : "";
+                        emoji: @image-url("emoji/1f47d.svg");
                         selected: root.gender == kind;
                         clicked => {
                             if kind == 3 {

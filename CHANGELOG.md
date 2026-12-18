@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
+Look and feel, and week tweaks.
+
+### Added
+- Any colour for a course: a "+" after the nine colours opens a ring of hues with a preview of the course's block. The app makes a readable light and dark version of whatever you pick. Older versions show the closest of the nine instead.
+- An optional emoji per course (100 to choose from, Fluent Emoji by Microsoft), shown on the class blocks, in the course list and in the details.
+- Cancel a class for this week only: tap a class and choose "Cancel this class", or tap one of the course's classes under "This week" in its details. It's marked "Cancelled", the Now card, today's summary and reminders skip it, and it comes back by itself next week. Undo works as usual.
+- Clash warning: dragging a class onto another one shows a red outline, and when a move or save makes two classes overlap, a message says so with "Keep both" and Undo.
+- The course editor comments (in a friendly way) when another course already has the same or a very similar colour, and when the semester goes over 21 credit hours. Neither stops you from saving.
+- Picking up a class tilts it a little, and it leans towards where you move it (Windows only; follows the animation setting).
+
+### Changed
+- Brighter course colours, in light and dark mode (text stays just as readable).
+- Credit hours start at 0 for new courses, and an empty box counts as 0 (so saving asks the 0-hours question).
+- Welcome tour: ♂ and ♀ symbols instead of faces (the alien stays), and each choice moves on to its next line every time you tap it.
+- The course editor always opens scrolled to the top.
+
+
 ## [0.5.0] - 2026-12-18
 
 Polish, from notes on 0.4.2.
@@ -157,7 +176,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.0...v0.4.1

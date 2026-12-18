@@ -211,7 +211,8 @@ export component TimePickerView inherits Rectangle {
         }
     }
     animate shown { duration: 160ms; easing: ease-out; }
-    visible: shown > 0.01;
+    // Visible as soon as it opens, so it can take the keyboard focus right away.
+    visible: TimePicker.open || shown > 0.01;
 
     property <int> m: TimePicker.minutes;
     property <int> h24: floor(m / 60);

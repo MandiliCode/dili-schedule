@@ -1,9 +1,10 @@
 // Course editor, the semester name dialog, and the undo toast.
 
 import { Theme } from "theme.slint";
-import { App, Days, ToastKind, LeadView } from "state.slint";
+import { App, Days, Words, ToastKind, LeadView } from "state.slint";
 import { TimePicker } from "picker.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween, Caps } from "widgets.slint";
+import { Emoji } from "emoji.slint";
 
 export struct MeetingDraft {
     days: [bool],     // indexed by weekday, 0 = Sunday
@@ -50,6 +51,18 @@ export global Editor {
     in-out property <bool> settled;
     // The student already said yes to saving with 0 credit hours (reset when the editor opens).
     in-out property <bool> zero-hours-ok;
+    // A custom colour from the hue ring (0–359), or -1 for one of the 9 presets. While it's
+    // set, `color` is 9: Theme's slot for the editor's draft colour.
+    in-out property <int> hue: -1;
+    // The course's emoji (index into Emoji.all), -1 for none.
+    in-out property <int> emoji: -1;
+    // Another course that already wears (nearly) this colour, "" if none.
+    in property <string> color-twin;
+    // The semester's total credit hours with this course as typed, formatted; "" while
+    // it's 21 or less.
+    in property <string> heavy-total;
+    // Changes every time the editor opens, so the friendly lines vary.
+    in property <int> quip;
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -63,6 +76,7 @@ export global Editor {
 
     callback field-changed();
     callback code-typed();   // cleans the two code boxes (letters only / digits only)
+    callback pick-hue(int);  // a hue was picked on the ring (Rust makes its colours)
     callback set-day(int /* meeting */, int /* weekday */, bool);
     callback set-start(int, string);
     callback set-end(int, string);
@@ -180,6 +194,29 @@ component UndoButton inherits VerticalLayout {
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { App.undo(); }
+        }
+    }
+}
+
+// "Keep both" on the clash toast: the overlap is on purpose, just close the message.
+component KeepBothButton inherits VerticalLayout {
+    alignment: center;
+    Rectangle {
+        height: 30px;
+        width: keep-lbl.preferred-width + 22px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Theme.toast-fg.with-alpha(0.4);
+        background: ta.has-hover ? Theme.toast-fg.with-alpha(0.12) : transparent;
+        keep-lbl := Text {
+            text: @tr("Keep both");
+            color: Theme.toast-fg;
+            font-size: 12.5px;
+            font-weight: 700;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.dismiss-toast(); }
         }
     }
 }
@@ -575,6 +612,36 @@ component SaveButton inherits Rectangle {
     }
 }
 
+// The course's emoji: one block showing it (or a smiley outline), opening the picker.
+component EmojiField inherits VerticalLayout {
+    spacing: 5px;
+    width: 56px;
+    Text {
+        text: @tr("Emoji");
+        color: Theme.text-2;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: Theme.rtl ? right : left;
+    }
+    btn := Rectangle {
+        width: 36px;
+        height: 36px;
+        x: Theme.rtl ? parent.width - self.width : 0;
+        border-radius: 11px;
+        background: ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+        border-width: Editor.emoji >= 0 ? 0px : 1px;
+        border-color: Theme.line-strong;
+        accessible-role: button;
+        accessible-label: @tr("Emoji");
+        if Editor.emoji >= 0: Image { source: Emoji.all[Editor.emoji]; width: 24px; height: 24px; }
+        if Editor.emoji < 0: Icon { commands: "M12 6V18 M6 12H18"; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { EmojiPicker.show(btn.absolute-position.x, btn.absolute-position.y, btn.width, btn.height); }
+        }
+    }
+}
+
 // Course code: a letters box (up to 4, in capitals) and a digits box (up to 3), kept in
 // this order in Arabic too, like the code is written. An older code that doesn't fit stays
 // in one plain box. All three always exist (only one way is visible), so the keyboard
@@ -626,6 +693,10 @@ export component CourseEditor inherits Dialog {
     dismissed => {
         if TimePicker.open {
             TimePicker.open = false;
+        } else if HueRing.open {
+            HueRing.open = false;
+        } else if EmojiPicker.open {
+            EmojiPicker.open = false;
         } else {
             Editor.cancel();
         }
@@ -636,7 +707,11 @@ export component CourseEditor inherits Dialog {
 
     // Rows and chips that appear when the editor opens just show; later ones slide in.
     property <bool> is-open: Editor.open;
-    changed is-open => { Editor.settled = false; }
+    changed is-open => {
+        Editor.settled = false;
+        // Each opening starts at the top.
+        body-flick.content-y = 0;
+    }
     Timer {
         interval: 400ms;
         running: Editor.open && !Editor.settled;
@@ -648,7 +723,7 @@ export component CourseEditor inherits Dialog {
         close => { Editor.cancel(); }
     }
 
-    Flickable {
+    body-flick := Flickable {
         content-height: body.preferred-height;
         interactive: body.preferred-height > self.height;
         height: min(body.preferred-height, root.height - 40px - 160px);
@@ -734,15 +809,33 @@ export component CourseEditor inherits Dialog {
                 }
             }
 
-            Field {
-                label: @tr("Color");
-                ColorPicker {
-                    selected: Editor.color;
-                    picked(i) => {
-                        Editor.color = i;
-                        Editor.field-changed();
+            // Colour (9 presets + any hue from the ring) and the optional emoji.
+            HorizontalLayout {
+                spacing: 12px;
+                if Theme.rtl: EmojiField { }
+                Field {
+                    label: @tr("Color");
+                    horizontal-stretch: 1;
+                    ColorPicker {
+                        selected: Editor.hue >= 0 ? 9 : Editor.color;
+                        custom-on: Editor.hue >= 0;
+                        picked(i) => {
+                            Editor.hue = -1;
+                            Editor.color = i;
+                            Editor.field-changed();
+                        }
+                        custom-clicked(x, y, w, h) => { HueRing.show(x, y, w, h); }
                     }
                 }
+                if !Theme.rtl: EmojiField { }
+            }
+            // Another course already wears this colour: just a friendly note.
+            if Editor.color-twin != "": Notice {
+                warning: true;
+                text: [@tr("{} already wears this colour. Twinning?", Editor.color-twin),
+                       @tr("Same colour as {}. Hope they get along.", Editor.color-twin),
+                       @tr("{} called dibs on this colour, but go ahead.", Editor.color-twin),
+                       @tr("Matching outfits with {}? Cute.", Editor.color-twin)][Math.mod(Editor.quip, 4)];
             }
 
             Rectangle { height: 1px; background: Theme.line; }
@@ -818,6 +911,14 @@ export component CourseEditor inherits Dialog {
         padding-top: 4px;
         spacing: 8px;
 
+        // More than 21 credit hours this semester: a friendly comment (doesn't stop saving).
+        if Editor.heavy-total != "": Notice {
+            warning: true;
+            text: [@tr("{} credit hours? Bro, do you sleep or not?", Editor.heavy-total),
+                   @tr("{} hours… are you planning to move into the university?", Editor.heavy-total),
+                   @tr("{} credit hours. Your bed is going to miss you.", Editor.heavy-total),
+                   @tr("{} hours? Respect. Also, drink some water.", Editor.heavy-total)][Math.mod(Editor.quip, 4)];
+        }
         if Editor.clash-count > 0: Notice {
             warning: true;
             text: @tr("Overlaps with {} on {} at {}", Editor.clash-code, Days.long(Editor.clash-day), Editor.clash-time)
@@ -949,6 +1050,252 @@ export component HideDialogView inherits Dialog {
     }
 }
 
+// The colour ring: 36 hues around a preview of the course's block. Opens from the
+// "+" swatch after the presets.
+export global HueRing {
+    in-out property <bool> open;
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    public function show(x: length, y: length, w: length, h: length) {
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        open = true;
+    }
+}
+
+// Shared look of the small floating cards (hue ring, emoji picker): placed under the
+// button that opened them, or above it when there's no room below.
+component FloatingCard inherits Rectangle {
+    in property <bool> open;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> anchor-w;
+    in property <length> anchor-h;
+    in property <length> card-w;
+    in property <length> card-h;
+    callback close();
+    public function focus-keys() {
+        keys.focus();
+    }
+    property <float> shown: open ? 1 : 0;
+    animate shown { duration: 160ms; easing: ease-out; }
+    visible: open || shown > 0.01;
+
+    TouchArea { clicked => { root.close(); } }   // a tap outside closes it
+
+    Rectangle {
+        width: root.card-w;
+        height: root.card-h;
+        x: clamp(root.anchor-x + root.anchor-w / 2 - self.width / 2, 12px, root.width - self.width - 12px);
+        y: root.anchor-y + root.anchor-h + 8px + self.height + 12px > root.height
+            ? max(12px, root.anchor-y - self.height - 8px)
+            : root.anchor-y + root.anchor-h + 8px + (1 - root.shown) * 6px;
+        opacity: root.shown;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }  // taps inside don't close it
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Return {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+            @children
+        }
+    }
+}
+
+export component HueRingView inherits FloatingCard {
+    callback closed();   // give the keyboard back to the editor
+    open: HueRing.open;
+    anchor-x: HueRing.anchor-x;
+    anchor-y: HueRing.anchor-y;
+    anchor-w: HueRing.anchor-w;
+    anchor-h: HueRing.anchor-h;
+    card-w: 268px;
+    card-h: 318px;
+    close => { HueRing.open = false; }
+    property <bool> is-open: HueRing.open;
+    changed is-open => {
+        if is-open {
+            self.focus-keys();
+        } else {
+            root.closed();
+        }
+    }
+    // The hue the ring shows as picked (rounded to its 10° steps).
+    property <int> picked: Editor.hue < 0 ? -1 : Math.mod(round(Editor.hue / 10), 36);
+    property <length> radius: 104px;
+    property <length> cx: 134px;
+    property <length> cy: 128px;
+
+    Caps {
+        x: 0;
+        y: 12px;
+        width: 268px;
+        text: Words.caps(@tr("Pick any colour"));
+        horizontal-alignment: center;
+    }
+    for k in 36: Rectangle {
+        property <bool> on: root.picked == k;
+        property <angle> at: k * 10deg - 90deg;
+        width: on ? 22px : 15px;
+        height: self.width;
+        x: root.cx + root.radius * cos(self.at) - self.width / 2;
+        y: root.cy + root.radius * sin(self.at) - self.height / 2 + 14px;
+        border-radius: on ? 7px : 5px;
+        background: oklch(0.71, 0.13, k * 10);
+        border-width: on ? 2.5px : 0px;
+        border-color: Theme.accent;
+        animate width { duration: Theme.fast; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        accessible-role: button;
+        accessible-label: @tr("Colour {}", k + 1);
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Editor.pick-hue(k * 10); }
+        }
+    }
+    // In the middle: how the course's block will look.
+    Rectangle {
+        width: 112px;
+        height: 70px;
+        x: root.cx - self.width / 2;
+        y: root.cy - self.height / 2 + 14px;
+        border-radius: 8px;
+        background: Theme.fill(Editor.hue >= 0 ? 9 : Editor.color);
+        animate background { duration: Theme.fast; }
+        VerticalLayout {
+            padding: 9px;
+            spacing: 2px;
+            alignment: start;
+            Text {
+                text: Editor.code-letters == "" && Editor.code-digits == "" && Editor.code == "" ? "CS 201"
+                    : Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits;
+                color: Theme.ink(Editor.hue >= 0 ? 9 : Editor.color);
+                font-family: Theme.mono;
+                font-size: 11px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+            Text {
+                text: Editor.name == "" ? @tr("Your course") : Editor.name;
+                color: Theme.ink(Editor.hue >= 0 ? 9 : Editor.color);
+                font-size: 12px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+        }
+    }
+    Button {
+        x: 16px;
+        y: 318px - 16px - self.height;
+        width: 268px - 32px;
+        height: 36px;
+        primary: true;
+        font-size: 13px;
+        text: @tr("Done");
+        clicked => { HueRing.open = false; }
+    }
+}
+
+// The emoji picker: a grid of the course emoji, plus "No emoji".
+export global EmojiPicker {
+    in-out property <bool> open;
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    public function show(x: length, y: length, w: length, h: length) {
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        open = true;
+    }
+}
+
+export component EmojiPickerView inherits FloatingCard {
+    callback closed();
+    open: EmojiPicker.open;
+    anchor-x: EmojiPicker.anchor-x;
+    anchor-y: EmojiPicker.anchor-y;
+    anchor-w: EmojiPicker.anchor-w;
+    anchor-h: EmojiPicker.anchor-h;
+    property <length> cell: 34px;
+    property <int> per-row: 10;
+    card-w: per-row * cell + 24px;
+    card-h: 10 * cell + 24px + 44px;
+    close => { EmojiPicker.open = false; }
+    property <bool> is-open: EmojiPicker.open;
+    changed is-open => {
+        if is-open {
+            self.focus-keys();
+        } else {
+            root.closed();
+        }
+    }
+
+    // "No emoji" on top.
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: root.card-w - 24px;
+        height: 32px;
+        border-radius: 8px;
+        background: Editor.emoji < 0 ? Theme.accent-fill : none-ta.has-hover ? Theme.hover : transparent;
+        border-width: Editor.emoji < 0 ? 1.5px : 0px;
+        border-color: Theme.accent;
+        Text { text: @tr("No emoji"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; }
+        none-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Editor.emoji = -1;
+                EmojiPicker.open = false;
+                Editor.field-changed();
+            }
+        }
+    }
+    for img[i] in Emoji.all: Rectangle {
+        property <int> c-col: Math.mod(i, root.per-row);
+        property <int> line: floor(i / root.per-row);
+        x: 12px + (Theme.rtl ? root.per-row - 1 - self.c-col : self.c-col) * root.cell;
+        y: 12px + 44px + self.line * root.cell;
+        width: root.cell - 2px;
+        height: root.cell - 2px;
+        border-radius: 8px;
+        background: Editor.emoji == i ? Theme.accent-fill : ta.has-hover ? Theme.hover : transparent;
+        border-width: Editor.emoji == i ? 1.5px : 0px;
+        border-color: Theme.accent;
+        // One fixed size: each size of an SVG is drawn once and kept.
+        Image {
+            source: img;
+            width: 22px;
+            height: 22px;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Editor.emoji = i;
+                EmojiPicker.open = false;
+                Editor.field-changed();
+            }
+        }
+    }
+}
+
 // The "are you sure?" dialog.
 export component ConfirmDialogView inherits Dialog {
     open: Confirm.open;
@@ -1051,6 +1398,13 @@ export component Toast inherits Rectangle {
         ? [@tr("{} is hidden. Show it again from the course list.", s), @tr("{} is taking a break", s), @tr("Hid {} for now", s)][Math.mod(v, 3)]
         : kind == ToastKind.shown
         ? [@tr("{} is back", s), @tr("Welcome back, {}!", s), @tr("{} is on the timetable again", s)][Math.mod(v, 3)]
+        : kind == ToastKind.cancelled
+        ? [@tr("{} is off this week. Enjoy!", s), @tr("No {} this time. Free time unlocked!", s), @tr("Cancelled {} for this week", s)][Math.mod(v, 3)]
+        : kind == ToastKind.restored
+        ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.clash
+        ? [@tr("{} now overlaps {}", s, App.toast-subject-2), @tr("Heads up: {} clashes with {}", s, App.toast-subject-2),
+           @tr("Double-booked! {} and {} overlap", s, App.toast-subject-2)][Math.mod(v, 3)]
         : "";
 
     visible: shown > 0.01;
@@ -1071,10 +1425,11 @@ export component Toast inherits Rectangle {
         TouchArea { }
 
         row := HorizontalLayout {
-            padding-left: Theme.rtl && App.can-undo ? 7px : 16px;
-            padding-right: !Theme.rtl && App.can-undo ? 7px : 16px;
+            padding-left: Theme.rtl && (App.can-undo || root.kind == ToastKind.clash) ? 7px : 16px;
+            padding-right: !Theme.rtl && (App.can-undo || root.kind == ToastKind.clash) ? 7px : 16px;
             spacing: 12px;
             if Theme.rtl && App.can-undo: UndoButton { }
+            if Theme.rtl && root.kind == ToastKind.clash: KeepBothButton { }
             Text {
                 text: root.message;
                 color: Theme.toast-fg;
@@ -1082,6 +1437,7 @@ export component Toast inherits Rectangle {
                 font-weight: 500;
                 vertical-alignment: center;
             }
+            if !Theme.rtl && root.kind == ToastKind.clash: KeepBothButton { }
             if !Theme.rtl && App.can-undo: UndoButton { }
         }
     }

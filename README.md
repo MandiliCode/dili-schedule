@@ -33,8 +33,10 @@
 - ✏️ **Edit right in the app.** Add and change courses with tap-friendly time pickers, hold a class to move it, double-click a class to edit it or an empty spot to add one, and undo anything.
 - 🔎 **Course details on tap.** Tap a class or a course in the side panel to see its CRN, section, instructor, rooms and times in a popup.
 - 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
+- 🚫 **Cancel a class this week** when it isn't happening: it's marked "Cancelled", reminders and the Now card skip it, and next week it's back by itself.
+- 🎨 **Your colours and emoji.** Nine bright colours or any colour from the hue ring, plus an optional emoji per course.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
-- ⚠️ **Clash detection.** Overlapping classes are marked in red.
+- ⚠️ **Clash detection.** Overlapping classes are marked in red, also while you drag one, and you're told when a change makes two classes overlap.
 - 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable any time (with a silly two-second loading card).
 - 🌗 **Light, dark, or follow Windows,** with smooth animations throughout (they calm down when Windows' "Animation effects" is off).
 - 👋 **Friendly first launch.** A short welcome tour sets up your language, look and study week.
@@ -112,6 +114,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, translations and how r
 - UI built with [Slint](https://slint.dev).<br>
   <a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" height="44"></a>
 - Fonts: [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), [IBM Plex Mono and IBM Plex Sans Arabic](https://github.com/IBM/plex), all under the SIL Open Font License (see `app/ui/fonts`).
+- Emoji: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT License (see `app/ui/emoji`).
 
 ## License
 

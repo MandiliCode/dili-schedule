@@ -72,22 +72,39 @@ export global Theme {
     // Course colors, in the same order as `CourseColor::ALL` in the core crate:
     // gray, violet, aqua, orange, magenta, blue, yellow, green, red.
     // fill = block background, ink = text on it, dot = small color squares (course list, swatches).
-    out property <[color]> fill-light: [#E8E6E0, #DEDAF7, #CDEBE0, #F5D6C6, #F4D3DF, #D3E3F5, #F5E3B5, #DCEBC9, #F6D5D1];
-    out property <[color]> fill-dark: [#26262A, #2B2560, #0D3A30, #4A2010, #47162B, #13305A, #3F2D05, #1C3510, #4A1714];
+    out property <[color]> fill-light: [#E8E6E0, #D3CBFD, #B0E5D2, #FAC5A9, #F8C0D5, #BDD9F8, #F6D681, #CAE4A8, #FBC3BC];
+    out property <[color]> fill-dark: [#26262A, #332879, #004538, #5C230C, #591534, #0F3870, #4B3500, #1E400B, #5C1614];
     out property <[color]> ink-light: [#45433F, #3A2F86, #0E5541, #85310F, #7A2343, #1B4675, #694700, #335A15, #8A1F17];
     out property <[color]> ink-dark: [#D4D2CB, #CFC8FF, #86DDBC, #F7AA86, #F4A5C4, #A3C8F7, #F0C35A, #AEDC93, #F7A59D];
     out property <[color]> dot-light: [#B9B6AE, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #9CC983, #E0665C];
     out property <[color]> dot-dark: [#8C897F, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #8CC870, #E0665C];
 
+    // Custom colours from the hue ring (made in Rust, always readable). Index 9 is the
+    // course editor's draft; each course with a custom colour has its own index after it.
+    in property <[color]> extra-fill-light;
+    in property <[color]> extra-fill-dark;
+    in property <[color]> extra-ink-light;
+    in property <[color]> extra-ink-dark;
+    in property <[color]> extra-dot;
+
     public pure function fill(i: int) -> color {
+        if i >= 9 {
+            return dark ? extra-fill-dark[i - 9] : extra-fill-light[i - 9];
+        }
         return dark ? fill-dark[i] : fill-light[i];
     }
 
     public pure function ink(i: int) -> color {
+        if i >= 9 {
+            return dark ? extra-ink-dark[i - 9] : extra-ink-light[i - 9];
+        }
         return dark ? ink-dark[i] : ink-light[i];
     }
 
     public pure function dot(i: int) -> color {
+        if i >= 9 {
+            return extra-dot[i - 9];
+        }
         return dark ? dot-dark[i] : dot-light[i];
     }
 

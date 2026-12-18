@@ -9,6 +9,9 @@ msgstr ""
 msgid "Undo"
 msgstr "Urungkan"
 
+msgid "Keep both"
+msgstr "Biarkan keduanya"
+
 msgid "Remove this class time"
 msgstr "Hapus jadwal ini"
 
@@ -39,6 +42,9 @@ msgstr "SKS"
 msgid "Save"
 msgstr "Simpan"
 
+msgid "Emoji"
+msgstr "Emoji"
+
 msgid "New course"
 msgstr "Mata kuliah baru"
 
@@ -62,6 +68,18 @@ msgstr "Opsional: kalau kosong, nama utama yang dipakai"
 
 msgid "Color"
 msgstr "Warna"
+
+msgid "{} already wears this colour. Twinning?"
+msgstr "{} udah pakai warna ini. Kembaran?"
+
+msgid "Same colour as {}. Hope they get along."
+msgstr "Warnanya sama dengan {}. Semoga akur."
+
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "{} udah duluan pakai warna ini, tapi silakan aja."
+
+msgid "Matching outfits with {}? Cute."
+msgstr "Kembaran baju sama {}? Lucu."
 
 msgid "Class times"
 msgstr "Jadwal kelas"
@@ -89,6 +107,18 @@ msgstr "Kelas"
 
 msgid "Instructor"
 msgstr "Dosen"
+
+msgid "{} credit hours? Bro, do you sleep or not?"
+msgstr "{} SKS? Bro, kamu tidur nggak sih?"
+
+msgid "{} hours… are you planning to move into the university?"
+msgstr "{} SKS… mau sekalian tinggal di kampus?"
+
+msgid "{} credit hours. Your bed is going to miss you."
+msgstr "{} SKS. Kasurmu bakal kangen."
+
+msgid "{} hours? Respect. Also, drink some water."
+msgstr "{} SKS? Salut. Tapi jangan lupa minum air."
 
 msgid "Overlaps with {} on {} at {}"
 msgstr "Bentrok dengan {} hari {} pukul {}"
@@ -170,6 +200,21 @@ msgstr "Alasanmu, misalnya: tinggal ujian"
 
 msgid "Hide"
 msgstr "Sembunyikan"
+
+msgid "Pick any colour"
+msgstr "Pilih warna apa saja"
+
+msgid "Colour {}"
+msgstr "Warna {}"
+
+msgid "Your course"
+msgstr "Mata kuliahmu"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "No emoji"
+msgstr "Tanpa emoji"
 
 msgid "Delete {}?"
 msgstr "Hapus {}?"
@@ -297,6 +342,33 @@ msgstr "Selamat datang kembali, {}!"
 msgid "{} is on the timetable again"
 msgstr "{} ada di jadwal lagi"
 
+msgid "{} is off this week. Enjoy!"
+msgstr "{} libur pekan ini. Nikmati!"
+
+msgid "No {} this time. Free time unlocked!"
+msgstr "Nggak ada {} kali ini. Waktu luang terbuka!"
+
+msgid "Cancelled {} for this week"
+msgstr "{} dibatalkan pekan ini"
+
+msgid "{} is back on"
+msgstr "{} jadi lagi"
+
+msgid "{} is happening after all"
+msgstr "{} tetap jalan kok"
+
+msgid "Back on the timetable: {}"
+msgstr "Kembali di jadwal: {}"
+
+msgid "{} now overlaps {}"
+msgstr "{} sekarang bentrok dengan {}"
+
+msgid "Heads up: {} clashes with {}"
+msgstr "Awas: {} bentrok dengan {}"
+
+msgid "Double-booked! {} and {} overlap"
+msgstr "Bentrok! {} dan {} tumpang tindih"
+
 msgid "Learning a new language… be right back!"
 msgstr "Bentar ya, lagi belajar bahasa Indonesia… nanti balik lagi!"
 
@@ -370,14 +442,20 @@ msgstr "menit"
 msgid "Add"
 msgstr "Tambah"
 
-msgid "Done"
-msgstr "Selesai"
-
 msgid "Show again"
 msgstr "Tampilkan lagi"
 
 msgid "Hide for now"
 msgstr "Sembunyikan dulu"
+
+msgid "Bring it back ({})"
+msgstr "Kembalikan ({})"
+
+msgid "Cancel this class ({})"
+msgstr "Batalkan kelas ini ({})"
+
+msgid "This week · tap a class to cancel it"
+msgstr "Pekan ini · ketuk kelas untuk membatalkannya"
 
 msgid "Edit"
 msgstr "Ubah"
@@ -658,6 +736,9 @@ msgstr "SKS"
 
 msgid "Total credit hours"
 msgstr "Total SKS"
+
+msgid "Cancelled"
+msgstr "Batal"
 
 msgid "{} min left"
 msgstr "{} menit lagi"

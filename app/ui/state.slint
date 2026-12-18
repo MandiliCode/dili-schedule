@@ -13,7 +13,9 @@ export struct MeetingView {
 export struct CourseView {
     code: string,
     name: string,
-    color: int,       // index into Theme's course colors
+    color: int,       // index into Theme's course colors (9 and up: custom colours)
+    emoji: int,       // index into Emoji.all, -1 for none
+    classes: int,     // classes a week on the timetable's days
     crn: string,
     section: string,
     units: string,    // formatted number, "" if unknown
@@ -33,6 +35,7 @@ export struct BlockView {
     room: string,
     clash: bool,
     hidden: bool,     // a hidden course, shown faded (tap only)
+    cancelled: bool,  // called off this week: faded with a "Cancelled" badge (tap only)
 }
 
 // One column of the week as it is shown now (the current study week, or the next
@@ -85,7 +88,7 @@ export struct SemesterView {
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, restored, clash }
 
 export struct LanguageView {
     code: string,
@@ -147,6 +150,9 @@ export global App {
     in-out property <int> welcome-step;
     in-out property <bool> settings-open;
     in-out property <int> picked: -1;    // course shown in the popup; -1 = none
+    // The class block tapped to open the popup (index into `blocks`), -1 when it was
+    // opened from a list. Lets the popup offer "Cancel this class".
+    in-out property <int> picked-block: -1;
 
     // Week or Day view. Narrow windows always show the Day view.
     in-out property <bool> view-day;
@@ -216,16 +222,18 @@ export global App {
 
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
+    in property <string> toast-subject-2;  // clash: the other course's code
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;         // the toast offers Undo
     in property <bool> undo-available;   // anything to undo at all (nav bar button)
 
     // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.
-    public function show-course(i: int, x: length, y: length, w: length, h: length, below: bool) {
+    public function show-course(i: int, block: int, x: length, y: length, w: length, h: length, below: bool) {
         if picked == i && anchor-x == x && anchor-y == y {
             picked = -1;
             return;
         }
+        picked-block = block;
         anchor-x = x;
         anchor-y = y;
         anchor-w = w;
@@ -263,9 +271,16 @@ export global App {
     callback unhide-course(int);
     /// One class moved or resized: course, meeting, column now, column after, new start, new end.
     callback move-class(int, int, int, int, int, int);
+    /// Calls a class off for this week, or brings it back: course, column, start (minutes).
+    callback toggle-cancel(int, int, int);
+    /// While dragging: would this class overlap another one there?
+    /// course, meeting, column it comes from, column now, start, end.
+    pure callback overlaps(int, int, int, int, int, int) -> bool;
+    callback dismiss-toast();
     callback undo();
     pure callback format-time(int) -> string;
     pure callback format-number(int) -> string;  // with Arabic-Indic digits when chosen
+    pure callback format-clock(int) -> string;   // "8:00", without AM/PM
 
     // Reminders and Windows
     callback set-reminders-enabled(bool);

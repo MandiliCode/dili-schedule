@@ -28,15 +28,53 @@ fn range(fmt: &Format, start: TimeOfDay, end: TimeOfDay) -> String {
     fmt.range(start.minutes().into(), end.minutes().into())
 }
 
-/// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
-pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<CourseView> {
+/// Theme's colour index for each course: its preset (0–8), or for a custom hue its own
+/// slot after the editor's draft (10, 11, … in course order; see [`custom_hues`]).
+pub fn color_indices(schedule: &Schedule) -> Vec<i32> {
+    let mut next = 10;
     schedule
         .courses
         .iter()
-        .map(|c| CourseView {
+        .map(|c| match c.hue {
+            Some(_) => {
+                next += 1;
+                next - 1
+            }
+            None => c.color.index() as i32,
+        })
+        .collect()
+}
+
+/// The custom hues in Theme's slot order after the draft (slot 10, 11, …).
+pub fn custom_hues(schedule: &Schedule) -> Vec<u16> {
+    schedule.courses.iter().filter_map(|c| c.hue).collect()
+}
+
+/// Position of an emoji in [`crate::emoji_list::EMOJI`], or -1 (none, or one the app doesn't have).
+pub fn emoji_index(emoji: Option<&str>) -> i32 {
+    emoji.and_then(|e| crate::emoji_list::EMOJI.iter().position(|x| *x == e)).map_or(-1, |i| i as i32)
+}
+
+/// The date of the shown study week's first day ("2026-12-13"): cancellations belong to it.
+/// Once this week's study days are over, that's next week (like the timetable).
+pub fn week_of(week: &[Weekday], today: Weekday, date: jiff::civil::Date) -> String {
+    let offset = week_offsets(week, today).first().copied().unwrap_or(0);
+    date.checked_add(jiff::Span::new().days(offset)).unwrap_or(date).to_string()
+}
+
+/// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
+pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<CourseView> {
+    let colors = color_indices(schedule);
+    schedule
+        .courses
+        .iter()
+        .enumerate()
+        .map(|(i, c)| CourseView {
             code: c.code.as_str().into(),
             name: c.name.get(lang).into(),
-            color: c.color.index() as i32,
+            color: colors[i],
+            emoji: emoji_index(c.emoji.as_deref()),
+            classes: c.meetings.iter().flat_map(|m| &m.days).filter(|d| schedule.week.contains(d)).count() as i32,
             crn: fmt.digits(c.crn.as_deref().unwrap_or("")).into(),
             section: c.section.as_deref().unwrap_or("").into(),
             units: c.units.map(|u| fmt.number(u.into())).unwrap_or_default().into(),
@@ -146,8 +184,9 @@ pub fn day_window(
 }
 
 /// Class blocks on days that are part of the week, with overlapping ones flagged.
-/// `with_hidden`: include hidden courses (shown faded).
-pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool) -> Vec<BlockView> {
+/// `with_hidden`: include hidden courses (shown faded). `week_of`: the shown week, for
+/// classes cancelled in it (see [`week_of`]).
+pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool, week_of: &str) -> Vec<BlockView> {
     let clashing: HashSet<(usize, usize, Weekday)> =
         clashes(schedule).iter().flat_map(|c| [c.a, c.b]).map(|b| (b.course, b.meeting, b.day)).collect();
 
@@ -166,6 +205,7 @@ pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool) -> Vec<Block
                 room: meeting.room.as_deref().unwrap_or("").into(),
                 clash: clashing.contains(&(b.course, b.meeting, b.day)),
                 hidden: schedule.courses[b.course].is_hidden(),
+                cancelled: schedule.is_cancelled(&schedule.courses[b.course].code, b.day, b.start, week_of),
             })
         })
         .collect()
@@ -346,7 +386,7 @@ mod tests {
     fn days_list_their_classes_in_order() {
         let s = sample_for_week(WEEK_PRESETS[0]);
         let fmt = Format::new("en", None, false);
-        let blocks = blocks(&s, &fmt, false);
+        let blocks = blocks(&s, &fmt, false, "");
         let date = jiff::civil::date(2026, 12, 15); // a Tuesday
         let days = days(&s, &blocks, Weekday::Tue, date, &fmt);
         assert_eq!(days.len(), 5);
@@ -361,7 +401,7 @@ mod tests {
     fn day_window_runs_from_friday_to_thursday() {
         let s = sample_for_week(WEEK_PRESETS[0]);
         let fmt = Format::new("en", None, false);
-        let blocks = blocks(&s, &fmt, false);
+        let blocks = blocks(&s, &fmt, false, "");
         // Friday 18 Dec: the week on screen is next week, so Fri 18 … Thu 24, today first.
         let (days, today) = day_window(&s, &blocks, Weekday::Fri, jiff::civil::date(2026, 12, 18), &fmt);
         let nums: Vec<&str> = days.iter().map(|d| d.number.as_str()).collect();
@@ -379,8 +419,8 @@ mod tests {
         let mut s = sample_for_week(WEEK_PRESETS[0]);
         s.courses[0].hidden = Some("finished".into());
         let fmt = Format::new("en", None, false);
-        assert_eq!(blocks(&s, &fmt, false).iter().filter(|b| b.course == 0).count(), 0);
-        let with = blocks(&s, &fmt, true);
+        assert_eq!(blocks(&s, &fmt, false, "").iter().filter(|b| b.course == 0).count(), 0);
+        let with = blocks(&s, &fmt, true, "");
         assert!(with.iter().filter(|b| b.course == 0).all(|b| b.hidden));
         let days = days(&s, &with, Weekday::Sun, jiff::civil::date(2026, 12, 13), &fmt);
         assert_eq!(days[0].blocks.row_count(), days[0].agenda.row_count() + 1);
@@ -400,5 +440,27 @@ mod tests {
     fn recognises_presets() {
         assert_eq!(week_preset(WEEK_PRESETS[2]), 2);
         assert_eq!(week_preset(&[Weekday::Sat]), -1);
+    }
+
+    #[test]
+    fn emoji_lists_match() {
+        // ui/emoji.slint lists the images in the same order as EMOJI.
+        let slint = include_str!("../ui/emoji.slint");
+        assert_eq!(slint.matches("@image-url(").count(), crate::emoji_list::EMOJI.len());
+        assert_eq!(emoji_index(Some("📚")), 0);
+        assert_eq!(emoji_index(Some("🦄")), -1);
+        assert_eq!(emoji_index(None), -1);
+    }
+
+    #[test]
+    fn custom_colours_get_their_own_slots() {
+        let mut s = sample_for_week(&[Weekday::Sun, Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu]);
+        s.courses[1].hue = Some(200);
+        s.courses[3].hue = Some(10);
+        let colors = color_indices(&s);
+        assert_eq!(colors[1], 10);
+        assert_eq!(colors[3], 11);
+        assert_eq!(colors[0], s.courses[0].color.index() as i32);
+        assert_eq!(custom_hues(&s), vec![200, 10]);
     }
 }
