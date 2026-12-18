@@ -115,7 +115,7 @@ component CancelButton inherits Rectangle {
 // One of this week's classes of the course, as a small chip: tap to cancel it or bring it back.
 component WeekChip inherits Rectangle {
     in property <BlockView> b;
-    in property <bool> with-time: true;   // room for the time too (4 classes a week or fewer)
+    in property <bool> with-time: true;   // room for the time too (3 classes a week or fewer)
     height: 30px;
     width: chip-row.preferred-width + 14px;
     border-radius: 7px;
@@ -310,7 +310,7 @@ export component CoursePopup inherits Rectangle {
                         width: mine ? chip.width + 5px : 0px;
                         height: mine ? chip.height : 0px;
                         visible: mine;
-                        chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 4; }
+                        chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 3; }
                     }
                 }
             }

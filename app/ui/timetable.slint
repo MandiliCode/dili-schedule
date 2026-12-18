@@ -58,6 +58,23 @@ component Tooltip inherits Rectangle {
     }
 }
 
+// "CANCELLED" on a class called off this week.
+component CancelledBadge inherits Rectangle {
+    in property <color> ink;
+    in property <color> paper;
+    width: badge.preferred-width + 10px;
+    height: 16px;
+    border-radius: 4px;
+    background: ink;
+    badge := Text {
+        text: Words.caps(@tr("Cancelled"));
+        color: root.paper;
+        font-size: Theme.rtl ? 10.5px : 9px;
+        font-weight: 700;
+        letter-spacing: Theme.rtl ? 0px : 0.6px;
+    }
+}
+
 component ClassBlock inherits Rectangle {
     in property <BlockView> block;
     in property <CourseView> course;
@@ -336,11 +353,15 @@ component ClassBlock inherits Rectangle {
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: Theme.rtl ? end : start;
-                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; }
+                    if root.block.cancelled && Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                    if root.block.cancelled && Theme.rtl: VerticalLayout { alignment: center; CancelledBadge { ink: root.ink; paper: Theme.fill(root.course.color); } }
+                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: root.block.cancelled ? 0 : 1; horizontal-alignment: right; }
                     if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     if root.course.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.course.emoji]; width: 18px; height: 18px; } }
                     if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
+                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: root.block.cancelled ? 0 : 1; }
+                    if root.block.cancelled && !Theme.rtl: VerticalLayout { alignment: center; CancelledBadge { ink: root.ink; paper: Theme.fill(root.course.color); } }
+                    if root.block.cancelled && !Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 }
                 if card.height > 58px && Words.course-meta(root.course) != "": Text {
                     text: Words.course-meta(root.course);
@@ -373,22 +394,13 @@ component ClassBlock inherits Rectangle {
             background: root.ink;
         }
 
-        // "Cancelled" badge (this week only): top corner in the week, bottom corner in the
-        // Day view, where the time sits at the top.
-        if root.block.cancelled: Rectangle {
-            x: Theme.rtl ? (root.wide ? 8px : 4px) : parent.width - self.width - (root.wide ? 8px : 4px);
-            y: root.wide ? parent.height - self.height - 8px : 4px;
-            width: badge.preferred-width + 10px;
-            height: 16px;
-            border-radius: 4px;
-            background: root.ink;
-            badge := Text {
-                text: Words.caps(@tr("Cancelled"));
-                color: Theme.fill(root.course.color);
-                font-size: Theme.rtl ? 10.5px : 9px;
-                font-weight: 700;
-                letter-spacing: Theme.rtl ? 0px : 0.6px;
-            }
+        // "Cancelled" badge (this week only), in the top corner of a week block. The Day view
+        // shows it next to the name instead.
+        if root.block.cancelled && !root.wide: CancelledBadge {
+            x: Theme.rtl ? 4px : parent.width - self.width - 4px;
+            y: 4px;
+            ink: root.ink;
+            paper: Theme.fill(root.course.color);
         }
 
         // Red dot in the corner when this class overlaps another.
