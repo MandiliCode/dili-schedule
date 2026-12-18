@@ -241,6 +241,62 @@ pub const HEAVY_HOURS: u32 = 21;
 /// More credit hours than this for one course gets its own friendly comment.
 pub const BIG_COURSE_HOURS: u32 = 3;
 
+/// A class starting from 20:00 until 04:00 gets a late-night comment.
+const LATE_FROM: u16 = 20 * 60;
+const LATE_UNTIL: u16 = 4 * 60;
+
+/// When the first class time that starts late at night starts (in the draft's order).
+pub fn late_start(meetings: &[DraftMeeting]) -> Option<TimeOfDay> {
+    meetings
+        .iter()
+        .filter_map(|m| TimeOfDay::parse_flexible(&m.start))
+        .find(|t| !(LATE_UNTIL..LATE_FROM).contains(&t.minutes()))
+}
+
+/// The editor's friendly comments (not warnings). They share one slot.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fun {
+    /// Another course wears the same colour.
+    Twin = 1,
+    /// More than 21 credit hours this semester.
+    Heavy = 2,
+    /// More than 3 credit hours for this course.
+    Big = 3,
+    /// A class starts late at night.
+    Late = 4,
+}
+
+/// The one slot for fun comments: it shows the one that came up last. A comment comes up
+/// when it starts to apply or when what it mentions changes (another twin, another total),
+/// and then picks a fresh phrasing.
+#[derive(Default)]
+pub struct FunSlot {
+    /// What applies now, oldest first: the comment, what it mentions, its phrasing.
+    notes: Vec<(Fun, String, i32)>,
+}
+
+impl FunSlot {
+    /// `now` lists the comments that apply now with what they mention; `phrasing` picks a
+    /// new phrasing for a comment that just came up.
+    pub fn update(&mut self, now: &[(Fun, String)], mut phrasing: impl FnMut(Fun) -> i32) {
+        self.notes.retain(|(kind, value, _)| now.iter().any(|(k, v)| k == kind && v == value));
+        for (kind, value) in now {
+            if !self.notes.iter().any(|(k, _, _)| k == kind) {
+                self.notes.push((*kind, value.clone(), phrasing(*kind)));
+            }
+        }
+    }
+
+    /// The comment to show: (kind, what it mentions, phrasing).
+    pub fn shown(&self) -> Option<&(Fun, String, i32)> {
+        self.notes.last()
+    }
+
+    pub fn clear(&mut self) {
+        self.notes.clear();
+    }
+}
+
 /// The credit hours typed for this course (Arabic digits too), 0 when empty or unreadable.
 pub fn course_hours(units: &str) -> u32 {
     digits_to_ascii(units.trim()).parse::<u32>().unwrap_or(0)
@@ -354,6 +410,50 @@ fn digits_to_ascii(s: &str) -> String {
 mod tests {
     use super::*;
     use Weekday::*;
+
+    fn meeting(start: &str) -> DraftMeeting {
+        DraftMeeting { days: [false; 7], start: start.into(), end: String::new(), room: String::new() }
+    }
+
+    #[test]
+    fn late_night_classes() {
+        let at = |s: &[&str]| late_start(&s.iter().map(|t| meeting(t)).collect::<Vec<_>>()).map(|t| t.minutes());
+        assert_eq!(at(&["08:00", "19:59"]), None);
+        assert_eq!(at(&["08:00", "20:00"]), Some(20 * 60));
+        assert_eq!(at(&["23:30"]), Some(23 * 60 + 30));
+        assert_eq!(at(&["03:59"]), Some(3 * 60 + 59));
+        assert_eq!(at(&["04:00"]), None);
+        assert_eq!(at(&["", "9:30 PM"]), Some(21 * 60 + 30));
+    }
+
+    #[test]
+    fn fun_slot_shows_the_latest() {
+        let mut slot = FunSlot::default();
+        let mut n = 0;
+        let mut pick = |_| {
+            n += 1;
+            n
+        };
+        slot.update(&[(Fun::Twin, "CS 201".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| (s.0, s.2)), Some((Fun::Twin, 1)));
+        // A second comment comes up: it takes the slot.
+        slot.update(&[(Fun::Twin, "CS 201".into()), (Fun::Big, "4".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| (s.0, s.2)), Some((Fun::Big, 2)));
+        // The twin changes: it comes up again, with a new phrasing.
+        slot.update(&[(Fun::Twin, "MATH 202".into()), (Fun::Big, "4".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| (s.0, s.1.as_str(), s.2)), Some((Fun::Twin, "MATH 202", 3)));
+        // Nothing new: nothing changes.
+        slot.update(&[(Fun::Twin, "MATH 202".into()), (Fun::Big, "4".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| s.2), Some(3));
+        // The latest goes away: the one before it shows again (same phrasing as before).
+        slot.update(&[(Fun::Big, "4".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| (s.0, s.2)), Some((Fun::Big, 2)));
+        // It goes and comes back: a new phrasing.
+        slot.update(&[], &mut pick);
+        assert!(slot.shown().is_none());
+        slot.update(&[(Fun::Big, "4".into())], &mut pick);
+        assert_eq!(slot.shown().map(|s| s.2), Some(4));
+    }
 
     #[test]
     fn hours_typed_in_any_digits() {

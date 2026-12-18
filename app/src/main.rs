@@ -5,9 +5,11 @@ mod colors;
 mod controller;
 mod editor;
 mod emoji_list;
+mod phrases;
 mod reminders;
 mod sound;
 mod system;
+mod undo;
 mod view;
 
 use std::{error::Error, path::PathBuf, time::Duration};

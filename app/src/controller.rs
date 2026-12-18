@@ -16,9 +16,11 @@ use dili_platform::{Action, Toast};
 use dili_storage::{ReminderSound, ReminderStyle, Settings, Store, ThemeMode, TimeFormat};
 use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel};
 
-use crate::editor::{Draft, DraftFields, DraftMeeting, unused_color};
+use crate::editor::{Draft, DraftFields, DraftMeeting, Fun, FunSlot, unused_color};
+use crate::phrases::Phrases;
 use crate::reminders::{Engine, Fire};
 use crate::sound::{Play, Speaker};
+use crate::undo::UndoStack;
 use crate::{
     App, AppTray, AppWindow, Confirm, ConfirmKind, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog,
     SemesterView, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
@@ -72,9 +74,6 @@ thread_local! {
     static CURRENT: RefCell<std::rc::Weak<Controller>> = const { RefCell::new(std::rc::Weak::new()) };
 }
 
-/// How many steps Undo can go back.
-const UNDO_LIMIT: usize = 50;
-
 /// Where "now" comes from: the real clock, or a fixed moment (screenshots, demos).
 #[derive(Debug, Clone, Copy)]
 pub enum Clock {
@@ -126,15 +125,16 @@ impl State {
 pub struct Controller {
     ui: slint::Weak<AppWindow>,
     state: RefCell<State>,
-    undo: RefCell<Vec<Semesters>>,
+    undo: RefCell<UndoStack<Semesters>>,
+    /// Picks fresh phrasings for friendly messages (see [`crate::phrases`]).
+    phrases: RefCell<Phrases>,
+    /// The editor's slot for friendly comments (twin colour, heavy hours, late night…).
+    fun_slot: RefCell<FunSlot>,
     draft: RefCell<Option<Draft>>,
     draft_rows: Rc<VecModel<crate::MeetingDraft>>,
     reminder_chips: Rc<VecModel<LeadView>>,
     toast_timer: slint::Timer,
-    /// Counts toasts, so each one can use a different phrasing.
-    toast_count: Cell<i32>,
     reminders: RefCell<Engine>,
-    reminder_count: Cell<i32>,
     tray: RefCell<Option<slint::Weak<AppTray>>>,
     /// What `App.days` was last set to, so it's only replaced when something changed.
     days_key: RefCell<String>,
@@ -142,8 +142,6 @@ pub struct Controller {
     pub motion: Cell<Option<bool>>,
     /// The custom colour being tried in the editor (Theme slot 9).
     draft_hue: Cell<Option<u16>>,
-    /// Counts editor openings, so its friendly lines vary.
-    editor_opens: Cell<i32>,
     /// The editor's contents when it opened (see [`crate::editor::fingerprint`]).
     editor_baseline: RefCell<String>,
     /// Plays reminders, alarms, previews and the clash sound.
@@ -169,18 +167,17 @@ impl Controller {
             ui: ui.as_weak(),
             state: RefCell::new(state),
             undo: RefCell::default(),
+            phrases: RefCell::new(Phrases::from_clock()),
+            fun_slot: RefCell::default(),
             draft: RefCell::default(),
             draft_rows: Rc::new(VecModel::default()),
             reminder_chips: Rc::new(VecModel::default()),
             toast_timer: slint::Timer::default(),
-            toast_count: Cell::new(0),
             reminders: RefCell::default(),
-            reminder_count: Cell::new(0),
             tray: RefCell::new(None),
             days_key: RefCell::default(),
             motion: Cell::new(None),
             draft_hue: Cell::new(None),
-            editor_opens: Cell::new(0),
             editor_baseline: RefCell::default(),
             speaker: RefCell::default(),
             preview_timer: slint::Timer::default(),
@@ -275,6 +272,11 @@ impl Controller {
             });
         }
         on!(app.on_dismiss_toast, |c| c.hide_toast());
+        on!(app.on_keep_both, |c| {
+            c.undo.borrow_mut().keep_clash();
+            c.hide_toast();
+        });
+        on!(app.on_phrase, |c, key| c.phrases.borrow_mut().next(key.as_str()));
         on!(app.on_dismiss_warning, |c| {
             c.state.borrow_mut().warning.clear();
             c.refresh_warning();
@@ -456,22 +458,19 @@ impl Controller {
             st.semesters.repair();
             (true, st.store.save_semesters(&st.semesters).err())
         };
-        let mut undo = self.undo.borrow_mut();
-        undo.push(snapshot);
-        if undo.len() > UNDO_LIMIT {
-            undo.remove(0);
-        }
-        drop(undo);
+        self.undo.borrow_mut().push(snapshot);
         self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
         changed
     }
 
-    fn commit_with_toast(&self, change: impl FnOnce(&mut Semesters) -> bool, toast: ToastKind, subject: &str) {
-        if self.commit(change) {
+    fn commit_with_toast(&self, change: impl FnOnce(&mut Semesters) -> bool, toast: ToastKind, subject: &str) -> bool {
+        let changed = self.commit(change);
+        if changed {
             self.show_toast(toast, subject, true);
         }
+        changed
     }
 
     fn undo(&self) {
@@ -527,12 +526,23 @@ impl Controller {
             return;
         };
         let before = self.clash_partners(course);
-        self.commit_with_toast(
+        let changed = self.commit_with_toast(
             |s| s.current_mut().schedule.move_class(course, meeting, from, to, start, end),
             ToastKind::Moved,
             &code,
         );
+        if changed {
+            self.tag_clash(course, &code);
+        }
         self.warn_new_clash(course, &code, &before);
+    }
+
+    /// The change just made left `course` clashing: Undo takes back the whole run of such
+    /// changes at once (see [`UndoStack`]).
+    fn tag_clash(&self, course: usize, code: &str) {
+        if !self.clash_partners(course).is_empty() {
+            self.undo.borrow_mut().tag_clash(code);
+        }
     }
 
     /// Codes of the courses `course` overlaps now.
@@ -725,7 +735,7 @@ impl Controller {
             }
         };
         let is_new = draft.index.is_none();
-        self.editor_opens.set(self.editor_opens.get().wrapping_add(1));
+        self.fun_slot.borrow_mut().clear();
         self.draft_hue.set(fields.hue);
         self.set_custom_colors();
         self.draft_rows.set_vec(draft.meetings.iter().map(DraftMeeting::view).collect::<Vec<_>>());
@@ -753,7 +763,6 @@ impl Controller {
             e.set_color(if fields.hue.is_some() { 9 } else { fields.color as i32 });
             e.set_hue(fields.hue.map_or(-1, i32::from));
             e.set_emoji(view::emoji_index(fields.emoji.as_deref()));
-            e.set_quip(self.editor_opens.get());
             e.set_crn(fields.crn.into());
             e.set_section(fields.section.into());
             e.set_units(fields.units.into());
@@ -862,17 +871,35 @@ impl Controller {
         let clash = draft.clashes(schedule);
         let problem = draft.build(&fields, lang, &schedule.week).err();
         let preset = dili_core::CourseColor::ALL[fields.color.min(8)];
-        let twin = crate::editor::color_twin(schedule, draft.index, preset, fields.hue).unwrap_or_default();
+        // Friendly comments: they share one slot, which shows the one that came up last.
+        let mut fun = Vec::new();
+        if let Some(twin) = crate::editor::color_twin(schedule, draft.index, preset, fields.hue) {
+            fun.push((Fun::Twin, twin));
+        }
         let total = crate::editor::total_with(schedule, draft.index, &fields.units);
-        let heavy = if total > crate::editor::HEAVY_HOURS { fmt.number(total.into()) } else { String::new() };
+        if total > crate::editor::HEAVY_HOURS {
+            fun.push((Fun::Heavy, fmt.number(total.into())));
+        }
         let hours = crate::editor::course_hours(&fields.units);
-        let big = if hours > crate::editor::BIG_COURSE_HOURS { fmt.number(hours.into()) } else { String::new() };
+        if hours > crate::editor::BIG_COURSE_HOURS {
+            fun.push((Fun::Big, fmt.number(hours.into())));
+        }
+        if let Some(late) = crate::editor::late_start(&draft.meetings) {
+            fun.push((Fun::Late, fmt.time(late.minutes().into())));
+        }
+        let shown = {
+            let mut slot = self.fun_slot.borrow_mut();
+            let mut phrases = self.phrases.borrow_mut();
+            slot.update(&fun, |kind| phrases.next(&format!("note-{kind:?}")));
+            slot.shown().cloned()
+        };
         let dirty = crate::editor::fingerprint(&fields, &draft.meetings) != *self.editor_baseline.borrow();
         self.with_ui(|ui| {
             let e = ui.global::<Editor>();
-            e.set_color_twin(twin.into());
-            e.set_heavy_total(heavy.into());
-            e.set_big_hours(big.into());
+            let (kind, arg, phrasing) = shown.map_or((0, String::new(), 0), |(k, a, p)| (k as i32, a, p));
+            e.set_fun_kind(kind);
+            e.set_fun_arg(arg.into());
+            e.set_fun_v(phrasing);
             e.set_dirty(dirty);
             match clash {
                 Some((other, day, start, count)) => {
@@ -925,7 +952,7 @@ impl Controller {
                 }
                 let before = index.map(|i| self.clash_partners(i)).unwrap_or_default();
                 let mut saved_at = 0;
-                self.commit_with_toast(
+                let changed = self.commit_with_toast(
                     |s| {
                         let schedule = &mut s.current_mut().schedule;
                         match index {
@@ -950,6 +977,9 @@ impl Controller {
                     kind,
                     &code,
                 );
+                if changed {
+                    self.tag_clash(saved_at, &code);
+                }
                 self.warn_new_clash(saved_at, &code, &before);
             }
         }
@@ -1000,8 +1030,7 @@ impl Controller {
     }
 
     fn show_toast(&self, kind: ToastKind, subject: &str, can_undo: bool) {
-        let variant = self.toast_count.get();
-        self.toast_count.set(variant.wrapping_add(1));
+        let variant = self.phrases.borrow_mut().next(&format!("toast-{kind:?}"));
         self.with_ui(|ui| {
             let app = ui.global::<App>();
             app.set_toast_variant(variant);
@@ -1391,8 +1420,8 @@ impl Controller {
         let Some(course) = st.schedule().courses.get(fire.course) else { return };
         let room = course.meetings.get(fire.meeting).and_then(|m| m.room.clone()).unwrap_or_default();
         let messages = ui.global::<Messages>();
-        let variant = self.reminder_count.get();
-        self.reminder_count.set(variant.wrapping_add(1));
+        let variant =
+            self.phrases.borrow_mut().next(if fire.minutes_to_start == 0 { "reminder-now" } else { "reminder" });
 
         let title = messages.invoke_reminder_title(
             course.code.as_str().into(),

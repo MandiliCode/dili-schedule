@@ -33,7 +33,7 @@ export component LanguageMoment inherits Rectangle {
     // No skipping: clicks stop here.
     TouchArea { }
 
-    property <int> pick: Math.mod(App.moment-count + App.status.variant, 5);
+    property <int> pick: Math.mod(App.moment-count, 5);
     property <string> phrase: [
         @tr("Learning a new language… be right back!"),
         @tr("Swapping all the words. No skipping, sorry!"),

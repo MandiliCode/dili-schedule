@@ -169,6 +169,7 @@ component EmojiToy inherits Rectangle {
     property <int> taps;
     property <duration> first-tap;
     property <int> reactions;
+    property <int> say-v;   // which line it says
     property <bool> bubble;
     property <bool> pointing: ta.has-hover;
     changed pointing => {
@@ -205,6 +206,7 @@ component EmojiToy inherits Rectangle {
             if root.taps >= 4 {
                 root.taps = 0;
                 root.reactions += 1;
+                root.say-v = App.phrase("emoji-poke");
                 rot.kick(Math.mod(root.reactions, 2) == 0 ? -1100 : 1100);
                 zoom.from(1.45, 0);
                 hop.kick(-260);
@@ -226,7 +228,7 @@ component EmojiToy inherits Rectangle {
         drop-shadow-color: Theme.shadow;
         say := Text {
             text: [@tr("Hey! That tickles."), @tr("Okay okay, I'm awake!"), @tr("Poke me again and I'm skipping class."),
-                   @tr("Easy, I'm fragile."), @tr("You really have nothing to study?")][Math.mod(root.reactions - 1, 5)];
+                   @tr("Easy, I'm fragile."), @tr("You really have nothing to study?")][Math.mod(root.say-v, 5)];
             color: Theme.toast-fg;
             font-size: 12.5px;
             font-weight: 600;

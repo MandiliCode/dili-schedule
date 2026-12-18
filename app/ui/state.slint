@@ -178,7 +178,7 @@ export global App {
         if code == language {
             return;
         }
-        moment-count += 1;
+        moment-count = phrase("language");
         language-moment = true;
         set-language(code);
     }
@@ -303,6 +303,11 @@ export global App {
     /// course, meeting, column it comes from, column now, start, end.
     pure callback overlaps(int, int, int, int, int, int) -> bool;
     callback dismiss-toast();
+    // "Keep both" on the clash toast: the overlap is on purpose (Undo then goes one step at a time).
+    callback keep-both();
+    // A fresh phrasing for message `key`: use it as Math.mod(v, n) with n from 2 to 6. Never
+    // the same as last time for that message, and it looks random.
+    callback phrase(string) -> int;
     callback undo();
     pure callback format-time(int) -> string;
     pure callback format-number(int) -> string;  // with Arabic-Indic digits when chosen

@@ -169,16 +169,10 @@ export component Welcome inherits Rectangle {
     property <int> gender;
     // The line under the cards: 0 none, 1 male, 2 female, 3 other, 4 "pick one first".
     property <int> reaction;
-    // Each choice keeps its own count, so every tap on it (even after another choice)
-    // moves on to its next line.
-    property <int> male-taps;
-    property <int> female-taps;
-    property <int> other-taps;
-    property <int> reaction-count: reaction == 1 ? male-taps - 1 : reaction == 2 ? female-taps - 1 : other-taps - 1;
+    // Every tap picks a fresh line for that choice (never the same twice in a row).
+    property <int> reaction-count;
     function react(kind: int) {
-        if kind == 1 { male-taps += 1; }
-        if kind == 2 { female-taps += 1; }
-        if kind == 3 { other-taps += 1; }
+        reaction-count = App.phrase(kind == 1 ? "gender-male" : kind == 2 ? "gender-female" : "gender-other");
         reaction = kind;
     }
 
@@ -189,9 +183,6 @@ export component Welcome inherits Rectangle {
             start-choice = App.courses.length > 0 ? 0 : 1;
             gender = 0;
             reaction = 0;
-            male-taps = 0;
-            female-taps = 0;
-            other-taps = 0;
         }
     }
 

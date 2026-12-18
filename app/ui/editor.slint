@@ -56,17 +56,16 @@ export global Editor {
     in-out property <int> hue: -1;
     // The course's emoji (index into Emoji.all), -1 for none.
     in-out property <int> emoji: -1;
-    // Another course that already wears (nearly) this colour, "" if none.
-    in property <string> color-twin;
-    // The semester's total credit hours with this course as typed, formatted; "" while
-    // it's 21 or less.
-    in property <string> heavy-total;
-    // This course's own credit hours, formatted, when they're more than 3; otherwise "".
-    in property <string> big-hours;
+    // The friendly comment in the editor's one slot for them (the one that came up last):
+    // 0 none, 1 another course wears this colour, 2 more than 21 credit hours this semester,
+    // 3 more than 3 hours for this course, 4 a class starts late at night (20:00–04:00).
+    // `fun-arg` is what it mentions (the twin's code, the hours, the start time) and `fun-v`
+    // its phrasing, fresh every time it comes up.
+    in property <int> fun-kind;
+    in property <string> fun-arg;
+    in property <int> fun-v;
     // Something changed since the editor opened (a click outside then asks first).
     in property <bool> dirty;
-    // Changes every time the editor opens, so the friendly lines vary.
-    in property <int> quip;
 
     // Shown after pressing Save with something missing.
     in property <EditorProblem> problem;
@@ -116,7 +115,11 @@ export global Confirm {
         kind = what;
         subject = about;
         index = i;
-        variant += 1;
+        variant = App.phrase(what == ConfirmKind.delete-semester ? "confirm-semester"
+            : what == ConfirmKind.load-sample ? "confirm-sample"
+            : what == ConfirmKind.clear ? "confirm-clear"
+            : what == ConfirmKind.unsaved ? "confirm-unsaved"
+            : "confirm-zero");
         open = true;
     }
     public function yes() {
@@ -227,7 +230,7 @@ component KeepBothButton inherits VerticalLayout {
         }
         ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { App.dismiss-toast(); }
+            clicked => { App.keep-both(); }
         }
     }
 }
@@ -853,14 +856,6 @@ export component CourseEditor inherits Dialog {
                 }
                 if !Theme.rtl: EmojiField { }
             }
-            // Another course already wears this colour: just a friendly note.
-            if Editor.color-twin != "": Notice {
-                warning: true;
-                text: [@tr("{} already wears this colour. Twinning?", Editor.color-twin),
-                       @tr("Same colour as {}. Hope they get along.", Editor.color-twin),
-                       @tr("{} called dibs on this colour, but go ahead.", Editor.color-twin),
-                       @tr("Matching outfits with {}? Cute.", Editor.color-twin)][Math.mod(Editor.quip, 4)];
-            }
 
             Rectangle { height: 1px; background: Theme.line; }
 
@@ -935,21 +930,31 @@ export component CourseEditor inherits Dialog {
         padding-top: 4px;
         spacing: 8px;
 
-        // More than 21 credit hours this semester: a friendly comment (doesn't stop saving).
-        if Editor.heavy-total != "": Notice {
+        // The friendly comments share one line: only the one that came up last shows. They
+        // never stop saving. Real warnings (clashes, problems) keep their own lines below.
+        if Editor.fun-kind > 0: Notice {
+            property <string> a: Editor.fun-arg;
+            property <int> v: Editor.fun-v;
             warning: true;
-            text: [@tr("{} credit hours? Bro, do you sleep or not?", Editor.heavy-total),
-                   @tr("{} hours… are you planning to move into the university?", Editor.heavy-total),
-                   @tr("{} credit hours. Your bed is going to miss you.", Editor.heavy-total),
-                   @tr("{} hours? Respect. Also, drink some water.", Editor.heavy-total)][Math.mod(Editor.quip, 4)];
-        }
-        // One course with 4 or more credit hours: its own friendly comment.
-        if Editor.big-hours != "": Notice {
-            warning: true;
-            text: [@tr("Bro, {} hours? What will you even study?!", Editor.big-hours),
-                   @tr("{} hours?! My egg sandwich is cheaper than that.", Editor.big-hours),
-                   @tr("{} hours for one course. Is it a course or a lifestyle?", Editor.big-hours),
-                   @tr("{} hours… hope the teacher is nice.", Editor.big-hours)][Math.mod(Editor.quip, 4)];
+            text: Editor.fun-kind == 1
+                ? [@tr("{} already wears this colour. Twinning?", a),
+                   @tr("Same colour as {}. Hope they get along.", a),
+                   @tr("{} called dibs on this colour, but go ahead.", a),
+                   @tr("Matching outfits with {}? Cute.", a)][Math.mod(v, 4)]
+                : Editor.fun-kind == 2
+                ? [@tr("{} credit hours? Bro, do you sleep or not?", a),
+                   @tr("{} hours… are you planning to move into the university?", a),
+                   @tr("{} credit hours. Your bed is going to miss you.", a),
+                   @tr("{} hours? Respect. Also, drink some water.", a)][Math.mod(v, 4)]
+                : Editor.fun-kind == 3
+                ? [@tr("Bro, {} hours? What will you even study?!", a),
+                   @tr("{} hours?! My egg sandwich is cheaper than that.", a),
+                   @tr("{} hours for one course. Is it a course or a lifestyle?", a),
+                   @tr("{} hours… hope the teacher is nice.", a)][Math.mod(v, 4)]
+                : [@tr("Class at {}? Who planned this, a vampire?", a),
+                   @tr("{}? Bring a pillow, just in case.", a),
+                   @tr("A class at {}… the owls are proud of you.", a),
+                   @tr("{}? That's coffee o'clock, not class o'clock.", a)][Math.mod(v, 4)];
         }
         if Editor.clash-count > 0: Notice {
             warning: true;

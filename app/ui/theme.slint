@@ -133,6 +133,10 @@ export global Theme {
     out property <float> soft-d: 24;
     out property <float> wobble-k: 380;
     out property <float> wobble-d: 8;
+    // smooth: no overshoot at all (critically damped), for small offsets like the 2 px hover
+    // lift, where a bounce makes text lines snap to pixels at different moments.
+    out property <float> smooth-k: 500;
+    out property <float> smooth-d: 45;
     // How much a pressed control shrinks (it springs back on release).
     out property <float> press-scale: 0.95;
 

@@ -32,7 +32,7 @@ export component ClassMoment inherits Rectangle {
     changed count => {
         if App.cheer-kind > 0 {
             kind = App.cheer-kind;
-            v = count;
+            v = App.phrase(kind == 1 ? "moment-start" : kind == 2 ? "moment-end" : "moment-last");
             showing = true;
             hop.kick(-320);
             if kind == 3 {

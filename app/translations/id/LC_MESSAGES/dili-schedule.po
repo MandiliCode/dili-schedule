@@ -108,18 +108,6 @@ msgstr "Opsional: kalau kosong, nama utama yang dipakai"
 msgid "Color"
 msgstr "Warna"
 
-msgid "{} already wears this colour. Twinning?"
-msgstr "{} udah pakai warna ini. Kembaran?"
-
-msgid "Same colour as {}. Hope they get along."
-msgstr "Warnanya sama dengan {}. Semoga akur."
-
-msgid "{} called dibs on this colour, but go ahead."
-msgstr "{} udah duluan pakai warna ini, tapi silakan aja."
-
-msgid "Matching outfits with {}? Cute."
-msgstr "Kembaran baju sama {}? Lucu."
-
 msgid "Class times"
 msgstr "Jadwal kelas"
 
@@ -147,6 +135,18 @@ msgstr "Kelas"
 msgid "Instructor"
 msgstr "Dosen"
 
+msgid "{} already wears this colour. Twinning?"
+msgstr "{} udah pakai warna ini. Kembaran?"
+
+msgid "Same colour as {}. Hope they get along."
+msgstr "Warnanya sama dengan {}. Semoga akur."
+
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "{} udah duluan pakai warna ini, tapi silakan aja."
+
+msgid "Matching outfits with {}? Cute."
+msgstr "Kembaran baju sama {}? Lucu."
+
 msgid "{} credit hours? Bro, do you sleep or not?"
 msgstr "{} SKS? Bro, kamu tidur nggak sih?"
 
@@ -170,6 +170,18 @@ msgstr "{} SKS buat satu matkul. Ini matkul atau gaya hidup?"
 
 msgid "{} hours… hope the teacher is nice."
 msgstr "{} SKS… semoga dosennya baik."
+
+msgid "Class at {}? Who planned this, a vampire?"
+msgstr "Kelas jam {}? Siapa yang bikin jadwalnya, vampir?"
+
+msgid "{}? Bring a pillow, just in case."
+msgstr "Jam {}? Bawa bantal, jaga-jaga."
+
+msgid "A class at {}… the owls are proud of you."
+msgstr "Kelas jam {}… para burung hantu bangga sama kamu."
+
+msgid "{}? That's coffee o'clock, not class o'clock."
+msgstr "Jam {}? Itu jamnya ngopi, bukan jamnya kuliah."
 
 msgid "Overlaps with {} on {} at {}"
 msgstr "Bentrok dengan {} hari {} pukul {}"

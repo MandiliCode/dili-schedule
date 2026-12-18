@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- A late-night comment in the course editor when a class starts between 8 PM and 4 AM ("Class at 11:00 PM? Who planned this, a vampire?").
+
+### Changed
+- Undo skips a run of clashing changes: if you keep moving or editing a class and it keeps overlapping another, one Undo (Ctrl+Z, the Undo button or the message's Undo) takes you back to before the clash. "Keep both" says the overlap is on purpose, so Undo goes back one step at a time again.
+- The editor's friendly comments (same colour, over 21 hours, 4+ hours, late night) share one line and show only the newest. Clash warnings and problems still get their own lines.
+- Friendly messages pick a fresh phrasing every time they come up, never the same one twice in a row: notes, toasts, questions, class moments, the language card, the free-day line, the emoji's replies and the welcome tour's comments.
+- Springy motion follows your screen's refresh rate instead of being capped at about 60 frames a second.
+
+### Fixed
+- Text no longer jumps when you point at a class: the small lift is smooth, with no bounce, and moves by whole pixels.
+- Day view: the time column has a fixed width, so the dashed line and the times line up on every class.
+
 ## [0.6.0] - 2026-12-18
 
 Sounds and fun, with fluid motion everywhere.

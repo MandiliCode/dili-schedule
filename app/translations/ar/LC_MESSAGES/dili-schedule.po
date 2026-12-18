@@ -108,18 +108,6 @@ msgstr "‏اختياري: لو تركته فاضي يُستخدم الاسم ا
 msgid "Color"
 msgstr "‏اللون"
 
-msgid "{} already wears this colour. Twinning?"
-msgstr "‏{} لابس نفس اللون. توأم؟"
-
-msgid "Same colour as {}. Hope they get along."
-msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
-
-msgid "{} called dibs on this colour, but go ahead."
-msgstr "‏{} حاجز هذا اللون، بس براحتك."
-
-msgid "Matching outfits with {}? Cute."
-msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
-
 msgid "Class times"
 msgstr "‏مواعيد المحاضرات"
 
@@ -147,6 +135,18 @@ msgstr "‏الشعبة"
 msgid "Instructor"
 msgstr "‏الدكتور"
 
+msgid "{} already wears this colour. Twinning?"
+msgstr "‏{} لابس نفس اللون. توأم؟"
+
+msgid "Same colour as {}. Hope they get along."
+msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
+
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "‏{} حاجز هذا اللون، بس براحتك."
+
+msgid "Matching outfits with {}? Cute."
+msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
+
 msgid "{} credit hours? Bro, do you sleep or not?"
 msgstr "‏{} ساعة؟ يا شيخ، تنام ولا لا؟"
 
@@ -170,6 +170,18 @@ msgstr "‏{} ساعات لمادة وحدة. مادة ولا أسلوب حيا�
 
 msgid "{} hours… hope the teacher is nice."
 msgstr "‏{} ساعات… الله يرزقك بدكتور طيب."
+
+msgid "Class at {}? Who planned this, a vampire?"
+msgstr "‏محاضرة الساعة {}؟ مين اللي رتبها، مصاص دماء؟"
+
+msgid "{}? Bring a pillow, just in case."
+msgstr "‏الساعة {}؟ خذ معك مخدة احتياط."
+
+msgid "A class at {}… the owls are proud of you."
+msgstr "‏محاضرة الساعة {}… البوم فخورين فيك."
+
+msgid "{}? That's coffee o'clock, not class o'clock."
+msgstr "‏الساعة {}؟ هذا وقت القهوة مو وقت المحاضرات."
 
 msgid "Overlaps with {} on {} at {}"
 msgstr "‏تتعارض مع {} يوم {} الساعة {}"

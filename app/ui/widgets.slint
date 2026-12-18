@@ -51,8 +51,16 @@ export component Spring {
     out property <float> velocity;
     out property <bool> moving;
     property <duration> last;
+    // Steps once per frame while moving, so the motion follows the screen's refresh rate
+    // (reading animation-tick() keeps frames coming only while it's moving).
+    property <duration> frame: moving ? animation-tick() : 0ms;
     init => {
         value = target;
+    }
+    changed frame => {
+        if moving {
+            root.step();
+        }
     }
     changed target => {
         root.wake();
@@ -84,7 +92,7 @@ export component Spring {
             moving = true;
         }
     }
-    // Two half-steps of semi-implicit Euler per tick (stable for these stiffnesses).
+    // Two half-steps of semi-implicit Euler per frame (stable for these stiffnesses).
     function step() {
         let now = animation-tick();
         let h = clamp((now - last) / 1s, 0, 0.05) / 2;
@@ -99,11 +107,6 @@ export component Spring {
             velocity = v2;
             value = x2;
         }
-    }
-    Timer {
-        interval: 16ms;
-        running: root.moving;
-        triggered => { root.step(); }
     }
 }
 

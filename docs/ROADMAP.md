@@ -114,6 +114,21 @@ Split into two releases, so each part can be tried on its own.
 - [x] Editor: click outside to close (asks first when something changed), a comment for courses over 3 credit hours
 - [x] The cancel message names the day when the course has other classes that week
 
+### v0.6.1: polish after trying v0.6.0
+
+- [x] Springs follow the screen's refresh rate
+- [x] Smooth, whole-pixel hover lift (no text jumping)
+- [x] Day view: fixed-width time column
+- [x] Fresh phrasing every time a message comes up (never the same twice in a row)
+- [x] Editor: one slot for friendly comments (newest wins), new late-night comment
+- [x] Undo skips a run of clashing changes; "Keep both" ends the run
+- [ ] Class blocks: code and name on one line, teacher on its own line, "time · room" (preview first)
+- [ ] Interaction sounds (pick up, put down, switches, popups, save, delete, undo) with their own volume
+
+### v0.6.2: overnight classes
+
+- [ ] A class can end after midnight (shown as "+1"), drawn in two linked pieces
+
 ## M7 — v0.7: Calendar, plans and checklist
 
 - [ ] Semester start and end dates, date picker

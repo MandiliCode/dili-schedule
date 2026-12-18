@@ -200,7 +200,7 @@ component ClassBlock inherits Rectangle {
 
     // ----- Springs: everything follows the hand with a bit of weight -----
     // Hover lifts the block; pressing sinks it a touch; picking it up makes it a bit bigger.
-    lift := Spring { target: (ta.has-hover && root.mode == 0) || root.mode != 0 ? 2 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.02; }
+    lift := Spring { target: (ta.has-hover && root.mode == 0) || root.mode != 0 ? 2 : 0; stiffness: Theme.smooth-k; damping: Theme.smooth-d; precision: 0.02; }
     squish := Spring {
         target: root.mode != 0 ? 1.035 : root.holding && !root.faded ? 0.975 : 1;
         stiffness: Theme.bounce-k;
@@ -387,7 +387,7 @@ component ClassBlock inherits Rectangle {
 
     card := Rectangle {
         x: follow-x.value * root.col-w * (Theme.rtl ? -1 : 1);
-        y: (1 - root.pop) * (root.landed ? 0px : 10px) - (1 - root.drop-t) * 18px - lift.value * 1px + follow-y.value / 60 * root.hour-h;
+        y: (1 - root.pop) * (root.landed ? 0px : 10px) - (1 - root.drop-t) * 18px - round(lift.value) * 1px + follow-y.value / 60 * root.hour-h;
         transform-scale: (0.86 + 0.14 * root.drop-t) * squish.value;
         transform-rotation: tilt.value * 1deg;
         width: parent.width;
@@ -513,7 +513,9 @@ component ClassBlock inherits Rectangle {
             if Theme.rtl: HorizontalLayout {
                 spacing: 14px;
                 VerticalLayout {
-                    min-width: 102px;
+                    // Fixed, so the dashed line and the times line up on every block: room
+                    // for "11:00 AM – 12:15 PM" (or "10:00 – 11:40" on a 24-hour clock).
+                    width: App.h24 ? 106px : 152px;
                     alignment: start;
                     spacing: 4px;
                     StrikeText { text: root.time-text; strike: root.block.cancelled; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
@@ -564,7 +566,9 @@ component ClassBlock inherits Rectangle {
                 spacing: 14px;
                 DashedColumn { line-color: root.ink.with-alpha(0.3); }
                 VerticalLayout {
-                    min-width: 102px;
+                    // Fixed, so the dashed line and the times line up on every block: room
+                    // for "11:00 AM – 12:15 PM" (or "10:00 – 11:40" on a 24-hour clock).
+                    width: App.h24 ? 106px : 152px;
                     alignment: start;
                     spacing: 4px;
                     StrikeText { text: root.time-text; strike: root.block.cancelled; color: root.ink; font-family: Theme.mono; font-size: 13px; font-weight: 500; }
@@ -904,7 +908,12 @@ export component DayTimetable inherits Rectangle {
 
     // Changing day: the classes slide in from the side you're heading to (~24 px) and fade in.
     property <int> last-slot;
-    init => { last-slot = slot; }
+    // The free-day line: a fresh one every time you land on an empty day.
+    property <int> free-v;
+    init => {
+        last-slot = slot;
+        free-v = App.phrase("free-day");
+    }
     property <int> direction: 1;
     turn := Tween { length: 250ms; }
     property <length> slide: Theme.motion ? (1 - turn.eased) * 24px * root.direction * (Theme.rtl ? -1 : 1) : 0px;
@@ -917,6 +926,9 @@ export component DayTimetable inherits Rectangle {
         direction = slot >= last-slot ? 1 : -1;
         last-slot = slot;
         turn.start();
+        if todays.length == 0 {
+            free-v = App.phrase("free-day");
+        }
     }
     helper := ScrollHelper { view-h: root.height; body-h: root.body-h; }
     Timer {
@@ -1015,7 +1027,7 @@ export component DayTimetable inherits Rectangle {
         alignment: center;
         spacing: 6px;
         Text {
-            text: [@tr("No classes on this day. Enjoy it!"), @tr("Free day! Nothing on the schedule."), @tr("Nothing here. Your time is yours.")][Math.mod(App.status.variant, 3)];
+            text: [@tr("No classes on this day. Enjoy it!"), @tr("Free day! Nothing on the schedule."), @tr("Nothing here. Your time is yours.")][Math.mod(root.free-v, 3)];
             color: Theme.text;
             font-size: 17px;
             font-weight: 600;
