@@ -1,6 +1,7 @@
 // Small reusable pieces: icons, buttons, switches, segmented pickers, cards.
 
 import { Theme } from "theme.slint";
+import { App, SoundEffect } from "state.slint";
 
 // Line icons on a 24×24 grid.
 export global Icons {
@@ -219,7 +220,11 @@ export component Toggle inherits Rectangle {
     accessible-role: switch;
     accessible-checkable: true;
     accessible-checked: checked;
-    accessible-action-default => { root.toggled(!root.checked); }
+    accessible-action-default => { root.flip-it(); }
+    function flip-it() {
+        App.play-effect(root.checked ? SoundEffect.toggle-off : SoundEffect.toggle-on);
+        root.toggled(!root.checked);
+    }
 
     // 0 = start, 1 = end; overshoots a touch, like a real switch snapping over.
     flip := Spring { target: root.checked != Theme.rtl ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d + 3; }
@@ -236,7 +241,7 @@ export component Toggle inherits Rectangle {
 
     TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.toggled(!root.checked); }
+        clicked => { root.flip-it(); }
     }
 }
 
@@ -538,7 +543,11 @@ export component DayToggle inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: on;
     accessible-label: text;
-    accessible-action-default => { root.toggled(!root.on); }
+    accessible-action-default => { root.flip-it(); }
+    function flip-it() {
+        App.play-effect(root.on ? SoundEffect.toggle-off : SoundEffect.toggle-on);
+        root.toggled(!root.on);
+    }
     squish := Spring { target: ta.pressed ? 0.9 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
     transform-scale: squish.value;
 
@@ -550,7 +559,7 @@ export component DayToggle inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.toggled(!root.on); }
+        clicked => { root.flip-it(); }
     }
 }
 
@@ -643,7 +652,11 @@ export component Chip inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: on;
     accessible-label: text;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => { root.tap(); }
+    function tap() {
+        App.play-effect(root.on ? SoundEffect.toggle-off : SoundEffect.toggle-on);
+        root.clicked();
+    }
     squish := Spring { target: ta.pressed ? Theme.press-scale : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
     transform-scale: squish.value;
     chip-text := Text {
@@ -655,7 +668,7 @@ export component Chip inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.tap(); }
     }
 }
 

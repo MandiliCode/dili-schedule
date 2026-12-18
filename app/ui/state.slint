@@ -91,6 +91,9 @@ export struct SemesterView {
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
+// The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
+export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
+
 export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash }
 
 export struct LanguageView {
@@ -235,7 +238,8 @@ export global App {
     in property <int> volume: 80;            // 0–100
     in property <bool> sound-playing;        // a preview is playing (the button says Stop)
     in property <bool> can-play: true;       // there's a sound device
-    in property <bool> sound-effects;        // the clash sound
+    in property <bool> sound-effects;        // the interaction sounds and the clash sound
+    in property <int> effects-volume: 70;    // their volume, 0–100
     in property <bool> class-moments;        // notes when a class starts or ends
     in property <int> snooze-minutes;
     in property <bool> reminders-paused;     // paused for today (from the tray)
@@ -322,6 +326,9 @@ export global App {
     callback preview-sound();               // plays the chosen sound, or stops it
     callback set-volume(int);
     callback set-sound-effects(bool);
+    callback set-effects-volume(int);
+    // Plays a little interaction sound (when sound effects are on; Rust checks).
+    callback play-effect(SoundEffect);
     callback set-class-moments(bool);
     callback set-snooze(int);
     callback toggle-pause();

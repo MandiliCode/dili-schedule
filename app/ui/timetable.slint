@@ -3,7 +3,7 @@
 // Also the Day view: one wide column for a single day.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words, BlockView, CourseView } from "state.slint";
+import { App, Days, Words, BlockView, CourseView, SoundEffect } from "state.slint";
 import { Icon, Icons, Caps, Tween, Spring, DashedLine, DashedColumn } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 
@@ -263,6 +263,7 @@ component ClassBlock inherits Rectangle {
             root.holding = false;
             root.ring-shown = false;
             root.mode = root.hold-target;
+            App.play-effect(SoundEffect.pick-up);
             App.block-pressed = true;
             App.picked = -1;
             if root.hold-target == 1 {
@@ -325,6 +326,10 @@ component ClassBlock inherits Rectangle {
     }
 
     function finish() {
+        // Put down (a clash plays its own "bonk" instead).
+        if mode != 0 && !drag-clash {
+            App.play-effect(SoundEffect.put-down);
+        }
         if mode != 0 && (new-start != block.start || new-end != block.end || col-shift != 0) {
             // The block is rebuilt at its new place: hand over the swing so it lands with it.
             App.landed-course = block.course;
@@ -942,6 +947,7 @@ export component DayTimetable inherits Rectangle {
         direction = slot >= last-slot ? 1 : -1;
         last-slot = slot;
         turn.start();
+        App.play-effect(SoundEffect.day-change);
         if todays.length == 0 {
             free-v = App.phrase("free-day");
         }

@@ -24,8 +24,11 @@ pub struct Settings {
     pub sidebar_width: u16,
     /// Show hidden courses faded on the timetable (false: leave them out completely).
     pub hidden_faded: bool,
-    /// Little sounds in the app itself (a clash after moving or saving a class).
+    /// Little sounds in the app itself: soft interaction sounds (pick up, put down, switches,
+    /// toggles, save, delete, undo…) and the clash sound.
     pub sound_effects: bool,
+    /// Their volume, 0–100 (separate from the reminders' volume).
+    pub effects_volume: u8,
     /// A short note when a class starts or ends, and a burst after the last class of the day.
     pub class_moments: bool,
 }
@@ -45,6 +48,7 @@ impl Default for Settings {
             sidebar_width: 312,
             hidden_faded: true,
             sound_effects: true,
+            effects_volume: 70,
             class_moments: true,
         }
     }

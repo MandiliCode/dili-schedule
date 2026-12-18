@@ -19,11 +19,11 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel
 use crate::editor::{Draft, DraftFields, DraftMeeting, Fun, FunSlot, unused_color};
 use crate::phrases::Phrases;
 use crate::reminders::{Engine, Fire};
-use crate::sound::{Play, Speaker};
+use crate::sound::{Effect, Play, Speaker};
 use crate::undo::UndoStack;
 use crate::{
     App, AppTray, AppWindow, Confirm, ConfirmKind, Editor, EditorProblem, LanguageView, LeadView, Messages, NameDialog,
-    SemesterView, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
+    SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind, system, view,
 };
 
 /// The editor's reminder chips, labelled in the current language's digits.
@@ -316,6 +316,20 @@ impl Controller {
             c.start_preview();
         });
         on!(app.on_set_sound_effects, |c, on| c.update_settings(|s| s.sound_effects = on));
+        on!(app.on_set_effects_volume, |c, v| {
+            c.update_settings(|s| s.effects_volume = v.clamp(0, 100) as u8);
+            c.play_effect(Effect::Save);
+        });
+        on!(app.on_play_effect, |c, which| c.play_effect(match which {
+            SoundEffect::PickUp => Effect::PickUp,
+            SoundEffect::PutDown => Effect::PutDown,
+            SoundEffect::ViewDay => Effect::ViewDay,
+            SoundEffect::ViewWeek => Effect::ViewWeek,
+            SoundEffect::DayChange => Effect::DayChange,
+            SoundEffect::ToggleOn => Effect::ToggleOn,
+            SoundEffect::ToggleOff => Effect::ToggleOff,
+            SoundEffect::Popup => Effect::Popup,
+        }));
         on!(app.on_set_class_moments, |c, on| c.update_settings(|s| s.class_moments = on));
         on!(app.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
         on!(app.on_toggle_pause, |c| c.toggle_pause());
@@ -367,7 +381,9 @@ impl Controller {
         });
         on!(app.on_delete_semester, |c, i| {
             let name = c.state.borrow().semesters.semesters.get(i as usize).map(|s| s.name.clone()).unwrap_or_default();
-            c.commit_with_toast(|s| s.remove(i as usize), ToastKind::SemesterDeleted, &name);
+            if c.commit_with_toast(|s| s.remove(i as usize), ToastKind::SemesterDeleted, &name) {
+                c.play_effect(Effect::Delete);
+            }
         });
         on!(names.on_confirm, |c| c.confirm_name_dialog());
 
@@ -397,6 +413,7 @@ impl Controller {
                 _ => false,
             };
             if removed {
+                c.play_effect(Effect::Delete);
                 c.draft_rows.remove(row);
                 c.check_draft();
             }
@@ -484,11 +501,23 @@ impl Controller {
         self.hide_toast();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
+        self.play_effect(Effect::Undo);
+    }
+
+    /// A little interaction sound, when sound effects are on.
+    fn play_effect(&self, which: Effect) {
+        let (on, volume) = {
+            let st = self.state.borrow();
+            (st.settings.sound_effects, st.settings.effects_volume)
+        };
+        if on {
+            self.speaker.borrow_mut().effect(crate::sound::effect(which), volume);
+        }
     }
 
     fn delete_course(&self, index: usize) {
         let code = self.state.borrow().schedule().courses.get(index).map(|c| c.code.clone()).unwrap_or_default();
-        self.commit_with_toast(
+        let deleted = self.commit_with_toast(
             |s| {
                 let courses = &mut s.current_mut().schedule.courses;
                 (index < courses.len()).then(|| courses.remove(index)).is_some()
@@ -496,6 +525,9 @@ impl Controller {
             ToastKind::Deleted,
             &code,
         );
+        if deleted {
+            self.play_effect(Effect::Delete);
+        }
     }
 
     /// Hides a course (with a reason, possibly empty) or shows it again.
@@ -563,8 +595,8 @@ impl Controller {
     }
 
     /// After a move or save: if `course` now overlaps a course it didn't before, the toast
-    /// says so, with "Keep both" and Undo.
-    fn warn_new_clash(&self, course: usize, code: &str, before: &[String]) {
+    /// says so, with "Keep both" and Undo. True when it did.
+    fn warn_new_clash(&self, course: usize, code: &str, before: &[String]) -> bool {
         let after = self.clash_partners(course);
         if let Some(other) = after.iter().find(|o| !before.contains(o)) {
             self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
@@ -572,12 +604,14 @@ impl Controller {
             // Once per move or save: a little "bonk".
             let (on, volume) = {
                 let st = self.state.borrow();
-                (st.settings.sound_effects, st.settings.reminders.volume)
+                (st.settings.sound_effects, st.settings.effects_volume)
             };
             if on {
                 self.speaker.borrow_mut().effect(crate::sound::clash(), volume);
             }
+            return true;
         }
+        false
     }
 
     /// While dragging: would class `meeting` of `course`, moved from column `from` to `column`
@@ -982,7 +1016,10 @@ impl Controller {
                 if changed {
                     self.tag_clash(saved_at, &code);
                 }
-                self.warn_new_clash(saved_at, &code, &before);
+                // The clash "bonk" says enough on its own.
+                if !self.warn_new_clash(saved_at, &code, &before) && changed {
+                    self.play_effect(Effect::Save);
+                }
             }
         }
     }
@@ -1136,6 +1173,7 @@ impl Controller {
             app.set_volume(r.volume.into());
             app.set_can_play(!self.speaker.borrow().unavailable());
             app.set_sound_effects(settings.sound_effects);
+            app.set_effects_volume(settings.effects_volume.into());
             app.set_class_moments(settings.class_moments);
             app.set_snooze_minutes(r.snooze.into());
             app.set_on_windows(cfg!(windows));

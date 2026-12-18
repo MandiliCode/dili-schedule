@@ -732,8 +732,8 @@ msgstr "‏رسالة قصيرة لما تبدأ محاضرة أو تخلص، و
 msgid "Sound effects"
 msgstr "‏مؤثرات صوتية"
 
-msgid "A little bonk when two classes clash."
-msgstr "‏طقّة صغيرة لما تتعارض محاضرتين."
+msgid "Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."
+msgstr "‏أصوات خفيفة لما تشيل محاضرة وتحطها، تبدّل العرض، تضغط المفاتيح، تحفظ، تحذف أو تتراجع، وصوت صغير لما تتعارض محاضرتين."
 
 msgid "TIME FORMAT"
 msgstr "‏صيغة الوقت"

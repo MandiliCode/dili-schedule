@@ -13,7 +13,7 @@ import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo } from "state.slint";
+import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect } from "state.slint";
 import { TopBar, WarningBanner, EmptyState } from "parts.slint";
 import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
@@ -82,6 +82,19 @@ export component AppWindow inherits Window {
     default-font-family: Theme.font-family;
     background: Theme.bg;
     animate background { duration: Theme.medium; }
+
+    // Little sounds: switching between Week and Day (however it's done), and a course's
+    // details popping up.
+    property <bool> sound-view-day: App.view-day;
+    changed sound-view-day => {
+        App.play-effect(sound-view-day ? SoundEffect.view-day : SoundEffect.view-week);
+    }
+    property <int> sound-picked: App.picked;
+    changed sound-picked => {
+        if sound-picked >= 0 {
+            App.play-effect(SoundEffect.popup);
+        }
+    }
 
     // Narrow windows fold the sidebar away; even narrower ones show the Day view.
     property <length> nav-w: 64px;

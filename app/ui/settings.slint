@@ -394,7 +394,18 @@ export component SettingsSheet inherits Rectangle {
                             checked: App.sound-effects;
                             toggled(on) => { App.set-sound-effects(on); }
                         }
-                        Caption { text: @tr("A little bonk when two classes clash."); }
+                        Caption { text: @tr("Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."); }
+                        if App.sound-effects: HorizontalLayout {
+                            spacing: 12px;
+                            if Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(fx-volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: left; } }
+                            fx-volume := Slider {
+                                horizontal-stretch: 1;
+                                value: App.effects-volume;
+                                label: @tr("Volume");
+                                released(v) => { App.set-effects-volume(v); }
+                            }
+                            if !Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(fx-volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: right; } }
+                        }
                     }
 
                     Section {

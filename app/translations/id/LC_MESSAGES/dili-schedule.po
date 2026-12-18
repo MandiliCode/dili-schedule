@@ -722,8 +722,8 @@ msgstr "Catatan singkat saat kelas mulai atau selesai, dan konfeti setelah kelas
 msgid "Sound effects"
 msgstr "Efek suara"
 
-msgid "A little bonk when two classes clash."
-msgstr "Bunyi 'tuk' kecil saat dua kelas bentrok."
+msgid "Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."
+msgstr "Suara-suara lembut waktu kamu angkat dan taruh kelas, ganti tampilan, pencet tombol, simpan, hapus, atau urungkan, plus bunyi kecil kalau dua kelas bentrok."
 
 msgid "TIME FORMAT"
 msgstr "FORMAT WAKTU"

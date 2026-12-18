@@ -125,8 +125,8 @@ Split into two releases, so each part can be tried on its own.
 
 ### v0.6.2: class blocks and interaction sounds
 
-- [ ] Class blocks: code and name on one line (the name spills onto the next line on taller blocks), teacher on its own line, "time · room"
-- [ ] Interaction sounds (pick up, put down, switches, popups, save, delete, undo) with their own volume
+- [x] Class blocks: code and name on one line (the name spills onto the next line on taller blocks), teacher on its own line, "time · room"
+- [x] Interaction sounds (pick up, put down, switches, popups, save, delete, undo) with their own volume
 
 ### v0.6.3: overnight classes
 

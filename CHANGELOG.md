@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Soft little interaction sounds: a tiny cork "thup" when you pick up a class and a round one when you put it down, a breath of air when you switch between Week and Day, a page flick when you change day, a faint slide when you flip a toggle, chip or day, a low bloop when a course's details open, two felt notes when you save, a relaxed whoosh when you delete and a faint "fwip" for undo. They're quiet on purpose, made by the app itself (no sound files), and follow Settings → Little extras → Sound effects, which now has its own volume slider (the clash sound uses it too).
+
 ### Changed
 - Class blocks in the week: the emoji, code and name share the top line; when the name doesn't fit there and the block is tall enough, it moves to its own line (two on long classes). The teacher gets their own line on blocks from about 75 minutes, and the time and room share the bottom line ("8:00–8:50 · B11-204"). When a column is too narrow for any of the name, it's left out instead of showing a lone "…".
 
