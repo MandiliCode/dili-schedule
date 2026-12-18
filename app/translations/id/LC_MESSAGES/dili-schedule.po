@@ -813,6 +813,9 @@ msgstr "Laki-laki"
 msgid "Female"
 msgstr "Perempuan"
 
+msgid "Something else"
+msgstr "Yang lain"
+
 msgid "Nice to meet you, champ."
 msgstr "Senang kenalan, bro."
 
@@ -831,8 +834,8 @@ msgstr "Oke. Ayo bikin minggu ini legendaris, sis."
 msgid "A fine lady. Let's get you organized."
 msgstr "Cewek keren. Yuk, kita rapikan jadwalmu."
 
-msgid "Other? What are you, an alien?"
-msgstr "Lainnya? Kamu alien, ya?"
+msgid "Something else? What are you, an alien?"
+msgstr "Yang lain? Kamu alien, ya?"
 
 msgid "Nope. Aliens don't go to university. Try again."
 msgstr "Nggak bisa. Alien nggak kuliah. Coba lagi."

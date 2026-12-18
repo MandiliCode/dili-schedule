@@ -828,6 +828,9 @@ msgstr "‏ذكر"
 msgid "Female"
 msgstr "‏أنثى"
 
+msgid "Something else"
+msgstr "‏شي ثاني"
+
 msgid "Nice to meet you, champ."
 msgstr "‏تشرفنا يا بطل."
 
@@ -846,7 +849,7 @@ msgstr "‏تمام. يلا نخلي أسبوعك أسطوري يا قمر."
 msgid "A fine lady. Let's get you organized."
 msgstr "‏بنت محترمة. يلا نرتب أمورك."
 
-msgid "Other? What are you, an alien?"
+msgid "Something else? What are you, an alien?"
 msgstr "‏شي ثاني؟ وش أنت، كائن فضائي؟"
 
 msgid "Nope. Aliens don't go to university. Try again."

@@ -79,14 +79,33 @@ component ClassBlock inherits Rectangle {
     // Pop-in: staggered when the app opens, a quick fade after edits. A course that was
     // just added drops onto its slots one class time after another, with a little bounce.
     property <bool> appeared;
-    property <bool> fresh: App.fresh-course == block.course && Theme.motion;
     property <float> pop: appeared ? 1 : 0;
     animate pop {
-        duration: App.intro ? Theme.slow : fresh ? 520ms : 140ms;
-        delay: App.intro ? root.index * 20ms : fresh ? 180ms + block.column * 90ms + block.meeting * 45ms : 0ms;
-        easing: fresh ? cubic-bezier(0.34, 1.56, 0.64, 1) : cubic-bezier(0.2, 0.8, 0.2, 1);
+        duration: App.intro ? Theme.slow : 140ms;
+        delay: App.intro ? root.index * 20ms : 0ms;
+        easing: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
-    init => { appeared = true; }
+    property <bool> fresh: App.fresh-course == block.course && Theme.motion && !block.hidden;
+    property <bool> drop-waiting;   // waiting for its turn (a wave across the days)
+    drop := Tween { length: 520ms; }
+    Timer {
+        interval: 180ms + root.block.column * 90ms + root.block.meeting * 45ms;
+        running: root.drop-waiting;
+        triggered => {
+            root.drop-waiting = false;
+            drop.start();
+        }
+    }
+    init => {
+        appeared = true;
+        if fresh {
+            drop-waiting = true;
+        }
+    }
+    // 0 → 1 with a small overshoot at the end (ease-out-back).
+    property <float> drop-t: drop-waiting ? 0 : !drop.running ? 1
+        : 1 + 2.70158 * (drop.progress - 1) * (drop.progress - 1) * (drop.progress - 1) + 1.70158 * (drop.progress - 1) * (drop.progress - 1);
+    property <float> drop-fade: drop-waiting ? 0 : !drop.running ? 1 : clamp(drop.progress * 3, 0, 1);
 
     // Hidden courses (shown faded) can only be tapped: no dragging, no tooltip.
     property <bool> faded: block.hidden;
@@ -189,7 +208,7 @@ component ClassBlock inherits Rectangle {
     property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
-    opacity: pop * dim * day-fade;
+    opacity: pop * dim * day-fade * drop-fade;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
     accessible-action-default => { root.clicked(); }
@@ -200,8 +219,8 @@ component ClassBlock inherits Rectangle {
 
     card := Rectangle {
         x: root.col-shift * root.col-w * (Theme.rtl ? -1 : 1);
-        y: (1 - root.pop) * (root.fresh ? -18px : 10px) - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
-        transform-scale: root.fresh ? 0.86 + 0.14 * root.pop : 1;
+        y: (1 - root.pop) * 10px - (1 - root.drop-t) * 18px - root.lift + (root.new-start - root.block.start) / 60 * root.hour-h;
+        transform-scale: 0.86 + 0.14 * root.drop-t;
         width: parent.width;
         height: parent.height + ((root.new-end - root.new-start) - root.length-min) / 60 * root.hour-h;
         border-radius: root.wide ? 10px : Theme.radius-block;

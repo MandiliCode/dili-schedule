@@ -13,7 +13,7 @@ Polish, from notes on 0.4.2.
 - "Are you sure?" before deleting a semester, and before the welcome tour replaces your courses with the sample or clears them. Each with a few friendly phrasings.
 - Saving a course with 0 credit hours asks first, with a silly line ("Free knowledge!").
 - A new course's class times drop onto their slots, one after another, right after you save it.
-- The welcome tour asks who's using the app (Male, Female, or… Other, which just gets teased) so its jokes sound right. It's never saved.
+- The welcome tour asks who's using the app (Male, Female, or "Something else", which only earns some teasing from an alien) so its jokes sound right. It's never saved.
 - The time picker's numbers follow the mouse wheel: up goes up, down goes down.
 - A and D change the day in the Day view, like the arrow keys (also on an Arabic keyboard).
 

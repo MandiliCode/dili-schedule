@@ -78,7 +78,7 @@ component Tip inherits HorizontalLayout {
 }
 
 
-// Male / Female / Other with a big emoji. Only used for the tour's silly lines, never saved.
+// Male / Female / Something else (the alien) with a big emoji. Only used for the tour's silly lines, never saved.
 component GenderCard inherits ChoiceCard {
     in property <image> emoji;
     // Shakes its head (Other can't really be picked).
@@ -251,7 +251,7 @@ export component Welcome inherits Rectangle {
                     spacing: 10px;
                     for kind in Theme.rtl ? [3, 2, 1] : [1, 2, 3]: gender-card := GenderCard {
                         width: (parent.width - 20px) / 3;
-                        title: kind == 1 ? @tr("Male") : kind == 2 ? @tr("Female") : @tr("Other");
+                        title: kind == 1 ? @tr("Male") : kind == 2 ? @tr("Female") : @tr("Something else");
                         emoji: kind == 1 ? @image-url("emoji/1f468.svg") : kind == 2 ? @image-url("emoji/1f469.svg") : @image-url("emoji/1f47d.svg");
                         selected: root.gender == kind;
                         clicked => {
@@ -272,7 +272,7 @@ export component Welcome inherits Rectangle {
                         : root.reaction == 2
                         ? [@tr("Nice to meet you, queen."), @tr("Got it. Let's make this week legendary, girl."), @tr("A fine lady. Let's get you organized.")][Math.mod(n, 3)]
                         : root.reaction == 3
-                        ? [@tr("Other? What are you, an alien?"), @tr("Nope. Aliens don't go to university. Try again."), @tr("Earth people only, sorry. Male or female?"),
+                        ? [@tr("Something else? What are you, an alien?"), @tr("Nope. Aliens don't go to university. Try again."), @tr("Earth people only, sorry. Male or female?"),
                            @tr("Still you? Beep boop. Male or female, please."), @tr("We checked: no classes on Mars. Pick again.")][Math.mod(n, 5)]
                         : root.reaction == 4 ? @tr("Pick one first. It's just for the jokes, promise.")
                         : " ";
