@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-19
+
+Polish after trying v0.6.0.
+
 ### Added
 - A late-night comment in the course editor when a class starts between 8 PM and 4 AM ("Class at 11:00 PM? Who planned this, a vampire?").
 
@@ -17,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - Text no longer jumps when you point at a class: the small lift is smooth, with no bounce, and moves by whole pixels.
 - Day view: the time column has a fixed width, so the dashed line and the times line up on every class.
+- Moving a class onto another class of the same course now counts as a clash too: the message (with Keep both) and the sound come up, and Undo skips the run like any other clash.
 
 ## [0.6.0] - 2026-12-18
 
@@ -208,7 +213,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.4.2...v0.5.0

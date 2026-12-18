@@ -121,11 +121,14 @@ Split into two releases, so each part can be tried on its own.
 - [x] Day view: fixed-width time column
 - [x] Fresh phrasing every time a message comes up (never the same twice in a row)
 - [x] Editor: one slot for friendly comments (newest wins), new late-night comment
-- [x] Undo skips a run of clashing changes; "Keep both" ends the run
-- [ ] Class blocks: code and name on one line, teacher on its own line, "time · room" (preview first)
+- [x] Undo skips a run of clashing changes (a class of the same course counts too); "Keep both" ends the run
+
+### v0.6.2: class blocks and interaction sounds
+
+- [ ] Class blocks: code and name on one line (the name spills onto the next line on taller blocks), teacher on its own line, "time · room"
 - [ ] Interaction sounds (pick up, put down, switches, popups, save, delete, undo) with their own volume
 
-### v0.6.2: overnight classes
+### v0.6.3: overnight classes
 
 - [ ] A class can end after midnight (shown as "+1"), drawn in two linked pieces
 

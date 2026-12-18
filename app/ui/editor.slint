@@ -1463,6 +1463,9 @@ export component Toast inherits Rectangle {
            @tr("{} is off on {}. The rest of the week stays as usual.", s, Days.long(App.toast-day))][Math.mod(v, 3)]
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.clash && App.toast-subject-2 == s
+        ? [@tr("Two {} classes at the same time now", s), @tr("{} is double-booked with itself", s),
+           @tr("Heads up: {} overlaps its own class", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash
         ? [@tr("{} now overlaps {}", s, App.toast-subject-2), @tr("Heads up: {} clashes with {}", s, App.toast-subject-2),
            @tr("Double-booked! {} and {} overlap", s, App.toast-subject-2)][Math.mod(v, 3)]

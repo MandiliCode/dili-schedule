@@ -453,6 +453,15 @@ msgstr "‏{} راجعة على موعدها"
 msgid "Back on the timetable: {}"
 msgstr "‏رجعت للجدول: {}"
 
+msgid "Two {} classes at the same time now"
+msgstr "‏صار عندك محاضرتين {} بنفس الوقت"
+
+msgid "{} is double-booked with itself"
+msgstr "‏{} متعارضة مع نفسها"
+
+msgid "Heads up: {} overlaps its own class"
+msgstr "‏انتبه: {} تتعارض مع محاضرة ثانية لها"
+
 msgid "{} now overlaps {}"
 msgstr "‏{} الحين متداخلة مع {}"
 

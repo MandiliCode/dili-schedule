@@ -453,6 +453,15 @@ msgstr "{} tetap jalan kok"
 msgid "Back on the timetable: {}"
 msgstr "Kembali di jadwal: {}"
 
+msgid "Two {} classes at the same time now"
+msgstr "Sekarang ada dua kelas {} di waktu yang sama"
+
+msgid "{} is double-booked with itself"
+msgstr "{} bentrok sama dirinya sendiri"
+
+msgid "Heads up: {} overlaps its own class"
+msgstr "Awas: {} bentrok sama kelasnya sendiri"
+
 msgid "{} now overlaps {}"
 msgstr "{} sekarang bentrok dengan {}"
 

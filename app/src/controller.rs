@@ -545,7 +545,8 @@ impl Controller {
         }
     }
 
-    /// Codes of the courses `course` overlaps now.
+    /// Codes of the courses `course` overlaps now. Its own code when two of its own class
+    /// times overlap.
     fn clash_partners(&self, course: usize) -> Vec<String> {
         let st = self.state.borrow();
         let schedule = st.schedule();
@@ -554,7 +555,8 @@ impl Controller {
             .filter_map(|c| match (c.a.course == course, c.b.course == course) {
                 (true, false) => Some(c.b.course),
                 (false, true) => Some(c.a.course),
-                _ => None,
+                (true, true) => Some(course),
+                (false, false) => None,
             })
             .filter_map(|i| schedule.courses.get(i).map(|c| c.code.clone()))
             .collect()
