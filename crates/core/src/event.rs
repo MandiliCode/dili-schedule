@@ -71,6 +71,9 @@ pub struct Event {
     /// When to remind. `None` = the usual (see [`EventLead::USUAL`]); empty = never.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reminders: Option<Vec<EventLead>>,
+    /// The day an assignment was ticked off the checklist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<Date>,
 }
 
 impl Event {
@@ -125,13 +128,17 @@ impl EventLead {
 
     /// When it reminds; `None` for minutes before an unknown time.
     pub fn moment(self, event: &Event) -> Option<DateTime> {
+        self.moment_before(event.date, event.time)
+    }
+
+    /// When it reminds about something on `date`, at `time` if that's known.
+    pub(crate) fn moment_before(self, date: Date, time: Option<TimeOfDay>) -> Option<DateTime> {
         match self {
-            EventLead::Days(n) => {
-                event.date.checked_sub(Span::new().days(i64::from(n))).ok().map(|d| d.at(EVENING, 0, 0, 0))
-            }
+            EventLead::Days(n) => date.checked_sub(Span::new().days(i64::from(n))).ok().map(|d| d.at(EVENING, 0, 0, 0)),
             EventLead::Minutes(m) => {
-                event.time?;
-                event.moment().checked_sub(Span::new().minutes(i64::from(m))).ok()
+                let t = time?;
+                let start = date.at(t.hour() as i8, t.minute() as i8, 0, 0);
+                start.checked_sub(Span::new().minutes(i64::from(m))).ok()
             }
         }
     }
@@ -195,7 +202,7 @@ impl Event {
 pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueEvent> {
     let mut out = Vec::new();
     for (i, event) in schedule.events.iter().enumerate() {
-        if !event.kind.is_timed() || event.moment() <= now {
+        if !event.kind.is_timed() || event.done.is_some() || event.moment() <= now {
             continue;
         }
         let keys = event.passed_keys(now);
@@ -212,13 +219,13 @@ impl Schedule {
         self.events.sort_by_key(|e| (e.date, e.kind.is_timed(), e.time));
     }
 
-    /// The next event (holidays aside) that hasn't started, if it's at most `days` days away.
+    /// The next event (holidays and done assignments aside) that hasn't started, if it's at most `days` days away.
     pub fn next_exam(&self, now: DateTime, days: i64) -> Option<usize> {
         let limit = now.date().checked_add(Span::new().days(days)).unwrap_or(now.date());
         self.events
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.kind.is_timed() && e.moment() > now && e.date <= limit)
+            .filter(|(_, e)| e.kind.is_timed() && e.done.is_none() && e.moment() > now && e.date <= limit)
             .min_by_key(|(_, e)| e.moment())
             .map(|(i, _)| i)
     }
@@ -236,6 +243,7 @@ mod tests {
             title: None,
             date: date(2026, 12, day),
             until: None,
+            done: None,
             time: time.map(|t| t.parse().unwrap()),
             room: None,
             color: None,

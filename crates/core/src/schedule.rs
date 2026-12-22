@@ -148,7 +148,7 @@ pub enum Status {
 }
 
 /// How far ahead to look for the next class (a long break).
-const LOOK_AHEAD: u16 = 200;
+pub(crate) const LOOK_AHEAD: u16 = 200;
 
 /// The class happening now, or the next one coming up.
 pub fn status(schedule: &Schedule, date: Date, now: TimeOfDay) -> Status {
@@ -195,12 +195,13 @@ pub fn hour_range(schedule: &Schedule) -> (u16, u16) {
 
 /// The hours the timetable needs to show these blocks.
 pub fn hour_range_of(blocks: &[Block]) -> (u16, u16) {
-    let first = blocks.iter().map(|b| b.start.minutes()).min();
-    let last = blocks.iter().map(Block::end_minutes).max();
-    match (first, last) {
-        (Some(first), Some(last)) => (first / 60, last.div_ceil(60)),
-        _ => (8, 16),
-    }
+    hour_range_of_spans(blocks.iter().map(|b| (b.start.minutes(), b.end_minutes())))
+}
+
+/// The hours needed for these (start, end) minutes, classes and plans alike.
+pub fn hour_range_of_spans(spans: impl IntoIterator<Item = (u16, u16)>) -> (u16, u16) {
+    let whole = spans.into_iter().reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+    whole.map_or((8, 16), |(first, last)| (first / 60, last.div_ceil(60)))
 }
 
 #[cfg(test)]
@@ -218,6 +219,7 @@ mod tests {
             name: code.into(),
             color: CourseColor::Blue,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -225,7 +227,7 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None }],
+            meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None, link: None }],
         }
     }
 
@@ -344,6 +346,7 @@ mod tests {
             title: Some("Break".into()),
             date: on(Wed),
             until: Some(days_after(on(Wed), 7)),
+            done: None,
             time: None,
             room: None,
             color: None,

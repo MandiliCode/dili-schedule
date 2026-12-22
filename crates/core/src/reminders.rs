@@ -53,6 +53,7 @@ mod tests {
             name: code.into(),
             color: CourseColor::Blue,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -60,7 +61,7 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: vec![Meeting { days: vec![Sun, Tue], start: t(start), end: t("23:00"), room: None }],
+            meetings: vec![Meeting { days: vec![Sun, Tue], start: t(start), end: t("23:00"), room: None, link: None }],
         }
     }
 

@@ -13,6 +13,8 @@ pub struct DraftMeeting {
     pub start: String,
     pub end: String,
     pub room: String,
+    /// This class time's own online link.
+    pub link: Option<String>,
 }
 
 impl DraftMeeting {
@@ -26,6 +28,7 @@ impl DraftMeeting {
             start: fmt.time(m.start.minutes().into()),
             end: fmt.time(m.end.minutes().into()),
             room: m.room.clone().unwrap_or_default(),
+            link: m.link.clone(),
         }
     }
 
@@ -65,7 +68,7 @@ impl DraftMeeting {
             return Err(EditorProblem::EndBeforeStart);
         }
         let room = Some(self.room.trim().to_owned()).filter(|r| !r.is_empty());
-        Ok(Meeting { days, start, end, room })
+        Ok(Meeting { days, start, end, room, link: self.link.clone() })
     }
 }
 
@@ -97,6 +100,8 @@ pub struct Draft {
     pub index: Option<usize>,
     /// The original name, so other languages' names are kept when one is edited.
     pub original_name: Option<LocalizedText>,
+    /// The course's online link.
+    pub link: Option<String>,
     pub meetings: Vec<DraftMeeting>,
 }
 
@@ -111,13 +116,14 @@ impl Draft {
             let end = (start.minutes() + 50) % (24 * 60);
             m.end = fmt.time(end.into());
         }
-        Draft { index: None, original_name: None, meetings: vec![m] }
+        Draft { index: None, original_name: None, link: None, meetings: vec![m] }
     }
 
     pub fn edit_course(index: usize, course: &Course, fmt: &Format) -> (Draft, DraftFields) {
         let draft = Draft {
             index: Some(index),
             original_name: Some(course.name.clone()),
+            link: course.link.clone(),
             meetings: course.meetings.iter().map(|m| DraftMeeting::from_meeting(m, fmt)).collect(),
         };
         let fields = DraftFields {
@@ -181,6 +187,7 @@ impl Draft {
                 None => CourseColor::ALL[f.color.min(CourseColor::ALL.len() - 1)],
             },
             crn: optional(&f.crn),
+            link: self.link.clone(),
             section: optional(&f.section),
             units,
             instructor: optional(&f.instructor),
@@ -201,6 +208,7 @@ impl Draft {
             name: LocalizedText::from(""),
             color: CourseColor::Gray,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -433,7 +441,7 @@ mod tests {
     use Weekday::*;
 
     fn meeting(start: &str) -> DraftMeeting {
-        DraftMeeting { days: [false; 7], start: start.into(), end: String::new(), room: String::new() }
+        DraftMeeting { days: [false; 7], start: start.into(), end: String::new(), room: String::new(), link: None }
     }
 
     #[test]
@@ -529,6 +537,18 @@ mod tests {
 
     fn fmt() -> Format {
         Format::new("en", None, false)
+    }
+
+    #[test]
+    fn editing_a_course_keeps_its_links() {
+        let fmt = &Format::new("en", None, false);
+        let mut course = crate::view::sample_for_week(crate::view::WEEK_PRESETS[0]).courses[0].clone();
+        course.link = Some("https://zoom.us/j/1".into());
+        course.meetings[0].link = Some("https://meet.google.com/abc".into());
+        let (draft, mut fields) = Draft::edit_course(0, &course, fmt);
+        fields.name = "New name".into();
+        let saved = draft.build(&fields, "en", crate::view::WEEK_PRESETS[0]).unwrap();
+        assert_eq!((&saved.link, &saved.meetings[0].link), (&course.link, &course.meetings[0].link));
     }
 
     fn fields(code: &str, name: &str) -> DraftFields {

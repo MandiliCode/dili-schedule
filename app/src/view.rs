@@ -615,6 +615,7 @@ mod tests {
             room: None,
             color: None,
             hue: None,
+            done: None,
             emoji: None,
             reminders: None,
         };

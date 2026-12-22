@@ -320,6 +320,48 @@ mod tests {
     }
 
     #[test]
+    fn plans_and_the_checklist_are_kept_beside_the_semesters() {
+        let store = temp_store("plans");
+        fs::create_dir_all(store.dir()).unwrap();
+        // As v0.7.0 wrote it: no plans, no checklist, no links.
+        let old = "version = 2\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n\n[[semesters.courses]]\ncode = \"A 1\"\nname = \"Alpha\"\n";
+        fs::write(store.schedule_path(), old).unwrap();
+        let mut semesters = store.load_semesters().value;
+        assert!(semesters.plans.is_empty() && semesters.todos.is_empty());
+
+        let more = r#"
+            [[plans]]
+            name = "Gym"
+            emoji = "🏋️"
+            color = "red"
+            days = ["Sun", "Thu"]
+            start = "17:00"
+            end = "18:30"
+
+            [[todos]]
+            text = "Bring the lab coat"
+            course = "A 1"
+            due = "before-class"
+            since = "2026-12-22T16:20:00"
+
+            [[todos]]
+            text = "Report"
+            due = "date"
+            date = "2027-01-03"
+            reminders = ["3d", "1d"]
+        "#;
+        fs::write(store.schedule_path(), format!("{old}\n{more}")).unwrap();
+        let loaded = store.load_semesters();
+        assert!(loaded.warning.is_none(), "{:?}", loaded.warning);
+        assert_eq!((loaded.value.plans.len(), loaded.value.todos.len()), (1, 2));
+        semesters = loaded.value;
+        semesters.current_mut().schedule.courses[0].link = Some("https://zoom.us/j/1".into());
+        store.save_semesters(&semesters).unwrap();
+        assert_eq!(store.load_semesters().value, semesters);
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
     fn upgrades_version_1_files_and_keeps_a_backup() {
         let store = temp_store("upgrade");
         fs::create_dir_all(store.dir()).unwrap();

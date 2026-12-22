@@ -30,6 +30,8 @@ pub struct EventDraft {
     pub hue: Option<u16>,
     /// When the editor opened: nothing can be planned before it.
     pub now: DateTime,
+    /// The day an assignment was ticked off the checklist.
+    done: Option<Date>,
     /// The date and time it had, so an old event can still be renamed.
     original: Option<(Date, Date, Option<TimeOfDay>)>,
 }
@@ -49,6 +51,7 @@ impl EventDraft {
             color: None,
             hue: None,
             now,
+            done: None,
             original: None,
         };
         // The day's first class is a good guess for the course.
@@ -70,6 +73,7 @@ impl EventDraft {
             color: event.color,
             hue: event.hue,
             now,
+            done: event.done,
             original: Some((event.date, event.last_day(), event.time)),
         }
     }
@@ -148,6 +152,7 @@ impl EventDraft {
                 hue: None,
                 emoji: None,
                 reminders: None,
+                done: None,
             });
         }
         let custom = self.kind == EventKind::Custom;
@@ -164,6 +169,10 @@ impl EventDraft {
             title: text(title),
             date: self.date,
             until: None,
+            // A new date means it has to be done again.
+            done: self
+                .done
+                .filter(|_| self.kind == EventKind::Assignment && self.original.is_some_and(|o| o.0 == self.date)),
             time: self.time,
             room: text(room),
             // A hue also keeps the closest preset, like a course's.

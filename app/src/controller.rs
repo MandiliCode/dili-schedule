@@ -650,7 +650,7 @@ impl Controller {
         on!(editor.on_add_meeting, |c| {
             // Start the new row with the same days and times as the last one; usually only the day changes.
             let copy = c.draft.borrow().as_ref().and_then(|d| d.meetings.last().cloned());
-            let row = DraftMeeting { days: [false; 7], room: String::new(), ..copy.unwrap_or_default() };
+            let row = DraftMeeting { days: [false; 7], room: String::new(), link: None, ..copy.unwrap_or_default() };
             if let Some(d) = c.draft.borrow_mut().as_mut() {
                 d.meetings.push(row.clone());
             }
@@ -2692,6 +2692,7 @@ impl Controller {
             title: None,
             date: when.date(),
             until: None,
+            done: None,
             time: TimeOfDay::new(when.hour() as u16, when.minute() as u16),
             room: None,
             color: None,

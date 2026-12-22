@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, ScheduleError, TimeOfDay, Weekday};
+use crate::{Event, Plan, ScheduleError, TimeOfDay, Todo, Weekday};
 
 /// Every semester the student keeps, and which one is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11,18 +11,24 @@ pub struct Semesters {
     #[serde(default)]
     pub active: usize,
     pub semesters: Vec<Semester>,
+    /// The student's own blocks, whatever the semester (see [`Plan`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plans: Vec<Plan>,
+    /// The checklist (see [`Todo`]), whatever the semester.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub todos: Vec<Todo>,
 }
 
 impl Default for Semesters {
     fn default() -> Self {
-        Semesters { active: 0, semesters: vec![Semester::default()] }
+        Semesters { active: 0, semesters: vec![Semester::default()], plans: Vec::new(), todos: Vec::new() }
     }
 }
 
 impl Semesters {
     /// One semester holding `schedule` (used when upgrading old single-schedule files).
     pub fn single(schedule: Schedule) -> Semesters {
-        Semesters { active: 0, semesters: vec![Semester { name: Semester::default().name, schedule }] }
+        Semesters { semesters: vec![Semester { name: Semester::default().name, schedule }], ..Semesters::default() }
     }
 
     /// The semester being shown. There is always at least one.
@@ -180,6 +186,9 @@ pub struct Course {
     /// An optional emoji shown with the course, e.g. "🧪".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emoji: Option<String>,
+    /// The link to its online classes (see [`crate::clean_link`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 impl Course {
@@ -197,6 +206,9 @@ pub struct Meeting {
     pub end: TimeOfDay,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<String>,
+    /// This class time's own link, instead of the course's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 /// A text in one language for everyone, or one text per language code.
@@ -481,6 +493,7 @@ mod tests {
             name: "Design".into(),
             color: CourseColor::Yellow,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -507,6 +520,7 @@ mod tests {
             name: "X".into(),
             color: CourseColor::Gray,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -519,6 +533,7 @@ mod tests {
                 start: "10:00".parse().unwrap(),
                 end: "10:00".parse().unwrap(),
                 room: None,
+                link: None,
             }],
         });
         assert_eq!(s.validate().len(), 2);
@@ -533,6 +548,7 @@ mod tests {
             name: "x".into(),
             color,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -545,6 +561,7 @@ mod tests {
                 start: "09:00".parse().unwrap(),
                 end: "09:50".parse().unwrap(),
                 room: None,
+                link: None,
             }],
         }
     }

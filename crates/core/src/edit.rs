@@ -40,13 +40,16 @@ impl Course {
     }
 
     /// Puts meetings in a clean shape: days in week order without repeats,
-    /// meetings with the same time and room merged, empty meetings dropped,
+    /// meetings with the same time, room and link merged, empty meetings dropped,
     /// and meetings sorted by their first day and start time.
     pub fn tidy(&mut self, week: &[Weekday]) {
         let order = |d: &Weekday| week.iter().position(|w| w == d).unwrap_or(7 + d.index());
         let mut merged: Vec<Meeting> = Vec::new();
         for m in self.meetings.drain(..) {
-            match merged.iter_mut().find(|o| o.start == m.start && o.end == m.end && o.room == m.room) {
+            match merged
+                .iter_mut()
+                .find(|o| o.start == m.start && o.end == m.end && o.room == m.room && o.link == m.link)
+            {
                 Some(o) => o.days.extend(m.days),
                 None => merged.push(m),
             }
@@ -83,8 +86,8 @@ impl Schedule {
         let Some(pos) = m.days.iter().position(|d| *d == from) else { return false };
 
         m.days.remove(pos);
-        let room = m.room.clone();
-        c.meetings.push(Meeting { days: vec![to], start, end, room });
+        let (room, link) = (m.room.clone(), m.link.clone());
+        c.meetings.push(Meeting { days: vec![to], start, end, room, link });
         c.tidy(&week);
         true
     }
@@ -106,6 +109,7 @@ mod tests {
             name: "Intro".into(),
             color: CourseColor::Blue,
             crn: None,
+            link: None,
             section: None,
             units: None,
             instructor: None,
@@ -113,7 +117,13 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: vec![Meeting { days: vec![Sun, Tue, Thu], start: t("08:00"), end: t("08:50"), room: None }],
+            meetings: vec![Meeting {
+                days: vec![Sun, Tue, Thu],
+                start: t("08:00"),
+                end: t("08:50"),
+                room: None,
+                link: None,
+            }],
         }
     }
 
@@ -170,9 +180,9 @@ mod tests {
     fn tidy_sorts_and_drops_empty_meetings() {
         let mut c = course();
         c.meetings = vec![
-            Meeting { days: vec![Thu, Sun, Sun], start: t("10:00"), end: t("11:00"), room: None },
-            Meeting { days: vec![], start: t("12:00"), end: t("13:00"), room: None },
-            Meeting { days: vec![Mon], start: t("10:00"), end: t("11:00"), room: None },
+            Meeting { days: vec![Thu, Sun, Sun], start: t("10:00"), end: t("11:00"), room: None, link: None },
+            Meeting { days: vec![], start: t("12:00"), end: t("13:00"), room: None, link: None },
+            Meeting { days: vec![Mon], start: t("10:00"), end: t("11:00"), room: None, link: None },
         ];
         c.tidy(&[Sun, Mon, Tue, Wed, Thu]);
         assert_eq!(c.meetings.len(), 1);

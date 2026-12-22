@@ -8,22 +8,30 @@
 mod code;
 mod edit;
 mod event;
+mod link;
 mod model;
+mod plan;
 mod reminders;
 mod schedule;
 mod time;
+mod todo;
 
 pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
 pub use edit::CourseProblem;
 pub use event::{DueEvent, Event, EventKind, EventLead, due_events};
+pub use link::{Platform, clean_link};
 pub use model::{
     Cancelled, Course, CourseColor, LocalizedText, Meeting, SIMILAR_HUE, Schedule, Semester, Semesters, hue_distance,
 };
+pub use plan::{Agenda, DuePlan, Happening, Outlook, Plan, PlanClash, PlanProblem, What};
 pub use reminders::{DueReminder, due_reminders};
+pub(crate) use schedule::LOOK_AHEAD;
 pub use schedule::{
-    Block, Clash, DAY, DayOff, Status, clashes, days_after, days_between, hour_range, hour_range_of, status, weekday_of,
+    Block, Clash, DAY, DayOff, Status, clashes, days_after, days_between, hour_range, hour_range_of,
+    hour_range_of_spans, status, weekday_of,
 };
 pub use time::{TimeOfDay, Weekday};
+pub use todo::{Deadline, Due, DueTodo, Entry, Group, Source, Todo};
 
 /// Problems found when checking a schedule.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
