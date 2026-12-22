@@ -189,6 +189,25 @@ impl Format {
         self.digits(&format!("{day} {name} {year}"))
     }
 
+    /// "December" / "ديسمبر". `month` is 1–12.
+    pub fn month(&self, month: u8) -> &'static str {
+        self.language.months[(month.clamp(1, 12) - 1) as usize]
+    }
+
+    /// "15 December", without the year.
+    pub fn day_month(&self, month: u8, day: u8) -> String {
+        self.digits(&format!("{day} {}", self.month(month)))
+    }
+
+    /// Two dates of one stretch, (month, day) each: "20 – 24 December", "29 December – 2 January".
+    pub fn day_range(&self, from: (u8, u8), to: (u8, u8)) -> String {
+        if from == to {
+            return self.day_month(from.0, from.1);
+        }
+        let first = if from.0 == to.0 { self.digits(&from.1.to_string()) } else { self.day_month(from.0, from.1) };
+        format!("{first} – {}", self.day_month(to.0, to.1))
+    }
+
     pub fn number(&self, n: i64) -> String {
         self.digits(&n.to_string())
     }
@@ -226,6 +245,15 @@ mod tests {
         assert_eq!(Format::new("ar", None, false).time(810), "1:30 م");
         assert_eq!(Format::new("id", None, false).time(810), "13:30");
         assert_eq!(Format::new("en", Some(true), false).time(545), "09:05");
+    }
+
+    #[test]
+    fn ranges_of_days() {
+        let f = Format::new("en", None, false);
+        assert_eq!(f.day_range((12, 20), (12, 24)), "20 – 24 December");
+        assert_eq!(f.day_range((12, 29), (1, 2)), "29 December – 2 January");
+        assert_eq!(f.day_range((12, 29), (12, 29)), "29 December");
+        assert_eq!(Format::new("ar", None, true).day_month(1, 3), "٣ يناير");
     }
 
     #[test]

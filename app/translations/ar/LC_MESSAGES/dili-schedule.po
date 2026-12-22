@@ -6,6 +6,42 @@ msgstr ""
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
+msgid "Next month"
+msgstr "‏الشهر الجاي"
+
+msgid "Previous month"
+msgstr "‏الشهر اللي قبل"
+
+msgid "Today"
+msgstr "‏اليوم"
+
+msgid "Cancelled"
+msgstr "‏ملغية"
+
+msgid "Tomorrow"
+msgstr "‏بكرة"
+
+msgid "Events"
+msgstr "‏المواعيد"
+
+msgid "Classes"
+msgstr "‏المحاضرات"
+
+msgid "Not a single class. Suspiciously peaceful."
+msgstr "‏ولا محاضرة! وش هالرواق؟"
+
+msgid "No classes. Plan something nice."
+msgstr "‏ما فيه محاضرات. رتّب لك شي حلو."
+
+msgid "Free day! Nothing on the schedule."
+msgstr "‏يوم فاضي! جدولك فاضي."
+
+msgid "Open in the timetable"
+msgstr "‏افتحه في الجدول"
+
+msgid "Add event"
+msgstr "‏أضف موعد"
+
 msgid "{} just started. You've got this!"
 msgstr "‏{} بدأت. قدها وقدود!"
 
@@ -45,6 +81,18 @@ msgstr "‏المحاضرات خلصت. باقي اليوم لك!"
 msgid "Free! Go do something fun."
 msgstr "‏فاضي! روح سوّ شي ممتع."
 
+msgid "Choose a date"
+msgstr "‏اختر تاريخ"
+
+msgid "Clear the date"
+msgstr "‏امسح التاريخ"
+
+msgid "Close"
+msgstr "‏إغلاق"
+
+msgid "Save"
+msgstr "‏حفظ"
+
 msgid "Undo"
 msgstr "‏تراجع"
 
@@ -60,6 +108,9 @@ msgstr "‏تبدأ"
 msgid "Ends"
 msgstr "‏تخلص"
 
+msgid "Ends the next day"
+msgstr "‏تخلص اليوم اللي بعده"
+
 msgid "Room (optional)"
 msgstr "‏القاعة (اختياري)"
 
@@ -69,17 +120,11 @@ msgstr "‏{} دقيقة"
 msgid "Add a class time"
 msgstr "‏أضف موعد ثاني"
 
-msgid "Close"
-msgstr "‏إغلاق"
-
 msgid "Other time"
 msgstr "‏وقت ثاني"
 
 msgid "Credit hours"
 msgstr "‏الساعات"
-
-msgid "Save"
-msgstr "‏حفظ"
 
 msgid "Emoji"
 msgstr "‏إيموجي"
@@ -108,6 +153,18 @@ msgstr "‏اختياري: لو تركته فاضي يُستخدم الاسم ا
 msgid "Color"
 msgstr "‏اللون"
 
+msgid "{} already wears this colour. Twinning?"
+msgstr "‏{} لابس نفس اللون. توأم؟"
+
+msgid "Same colour as {}. Hope they get along."
+msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
+
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "‏{} حاجز هذا اللون، بس براحتك."
+
+msgid "Matching outfits with {}? Cute."
+msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
+
 msgid "Class times"
 msgstr "‏مواعيد المحاضرات"
 
@@ -135,17 +192,17 @@ msgstr "‏الشعبة"
 msgid "Instructor"
 msgstr "‏الدكتور"
 
-msgid "{} already wears this colour. Twinning?"
-msgstr "‏{} لابس نفس اللون. توأم؟"
+msgid "{} HOURS?! Is this a course or a full-time job?"
+msgstr "‏{} ساعات؟! هذي مادة ولا دوام كامل؟"
 
-msgid "Same colour as {}. Hope they get along."
-msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
+msgid "{} hours. For ONE course. Blink twice if you need help."
+msgstr "‏{} ساعات. لمادة وحدة. ارمش مرتين إذا تبي مساعدة."
 
-msgid "{} called dibs on this colour, but go ahead."
-msgstr "‏{} حاجز هذا اللون، بس براحتك."
+msgid "WAIT. {} hours?! Does the teacher even know?"
+msgstr "‏لحظة لحظة. {} ساعات؟! الدكتور يدري طيب؟"
 
-msgid "Matching outfits with {}? Cute."
-msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
+msgid "{} hours?! I had to sit down for a second."
+msgstr "‏{} ساعات؟! خلّني أجلس شوي أستوعب."
 
 msgid "{} credit hours? Bro, do you sleep or not?"
 msgstr "‏{} ساعة؟ يا شيخ، تنام ولا لا؟"
@@ -201,8 +258,8 @@ msgstr "‏اختر يوم واحد على الأقل لكل موعد."
 msgid "Check the times. Write them like 8:00, 13:30 or 1:30 PM."
 msgstr "‏تأكد من الأوقات. اكتبها مثل 8:00 أو 13:30 أو 1:30 م."
 
-msgid "A class has to end after it starts."
-msgstr "‏لازم المحاضرة تخلص بعد ما تبدأ."
+msgid "This class ends the minute it starts. Give it some time."
+msgstr "‏المحاضرة تخلص بنفس الدقيقة اللي تبدأ فيها. عطها وقت شوي."
 
 msgid "Write reminder times as minutes, like 30, 10."
 msgstr "‏اكتب أوقات التنبيه بالدقايق، مثل 30، 10."
@@ -216,8 +273,11 @@ msgstr "‏إلغاء"
 msgid "Delete"
 msgstr "‏حذف"
 
-msgid "Rename semester"
-msgstr "‏تغيير اسم الفصل"
+msgid "Recommended"
+msgstr "‏ننصح فيه"
+
+msgid "Edit semester"
+msgstr "‏تعديل الفصل"
 
 msgid "New semester"
 msgstr "‏فصل جديد"
@@ -227,6 +287,21 @@ msgstr "‏الاسم"
 
 msgid "e.g. Spring 2027"
 msgstr "‏مثلًا: الفصل الثاني 2027"
+
+msgid "First day of classes"
+msgstr "‏أول يوم دراسة"
+
+msgid "Last day of classes"
+msgstr "‏آخر يوم دراسة"
+
+msgid "So I don't bother you in the summer break."
+msgstr "‏عشان ما أزعجك في إجازة الصيف."
+
+msgid "Otherwise I'll wake you up for class in July. I mean it."
+msgstr "‏وإلا بصحّيك للمحاضرة في عز الصيف. أتكلم جد."
+
+msgid "So your holidays stay holidays, without me ringing."
+msgstr "‏عشان إجازتك تبقى إجازة، بدون ما أرن عليك."
 
 msgid "Start empty"
 msgstr "‏ابدأ فاضي"
@@ -444,6 +519,18 @@ msgstr "‏ما فيه {} يوم {} هالأسبوع. وقت فراغ مفتوح
 msgid "{} is off on {}. The rest of the week stays as usual."
 msgstr "‏{} ملغية يوم {}. باقي الأسبوع مثل ما هو."
 
+msgid "{} is on the calendar"
+msgstr "‏{} صار في التقويم"
+
+msgid "Noted: {}. I'll remind you."
+msgstr "‏سجّلت {}. وبذكّرك فيه."
+
+msgid "Added {}. Good luck!"
+msgstr "‏أضفت {}. بالتوفيق!"
+
+msgid "{} is off the calendar"
+msgstr "‏شلت {} من التقويم"
+
 msgid "{} is back on"
 msgstr "‏{} رجعت"
 
@@ -471,6 +558,51 @@ msgstr "‏انتبه: {} متعارضة مع {}"
 msgid "Double-booked! {} and {} overlap"
 msgstr "‏حجز مزدوج! {} و {} متداخلين"
 
+msgid "Time"
+msgstr "‏الوقت"
+
+msgid "New event"
+msgstr "‏موعد جديد"
+
+msgid "Edit event"
+msgstr "‏تعديل الموعد"
+
+msgid "e.g. Eid break"
+msgstr "‏مثلاً: إجازة العيد"
+
+msgid "Course"
+msgstr "‏المادة"
+
+msgid "Add a course first, then its quizzes and exams."
+msgstr "‏أضف مادة أول، وبعدها كويزاتها واختباراتها."
+
+msgid "First day"
+msgstr "‏أول يوم"
+
+msgid "Last day"
+msgstr "‏آخر يوم"
+
+msgid "Date"
+msgstr "‏التاريخ"
+
+msgid "Room"
+msgstr "‏القاعة"
+
+msgid "Time · during your class"
+msgstr "‏الوقت · في وقت محاضرتك"
+
+msgid "Not known yet"
+msgstr "‏ما ينعرف للحين"
+
+msgid "Remind me (days before: at 8 in the evening)"
+msgstr "‏ذكّرني (تذكير الأيام يجيك الساعة 8 مساءً)"
+
+msgid "Classes on these days are hidden, and their reminders stay quiet."
+msgstr "‏محاضرات هالأيام تختفي، وتنبيهاتها تسكت."
+
+msgid "Pick the course it's for."
+msgstr "‏اختر المادة أول."
+
 msgid "Learning a new language… be right back!"
 msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
 
@@ -489,6 +621,9 @@ msgstr "‏قرّبنا… بس نمطّط الحروف شوي."
 msgid "Schedule"
 msgstr "‏الجدول"
 
+msgid "Calendar"
+msgstr "‏التقويم"
+
 msgid "Hide the side panel"
 msgstr "‏إخفاء اللوحة الجانبية"
 
@@ -504,8 +639,26 @@ msgstr "‏ما فيه شي تتراجع عنه"
 msgid "Settings"
 msgstr "‏الإعدادات"
 
-msgid "Today"
-msgstr "‏اليوم"
+msgid "Back to this week"
+msgstr "‏ارجع لهالأسبوع"
+
+msgid "Next week"
+msgstr "‏الأسبوع الجاي"
+
+msgid "Last week"
+msgstr "‏الأسبوع الماضي"
+
+msgid "In two weeks"
+msgstr "‏بعد أسبوعين"
+
+msgid "Two weeks ago"
+msgstr "‏قبل أسبوعين"
+
+msgid "In {} weeks"
+msgstr "‏بعد {} أسابيع"
+
+msgid "{} weeks ago"
+msgstr "‏قبل {} أسابيع"
 
 msgid "{n} class left today"
 msgid_plural "{n} classes left today"
@@ -527,6 +680,18 @@ msgstr "‏اليوم اللي قبله"
 
 msgid "Dismiss"
 msgstr "‏إخفاء"
+
+msgid "Add dates"
+msgstr "‏أضف التواريخ"
+
+msgid "When does the semester end? Tell me, or I'll wake you up for class in summer too."
+msgstr "‏متى يخلص الفصل؟ علّمني، وإلا بصحّيك للمحاضرات حتى في الصيف."
+
+msgid "Add your semester's dates, so I don't bother you on your break."
+msgstr "‏أضف تواريخ الفصل، عشان ما أزعجك في إجازتك."
+
+msgid "Psst: with the semester's dates I'll leave you alone in the holidays."
+msgstr "‏بيني وبينك: إذا عرفت تواريخ الفصل بتركك مرتاح في الإجازة."
 
 msgid "Your week is empty"
 msgstr "‏جدولك فاضي"
@@ -744,9 +909,6 @@ msgstr "‏تلقائي"
 msgid "SEMESTERS"
 msgstr "‏الفصول الدراسية"
 
-msgid "Rename"
-msgstr "‏تغيير الاسم"
-
 msgid "New"
 msgstr "‏جديد"
 
@@ -818,9 +980,6 @@ msgstr "‏أسبوع"
 
 msgid "Day"
 msgstr "‏يوم"
-
-msgid "Tomorrow"
-msgstr "‏بكرة"
 
 msgid "{} h"
 msgstr "‏{} ساعة"
@@ -909,9 +1068,6 @@ msgstr "‏الساعات"
 msgid "Total credit hours"
 msgstr "‏مجموع الساعات"
 
-msgid "Cancelled"
-msgstr "‏ملغية"
-
 msgid "{} min left"
 msgstr "‏باقي {} دقيقة"
 
@@ -972,6 +1128,87 @@ msgstr "‏الجمعة"
 msgid "Saturday"
 msgstr "‏السبت"
 
+msgid "Quiz"
+msgstr "‏كويز"
+
+msgid "Midterm"
+msgstr "‏اختبار نصفي"
+
+msgid "Final"
+msgstr "‏اختبار نهائي"
+
+msgid "Holiday"
+msgstr "‏إجازة"
+
+msgid "quiz"
+msgstr "‏كويز"
+
+msgid "midterm"
+msgstr "‏اختبار نصفي"
+
+msgid "final"
+msgstr "‏اختبار نهائي"
+
+msgid "{} today"
+msgstr "‏{} اليوم"
+
+msgid "{} tomorrow"
+msgstr "‏{} بكرة"
+
+msgid "{} in two days"
+msgstr "‏{} بعد يومين"
+
+msgid "{} in {} days"
+msgstr "‏{} بعد {} أيام"
+
+msgid "A week before"
+msgstr "‏قبلها بأسبوع"
+
+msgid "3 days before"
+msgstr "‏قبلها بـ 3 أيام"
+
+msgid "Evening before"
+msgstr "‏ليلتها"
+
+msgid "1 hour before"
+msgstr "‏قبلها بساعة"
+
+msgid "10 min before"
+msgstr "‏قبلها بـ 10 دقايق"
+
+msgid "Not started yet"
+msgstr "‏ما بدأ الفصل"
+
+msgid "Semester's over"
+msgstr "‏خلص الفصل"
+
+msgid "No classes, no reminders. Go back to sleep."
+msgstr "‏لا محاضرات ولا تنبيهات. كمّل نومك."
+
+msgid "The timetable is on holiday too."
+msgstr "‏حتى الجدول مأجّز."
+
+msgid "Nothing to attend. Your bed misses you already."
+msgstr "‏ما عندك شي تحضره. سريرك مشتاق لك."
+
+msgid "The semester hasn't started. Enjoy the calm."
+msgstr "‏الفصل ما بدأ للحين. استمتع بالهدوء."
+
+msgid "No classes yet. Sharpen your pencils, slowly."
+msgstr "‏ما فيه محاضرات للحين. جهّز أقلامك على مهلك."
+
+msgid "Still on break. I'm not waking anyone up."
+msgstr "‏باقي إجازة. ما راح أصحّي أحد."
+
+msgid "The semester is over. You made it!"
+msgstr "‏خلص الفصل. كفو عليك!"
+
+msgid "No more classes. Go outside, it's nice there."
+msgstr "‏خلاص ما فيه محاضرات. اطلع غيّر جو."
+
+msgid "All done here. See you next semester!"
+msgstr "‏خلصنا هنا. نشوفك الفصل الجاي!"
+
 msgid "CRN {}"
 msgstr "‏الرقم المرجعي {}"
 
@@ -980,6 +1217,36 @@ msgstr "‏الشعبة {}"
 
 msgid "{} credit hours"
 msgstr "‏الساعات: {}"
+
+msgid "{} in {} min. Deep breath!"
+msgstr "‏{} بعد {} دقيقة. خذ نفس عميق!"
+
+msgid "{} in {} min. You've got this!"
+msgstr "‏{} بعد {} دقيقة. أنت قدها!"
+
+msgid "{} in {} min. Got your pen?"
+msgstr "‏{} بعد {} دقيقة. معك قلم؟"
+
+msgid "{} today. Good luck!"
+msgstr "‏{} اليوم. بالتوفيق!"
+
+msgid "{} is today. You've got this!"
+msgstr "‏اليوم {}. أنت قدها!"
+
+msgid "{} tomorrow. One last look at your notes?"
+msgstr "‏{} بكرة. وش رايك تراجع مراجعة أخيرة؟"
+
+msgid "{} tomorrow. Sleep early tonight!"
+msgstr "‏{} بكرة. نام بدري الليلة!"
+
+msgid "Tomorrow: {}. You know this stuff."
+msgstr "‏بكرة {}. وأنت فاهم المادة."
+
+msgid "{} in {} days. Start early, thank yourself later."
+msgstr "‏{} بعد {} أيام. ابدأ بدري وبتشكر نفسك."
+
+msgid "{} in {} days. The books are looking at you."
+msgstr "‏{} بعد {} أيام. الكتب تناظرك."
 
 msgid "{} has already started"
 msgstr "‏{} بدأت خلاص"
@@ -1037,9 +1304,6 @@ msgstr "‏اضغط للتفاصيل · اضغط مطوّل للنقل"
 
 msgid "No classes on this day. Enjoy it!"
 msgstr "‏ما عندك محاضرات هاليوم. استانس!"
-
-msgid "Free day! Nothing on the schedule."
-msgstr "‏يوم فاضي! جدولك فاضي."
 
 msgid "Nothing here. Your time is yours."
 msgstr "‏ما فيه شي. وقتك لك."

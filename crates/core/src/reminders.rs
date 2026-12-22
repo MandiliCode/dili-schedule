@@ -1,39 +1,38 @@
 //! Which "class soon" reminders are due right now.
 
-use crate::{Block, Schedule, TimeOfDay, Weekday};
+use jiff::civil::Date;
+
+use crate::{Block, DAY, Schedule, TimeOfDay, days_after};
 
 /// A class that should be announced now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DueReminder {
     pub block: Block,
+    /// The day it starts: today, or tomorrow for a class just after midnight.
+    pub date: Date,
     /// The reminder setting that made it due (minutes before class).
     pub lead: u16,
     /// Minutes until the class starts (0 = starting now).
     pub minutes_to_start: u16,
 }
 
-/// Classes today that start within one of their reminder lead times.
+/// Classes that start within one of their reminder lead times.
 ///
 /// A course uses its own `reminders` if set, otherwise `defaults`. When several
 /// lead times of one class are due at once (e.g. the app was just opened), only
 /// the closest one is returned, so the student gets one notification, not three.
-pub fn due_reminders(schedule: &Schedule, today: Weekday, now: TimeOfDay, defaults: &[u16]) -> Vec<DueReminder> {
-    if !schedule.week.contains(&today) {
-        return Vec::new();
-    }
-    schedule
-        .blocks()
-        .into_iter()
-        .filter(|b| b.day == today && b.start >= now)
-        .filter_map(|block| {
+pub fn due_reminders(schedule: &Schedule, today: Date, now: TimeOfDay, defaults: &[u16]) -> Vec<DueReminder> {
+    let tomorrow = days_after(today, 1);
+    let on = |date: Date, ahead: u16| schedule.classes_on(date).into_iter().map(move |b| (b, date, ahead));
+    on(today, 0)
+        .filter(|(b, ..)| b.start >= now)
+        .chain(on(tomorrow, DAY))
+        .filter_map(|(block, date, ahead)| {
             let course = &schedule.courses[block.course];
             let leads = course.reminders.as_deref().unwrap_or(defaults);
-            let minutes_to_start = block.start.minutes() - now.minutes();
-            leads.iter().copied().filter(|&lead| lead > 0 && minutes_to_start <= lead).min().map(|lead| DueReminder {
-                block,
-                lead,
-                minutes_to_start,
-            })
+            let minutes_to_start = block.start.minutes() + ahead - now.minutes();
+            let lead = leads.iter().copied().filter(|&lead| lead > 0 && minutes_to_start <= lead).min()?;
+            Some(DueReminder { block, date, lead, minutes_to_start })
         })
         .collect()
 }
@@ -41,7 +40,7 @@ pub fn due_reminders(schedule: &Schedule, today: Weekday, now: TimeOfDay, defaul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Course, CourseColor, Meeting};
+    use crate::{Course, CourseColor, Meeting, Weekday};
     use Weekday::*;
 
     fn t(s: &str) -> TimeOfDay {
@@ -73,13 +72,17 @@ mod tests {
                 course("B", "11:00", Some(vec![30])),
                 course("C", "10:05", Some(vec![])),
             ],
-            cancelled: Vec::new(),
+            ..Default::default()
         }
+    }
+
+    fn on(day: i8) -> Date {
+        jiff::civil::date(2026, 12, day) // the 13th is a Sunday
     }
 
     fn due(now: &str, defaults: &[u16]) -> Vec<(String, u16, u16)> {
         let s = schedule();
-        due_reminders(&s, Sun, t(now), defaults)
+        due_reminders(&s, on(13), t(now), defaults)
             .into_iter()
             .map(|d| (s.courses[d.block.course].code.clone(), d.lead, d.minutes_to_start))
             .collect()
@@ -107,7 +110,18 @@ mod tests {
 
     #[test]
     fn nothing_on_days_off() {
-        assert!(due_reminders(&schedule(), Fri, t("09:55"), &[10]).is_empty());
-        assert!(due_reminders(&schedule(), Mon, t("09:55"), &[10]).is_empty());
+        assert!(due_reminders(&schedule(), on(18), t("09:55"), &[10]).is_empty());
+        assert!(due_reminders(&schedule(), on(14), t("09:55"), &[10]).is_empty());
+    }
+
+    #[test]
+    fn a_class_just_after_midnight_reminds_the_evening_before() {
+        let mut s = schedule();
+        s.courses = vec![course("N", "00:10", None)]; // Sunday and Tuesday
+        s.courses[0].meetings[0].end = t("01:00");
+        assert!(due_reminders(&s, on(14), t("23:59"), &[10]).is_empty());
+        let due = due_reminders(&s, on(14), t("23:50"), &[30]);
+        assert_eq!((due[0].minutes_to_start, due[0].date), (20, on(15)));
+        assert!(due_reminders(&s, on(13), t("23:50"), &[30]).is_empty());
     }
 }

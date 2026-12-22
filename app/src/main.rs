@@ -5,6 +5,7 @@ mod colors;
 mod controller;
 mod editor;
 mod emoji_list;
+mod events;
 mod phrases;
 mod reminders;
 mod sound;
@@ -53,6 +54,14 @@ struct Options {
     reduce_motion: bool,
     /// Show an "are you sure?" dialog: semester, sample, clear, zero or unsaved (screenshots).
     confirm: Option<String>,
+    /// Open the calendar.
+    calendar: bool,
+    /// Open the event editor: `Some(None)` for a new one, `Some(Some(i))` for event i.
+    event: Option<Option<usize>>,
+    /// Put another week on the timetable, e.g. `--week 1` for the next one.
+    week: Option<i64>,
+    /// Open the semester window.
+    semester: bool,
     /// Play a class moment for course 0 after a moment: start, end or last (screenshots).
     moment: Option<String>,
 }
@@ -74,6 +83,11 @@ fn parse_options() -> Result<Options, String> {
             "--delete-course" => o.delete_course = Some(value()?.parse().map_err(|_| "bad --delete-course")?),
             "--welcome-step" => o.welcome_step = Some(value()?.parse().map_err(|_| "bad --welcome-step")?),
             "--day-view" => o.day_view = true,
+            "--calendar" => o.calendar = true,
+            "--new-event" => o.event = Some(None),
+            "--edit-event" => o.event = Some(Some(value()?.parse().map_err(|_| "bad --edit-event")?)),
+            "--week" => o.week = Some(value()?.parse().map_err(|_| "bad --week")?),
+            "--semester" => o.semester = true,
             "--reduce-motion" => o.reduce_motion = true,
             "--confirm" => o.confirm = Some(value()?),
             "--moment" => o.moment = Some(value()?),
@@ -187,6 +201,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if options.day_view {
         app.invoke_open_day_view();
+    }
+    if let Some(shift) = options.week {
+        controller.show_week_now(shift);
+    }
+    if options.calendar {
+        app.invoke_open_calendar();
+    }
+    if let Some(event) = options.event {
+        controller.open_event_for(event);
+    }
+    if options.semester {
+        let name = app.get_semesters().row_data(app.get_active_semester() as usize).map(|s| s.name).unwrap_or_default();
+        ui.global::<NameDialog>().invoke_show(true, name);
     }
     let _moment_timer = match options.moment.as_deref() {
         None => None,

@@ -31,7 +31,7 @@ export struct BlockView {
     meeting: int,     // index into that course's meetings
     column: int,      // index into App.week
     start: int,       // minutes since midnight
-    end: int,
+    end: int,         // past 24:00 (1440) when the class ends on the next day
     time: string,         // "11:00 AM – 12:15 PM" (Day view, popup)
     time-short: string,   // "11:00–12:15", without AM/PM (week blocks)
     start-short: string,  // "11:00" (narrow week columns)
@@ -39,6 +39,55 @@ export struct BlockView {
     clash: bool,
     hidden: bool,     // a hidden course, shown faded (tap only)
     cancelled: bool,  // called off this week: faded with a "Cancelled" badge (tap only)
+    exam: int,        // a quiz or exam of this course during this class: 1 quiz, 2 midterm, 3 final; 0 none
+}
+
+// A quiz, an exam or a holiday.
+export struct EventView {
+    kind: int,         // 0 quiz, 1 midterm, 2 final, 3 holiday
+    course: int,       // index into App.courses, -1 for a holiday (or a course that's gone)
+    color: int,        // the course's colour
+    code: string,
+    name: string,      // the course's name
+    title: string,     // a holiday's own name, may be empty
+    time: string,      // "7:00 PM", "" while it isn't known
+    time-short: string,  // "7:00"
+    date: string,      // "24 December", or a holiday's "29 – 31 December"
+    room: string,
+    offset: int,       // days from today
+    past: bool,        // over (or started)
+    leads: [bool],     // which of the 5 reminder choices are on (see Words.lead)
+}
+
+// One day on the calendar's month page.
+export struct CalendarCell {
+    number: string,
+    outside: bool,     // belongs to the month before or after
+    today: bool,
+    past: bool,
+    free: bool,        // not a study day (weekend)
+    dots: [int],       // colours of the day's classes
+    events: [int],     // quizzes and exams, indices into App.events
+    holiday: int,      // index into App.events, -1 for none
+    holiday-start: bool,  // the holiday's first and last day (its bar is rounded there)
+    holiday-end: bool,
+}
+
+// A class in the calendar's side panel.
+export struct AgendaItem {
+    course: int,
+    time: string,
+    cancelled: bool,
+}
+
+// The date chosen on the calendar.
+export struct CalendarDay {
+    weekday: int,
+    title: string,     // "24 December"
+    offset: int,       // days from today
+    off: int,          // see DayInfo
+    events: [int],     // holidays too
+    classes: [AgendaItem],
 }
 
 // One column of the week as it is shown now (the current study week, or the next
@@ -48,9 +97,13 @@ export struct DayInfo {
     number: string,   // day of the month, formatted ("15" or "١٥")
     date: string,     // "15 December 2026"
     state: int,       // -1 already past, 0 today, 1 still to come
+    offset: int,      // days from today
     column: int,      // column in `week`, -1 for a day that isn't a study day
     blocks: [int],    // indices into App.blocks, by start time (hidden courses included)
     agenda: [int],    // the same without hidden courses
+    events: [int],    // quizzes and exams, indices into App.events
+    off: int,         // no classes: 1 holiday, 2 before the semester, 3 after it; 0 = a normal day
+    holiday: string,  // the holiday's name, may be empty
 }
 
 // What the status card says:
@@ -58,11 +111,12 @@ export struct DayInfo {
 // next-today   between classes, more later today
 // done-today   today's classes are over
 // day-off      no classes today at all
-export enum StatusKind { empty, now, next-today, done-today, day-off }
+// on-break     a holiday, or outside the semester's dates
+export enum StatusKind { empty, now, next-today, done-today, day-off, on-break }
 
 export struct StatusView {
     kind: StatusKind,
-    course: int,          // the running class, or the next one
+    course: int,          // the running class, or the next one (-1: none ahead)
     minutes-left: string, // now: until it ends
     start: string,
     end: string,
@@ -77,6 +131,9 @@ export struct StatusView {
     room: string,         // of the running or next class
     progress: float,      // now: share of the class that has passed, 0–1
     percent: string,      // now: the same as "27%"
+    date: string,         // the next class's date ("3 January") when it's more than a week away
+    off: int,             // on-break: why (see DayInfo)
+    holiday: string,      // on-break: the holiday's name, may be empty
 }
 
 export struct LeadView {
@@ -88,13 +145,14 @@ export struct LeadView {
 export struct SemesterView {
     name: string,
     courses: int,
+    dates: string,    // "30 August – 31 December", "" without dates
 }
 
 // Short messages at the bottom of the window ("Deleted CS 201 · Undo").
 // The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
 export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
 
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted }
 
 export struct LanguageView {
     code: string,
@@ -122,12 +180,44 @@ export global App {
     in property <int> today-left;        // classes today not finished yet
     in property <string> today-free;     // when today's last class ends
     in property <int> now-minutes;
+    // Where the "now" line is: a column of the week on screen (-1: not on it) and minutes since
+    // that day's midnight. While a class runs past midnight it stays in yesterday's column,
+    // past 24:00.
+    in property <int> now-column: -1;
+    in property <int> now-line;
     in property <string> now-text;      // "11:20 AM"
     in property <string> now-short;     // "11:20", for the pill on the hour axis
     in property <StatusView> status;
     in property <[DayInfo]> days;        // one per column of `week`
     in property <[DayInfo]> window;      // the Day view's 7 days (Sun–Thu week: Friday … Thursday)
-    in property <int> today-slot;        // today's position in `window`
+    in property <int> today-slot;        // today's position in `window`, -1 in another week
+    in property <int> default-slot;      // the day the Day view opens on (today, when it's there)
+
+    // ----- Other weeks (opened from the calendar) -----
+    in property <int> week-shift;        // 0 = the current week, 1 = the next one, …
+    out property <bool> look-only: week-shift != 0;  // classes there can't be dragged or cancelled
+    in property <string> week-range;     // "3 – 7 January"
+
+    // ----- Quizzes, exams and holidays -----
+    in property <[EventView]> events;
+    in property <int> next-exam: -1;     // the next one within 7 days (index into `events`), -1 = none
+    in property <bool> week-events;      // the week on screen has quizzes or exams
+    in property <int> week-off;          // every day of the week on screen is off: why (see DayInfo)
+    in property <string> week-holiday;
+
+    // ----- The calendar -----
+    in-out property <bool> calendar-open;
+    in property <int> month;             // 1–12, with its name and year below
+    in property <string> month-name;
+    in property <string> month-year;
+    in property <int> month-turn;        // counts up on every month change, `month-forward` says which way
+    in property <bool> month-forward;
+    in property <[int]> month-weekdays;  // the columns' weekdays, first column first
+    in property <[CalendarCell]> month-cells;
+    in property <int> month-picked: -1;  // position in `month-cells`, -1 when it's on another page
+    in property <CalendarDay> picked-day;
+
+    in property <bool> dates-tip;        // suggest adding the semester's dates (shown once)
     in property <string> total-units;   // sum of all courses' units, "" if none have units
 
     // ----- Settings -----
@@ -167,7 +257,7 @@ export global App {
     out property <bool> show-day: view-day || compact;
     // The day shown in the Day view: a position in `window`, or -1 for today.
     in-out property <int> day-pick: -1;
-    out property <int> day-slot: day-pick >= 0 ? day-pick : today-slot;
+    out property <int> day-slot: day-pick >= 0 ? day-pick : default-slot;
     // Its column in the week; -1 on a day that isn't a study day.
     out property <int> day-column: day-slot < window.length ? window[day-slot].column : -1;
     in-out property <bool> sidebar-open; // narrow windows: the sidebar slid in over the timetable
@@ -190,13 +280,20 @@ export global App {
         day-pick = -1;
         view-day = true;
     }
+    // Back to the timetable on the current week.
+    public function open-schedule() {
+        calendar-open = false;
+        if week-shift != 0 {
+            current-week();
+        }
+    }
     public function open-week-view() {
         view-day = false;
     }
     // Step through the Day view's seven days; stops at both ends.
     public function step-day(delta: int) {
         let slot = clamp(day-slot + delta, 0, max(0, window.length - 1));
-        day-pick = slot == today-slot ? -1 : slot;
+        day-pick = slot == default-slot ? -1 : slot;
     }
 
     // Where the popup points: the tapped block or chip, in window coordinates.
@@ -253,6 +350,7 @@ export global App {
     in property <string> toast-subject;  // e.g. the course code
     in property <string> toast-subject-2;  // clash: the other course's code
     in property <int> toast-day;         // cancelled-day: the weekday (0 = Sunday)
+    in property <int> toast-count;       // counts up with every message (restarts its countdown)
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;         // the toast offers Undo
     in property <bool> undo-available;   // anything to undo at all (nav bar button)
@@ -337,6 +435,18 @@ export global App {
     callback set-close-to-tray(bool);
     callback set-start-with-windows(bool);
 
+    // Calendar and events
+    callback open-calendar();
+    callback step-month(int);
+    callback pick-date(int /* position in month-cells */);
+    callback move-date(int /* days */);
+    callback calendar-today();
+    callback open-picked-date();         // shows the chosen date in the timetable
+    callback current-week();             // the timetable goes back to the current week
+    callback new-event();                // on the date chosen on the calendar
+    callback edit-event(int);
+    callback finish-dates-tip(bool /* add them now */);
+
     // Semesters
     callback switch-semester(int);
     callback delete-semester(int);
@@ -380,6 +490,58 @@ export global Words {
         return s.to-uppercase();
     }
 
+    // 0 quiz, 1 midterm, 2 final, 3 holiday.
+    public pure function event-kind(kind: int) -> string {
+        if kind == 0 { return @tr("Quiz"); }
+        if kind == 1 { return @tr("Midterm"); }
+        if kind == 2 { return @tr("Final"); }
+        return @tr("Holiday");
+    }
+    // The same inside a sentence.
+    public pure function event-word(kind: int) -> string {
+        if kind == 0 { return @tr("quiz"); }
+        if kind == 1 { return @tr("midterm"); }
+        return @tr("final");
+    }
+    // "quiz tomorrow", "midterm in 3 days".
+    public pure function countdown(kind: int, days: int) -> string {
+        if days <= 0 { return @tr("{} today", event-word(kind)); }
+        if days == 1 { return @tr("{} tomorrow", event-word(kind)); }
+        if days == 2 { return @tr("{} in two days", event-word(kind)); }
+        return @tr("{} in {} days", event-word(kind), App.format-number(days));
+    }
+    // The reminder choices of quizzes and exams, earliest first.
+    public pure function lead(i: int) -> string {
+        if i == 0 { return @tr("A week before"); }
+        if i == 1 { return @tr("3 days before"); }
+        if i == 2 { return @tr("Evening before"); }
+        if i == 3 { return @tr("1 hour before"); }
+        return @tr("10 min before");
+    }
+    public pure function leads(e: EventView) -> string {
+        return join(join(join(join(e.leads[0] ? lead(0) : "", e.leads[1] ? lead(1) : ""), e.leads[2] ? lead(2) : ""),
+            e.leads[3] ? lead(3) : ""), e.leads[4] ? lead(4) : "");
+    }
+    // A day without classes: the holiday's name, or what's going on.
+    public pure function day-off-name(off: int, holiday: string) -> string {
+        if off == 1 { return holiday != "" ? holiday : @tr("Holiday"); }
+        if off == 2 { return @tr("Not started yet"); }
+        return @tr("Semester's over");
+    }
+    // …and a friendly line about it.
+    public pure function day-off-line(off: int, v: int) -> string {
+        if off == 1 {
+            return [@tr("No classes, no reminders. Go back to sleep."), @tr("The timetable is on holiday too."),
+                @tr("Nothing to attend. Your bed misses you already.")][Math.mod(v, 3)];
+        }
+        if off == 2 {
+            return [@tr("The semester hasn't started. Enjoy the calm."), @tr("No classes yet. Sharpen your pencils, slowly."),
+                @tr("Still on break. I'm not waking anyone up.")][Math.mod(v, 3)];
+        }
+        return [@tr("The semester is over. You made it!"), @tr("No more classes. Go outside, it's nice there."),
+            @tr("All done here. See you next semester!")][Math.mod(v, 3)];
+    }
+
     public pure function join(a: string, b: string) -> string {
         if a == "" { return b; }
         if b == "" { return a; }
@@ -400,6 +562,25 @@ export global Messages {
         if days-ahead == 0 { return @tr("Today"); }
         if days-ahead == 1 { return @tr("Tomorrow"); }
         return Days.long(weekday);
+    }
+
+    /// A quiz or exam reminder's title. `days` is how far away it is; on the day itself,
+    /// `minutes` is how long until it starts (-1 when the time isn't known).
+    public pure function event-title(code: string, kind: int, days: int, minutes: int, minutes-text: string, variant: int) -> string {
+        let what = code + " " + Words.event-word(kind);
+        if days <= 0 && minutes >= 0 && minutes <= 90 {
+            return [@tr("{} in {} min. Deep breath!", what, minutes-text), @tr("{} in {} min. You've got this!", what, minutes-text),
+                @tr("{} in {} min. Got your pen?", what, minutes-text)][Math.mod(variant, 3)];
+        }
+        if days <= 0 {
+            return [@tr("{} today. Good luck!", what), @tr("{} is today. You've got this!", what)][Math.mod(variant, 2)];
+        }
+        if days == 1 {
+            return [@tr("{} tomorrow. One last look at your notes?", what), @tr("{} tomorrow. Sleep early tonight!", what),
+                @tr("Tomorrow: {}. You know this stuff.", what)][Math.mod(variant, 3)];
+        }
+        return [@tr("{} in {} days. Start early, thank yourself later.", what, App.format-number(days)),
+            @tr("{} in {} days. The books are looking at you.", what, App.format-number(days))][Math.mod(variant, 2)];
     }
 
     /// The notification's title. `minutes` < 0 means the class already started (after a snooze).
@@ -449,6 +630,9 @@ export global Messages {
         if st.kind == StatusKind.now {
             return @tr("Now: {} · ends at {}", code, st.end);
         }
-        return @tr("Next: {} · {} at {}", code, when(st.days-ahead, st.weekday), st.start);
+        if st.course < 0 {
+            return Words.day-off-name(st.off, st.holiday);
+        }
+        return @tr("Next: {} · {} at {}", code, st.date != "" ? st.date : when(st.days-ahead, st.weekday), st.start);
     }
 }

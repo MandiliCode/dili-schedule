@@ -7,6 +7,7 @@ import { Theme } from "theme.slint";
 import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
 import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
+import { CalendarSide } from "calendar.slint";
 
 // ----- Week / Day switch -----
 
@@ -108,11 +109,13 @@ component RestTile inherits Rectangle {
 export component NowCard inherits Rectangle {
     property <StatusView> st: App.status;
     property <bool> live: st.kind == StatusKind.now;
-    property <bool> resting: st.kind == StatusKind.done-today || st.kind == StatusKind.day-off;
+    property <bool> on-break: st.kind == StatusKind.on-break;
+    property <bool> resting: st.kind == StatusKind.done-today || st.kind == StatusKind.day-off || on-break;
     property <int> v: st.variant;
     property <CourseView> course: App.courses[st.course];
     property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
-    property <string> when: st.days-ahead == 0 ? @tr("Today")
+    property <string> when: st.date != "" ? st.date
+        : st.days-ahead == 0 ? @tr("Today")
         : st.days-ahead == 1 ? @tr("Tomorrow")
         : Days.long(st.weekday);
     property <string> until: Math.mod(st.until-total, 60) == 0 && st.until-total >= 60 ? @tr("{} h", st.until-hours)
@@ -125,7 +128,8 @@ export component NowCard inherits Rectangle {
         : st.until-total <= 15
         ? [@tr("Starts in {} min. Time to head over!", st.until-minutes), @tr("Only {} min to go. Grab your things!", st.until-minutes)][Math.mod(v, 2)]
         : (st.room != "" ? @tr("Room {} · starts {}", st.room, st.start) : @tr("Starts {}", st.start));
-    property <string> rest-title: st.kind == StatusKind.done-today
+    property <string> rest-title: on-break ? Words.day-off-line(st.off, v)
+        : st.kind == StatusKind.done-today
         ? [@tr("That's it for today!"), @tr("All done for today. Nice work!"), @tr("Classes are over. Time to rest."), @tr("You're free for the rest of the day.")][Math.mod(v, 4)]
         : [@tr("No classes today. Enjoy your day!"), @tr("Day off! Recharge a bit."), @tr("Nothing on today. Your time is yours.")][Math.mod(v, 3)];
 
@@ -143,6 +147,9 @@ export component NowCard inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
+            if root.st.course < 0 {
+                return;
+            }
             App.show-course(root.st.course, -1, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
         }
     }
@@ -155,21 +162,21 @@ export component NowCard inherits Rectangle {
         // Done for today / day off: an ink tile and a friendly line.
         if root.resting: HorizontalLayout {
             spacing: 14px;
-            if !Theme.rtl: RestTile { day-off: root.st.kind == StatusKind.day-off; }
+            if !Theme.rtl: RestTile { day-off: root.st.kind != StatusKind.done-today; }
             VerticalLayout {
                 alignment: center;
                 spacing: 3px;
                 horizontal-stretch: 1;
                 Text { text: root.rest-title; color: Theme.text; font-size: 16px; font-weight: 700; wrap: word-wrap; horizontal-alignment: root.align; }
                 Text {
-                    text: @tr("Next class: {} · {} at {}", root.course.code, root.when, root.st.start);
+                    text: root.st.course < 0 ? Words.day-off-name(root.st.off, root.st.holiday) : @tr("Next class: {} · {} at {}", root.course.code, root.when, root.st.start);
                     color: Theme.text-2;
                     font-size: 12.5px;
                     wrap: word-wrap;
                     horizontal-alignment: root.align;
                 }
             }
-            if Theme.rtl: RestTile { day-off: root.st.kind == StatusKind.day-off; }
+            if Theme.rtl: RestTile { day-off: root.st.kind != StatusKind.done-today; }
         }
 
         // Label and the time now.
@@ -500,7 +507,7 @@ component StripDay inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.day-pick = root.slot == App.today-slot ? -1 : root.slot; }
+        clicked => { App.day-pick = root.slot == App.default-slot ? -1 : root.slot; }
     }
     VerticalLayout {
         alignment: center;
@@ -607,16 +614,17 @@ export component DayStrip inherits Rectangle {
 
 component AgendaRow inherits Rectangle {
     in property <int> block-index;
-    in property <int> state;   // the day's state: -1 past, 0 today, 1 coming
+    in property <int> offset;  // the day: 0 = today, -1 = yesterday, …
+    property <int> since: App.now-minutes - offset * 24 * 60;
     property <BlockView> b: App.blocks[block-index];
     property <CourseView> c: App.courses[b.course];
-    property <bool> done: !b.cancelled && (state < 0 || (state == 0 && b.end <= App.now-minutes));
-    property <bool> live: !b.cancelled && state == 0 && b.start <= App.now-minutes && App.now-minutes < b.end;
-    property <int> until: b.start - App.now-minutes;
+    property <bool> done: !b.cancelled && b.end <= since;
+    property <bool> live: !b.cancelled && b.start <= since && since < b.end;
+    property <int> until: b.start - since;
     property <string> tag: b.cancelled ? @tr("Cancelled")
-        : live ? @tr("{} min left", App.format-number(b.end - App.now-minutes))
+        : live ? @tr("{} min left", App.format-number(b.end - since))
         : done ? @tr("Done")
-        : state == 0 ? @tr("in {}", until < 60 ? @tr("{} min", App.format-number(until))
+        : offset == 0 ? @tr("in {}", until < 60 ? @tr("{} min", App.format-number(until))
             : Math.mod(until, 60) == 0 ? @tr("{} h", App.format-number(floor(until / 60)))
             : @tr("{} h {} min", App.format-number(floor(until / 60)), App.format-number(Math.mod(until, 60))))
         : "";
@@ -678,7 +686,7 @@ export component DayAgenda inherits VerticalLayout {
     property <int> slot: App.day-slot;
     property <bool> has-day: slot < App.window.length;
     property <int> count: has-day ? App.window[slot].agenda.length : 0;
-    property <bool> is-today: App.day-pick < 0;
+    property <bool> is-today: slot == App.today-slot;
     spacing: 4px;
 
     Caps {
@@ -696,7 +704,7 @@ export component DayAgenda inherits VerticalLayout {
             spacing: 2px;
             if root.has-day: VerticalLayout {
                 spacing: 2px;
-                for i in App.window[root.slot].agenda: AgendaRow { block-index: i; state: App.window[root.slot].state; }
+                for i in App.window[root.slot].agenda: AgendaRow { block-index: i; offset: App.window[root.slot].offset; }
             }
             if root.count == 0: Text {
                 text: @tr("Nothing on this day.");
@@ -743,12 +751,13 @@ export component Sidebar inherits Rectangle {
         padding-right: 20px;
         spacing: 22px;
 
-        if !App.compact: ViewSwitch { }
-        if !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
-        if !App.show-day && App.courses.length > 0: CourseList { vertical-stretch: 1; }
-        if !App.show-day && App.courses.length == 0: Rectangle { vertical-stretch: 1; }
-        if App.show-day && App.window.length > 0: DayStrip { }
-        if App.show-day: DayAgenda { vertical-stretch: 1; }
-        AddCourseButton { }
+        if App.calendar-open: CalendarSide { vertical-stretch: 1; }
+        if !App.calendar-open && !App.compact: ViewSwitch { }
+        if !App.calendar-open && !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
+        if !App.calendar-open && !App.show-day && App.courses.length > 0: CourseList { vertical-stretch: 1; }
+        if !App.calendar-open && !App.show-day && App.courses.length == 0: Rectangle { vertical-stretch: 1; }
+        if !App.calendar-open && App.show-day && App.window.length > 0: DayStrip { }
+        if !App.calendar-open && App.show-day: DayAgenda { vertical-stretch: 1; }
+        if !App.calendar-open: AddCourseButton { }
     }
 }

@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::{ScheduleError, TimeOfDay, Weekday};
+use crate::{Event, ScheduleError, TimeOfDay, Weekday};
 
 /// Every semester the student keeps, and which one is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,20 +83,32 @@ impl Default for Semester {
 pub struct Schedule {
     /// Days shown as columns, in order (for example Sun–Thu or Mon–Fri).
     pub week: Vec<Weekday>,
+    /// The first and the last day of classes, when the student set them: outside them there
+    /// are no classes and no reminders (exams after the last day still count).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<Date>,
     #[serde(default)]
     pub courses: Vec<Course>,
     /// Classes called off for one study week (see [`Cancelled`]). Only the current week's
     /// are kept; older ones are dropped by [`Schedule::prune_cancelled`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cancelled: Vec<Cancelled>,
+    /// Quizzes, exams and holidays, in date order (see [`Schedule::sort_events`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
 }
 
 impl Default for Schedule {
     fn default() -> Self {
         Schedule {
             week: vec![Weekday::Sun, Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu],
+            starts: None,
+            ends: None,
             courses: Vec::new(),
             cancelled: Vec::new(),
+            events: Vec::new(),
         }
     }
 }
@@ -121,7 +134,7 @@ impl Schedule {
                 if m.days.is_empty() {
                     errors.push(ScheduleError::NoDays { course: name() });
                 }
-                if m.end <= m.start {
+                if m.end == m.start {
                     errors.push(ScheduleError::EndBeforeStart { course: name(), start: m.start, end: m.end });
                 }
                 for &day in &m.days {
@@ -175,7 +188,8 @@ impl Course {
     }
 }
 
-/// One weekly time slot, repeated on each of `days`.
+/// One weekly time slot, repeated on each of `days`. An `end` earlier than `start` is on the
+/// next day (23:30–01:00).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meeting {
     pub days: Vec<Weekday>,
@@ -361,25 +375,11 @@ impl Schedule {
         true
     }
 
-    /// Drops cancellations of other weeks. Returns whether anything was dropped.
+    /// Drops cancellations of weeks before `week_of`. Returns whether anything was dropped.
     pub fn prune_cancelled(&mut self, week_of: &str) -> bool {
         let before = self.cancelled.len();
-        self.cancelled.retain(|c| c.week_of == week_of);
+        self.cancelled.retain(|c| c.week_of.as_str() >= week_of);
         self.cancelled.len() < before
-    }
-
-    /// The schedule as it really happens in the week of `week_of`: cancelled classes taken out
-    /// (for the Now card and reminders).
-    pub fn this_week(&self, week_of: &str) -> Schedule {
-        let mut s = self.clone();
-        for c in self.cancelled.iter().filter(|c| c.week_of == week_of) {
-            for course in s.courses.iter_mut().filter(|course| course.code == c.code) {
-                for m in course.meetings.iter_mut().filter(|m| m.start == c.start) {
-                    m.days.retain(|d| *d != c.day);
-                }
-            }
-        }
-        s
     }
 }
 
@@ -517,11 +517,14 @@ mod tests {
             meetings: vec![Meeting {
                 days: vec![Weekday::Fri],
                 start: "10:00".parse().unwrap(),
-                end: "09:00".parse().unwrap(),
+                end: "10:00".parse().unwrap(),
                 room: None,
             }],
         });
         assert_eq!(s.validate().len(), 2);
+        // An earlier end is on the next day.
+        s.courses[0].meetings[0].end = "09:00".parse().unwrap();
+        assert_eq!(s.validate().len(), 1);
     }
 
     fn plain(code: &str, color: CourseColor, hue: Option<u16>) -> Course {
@@ -570,9 +573,7 @@ mod tests {
         assert!(s.is_cancelled("CS 1", Weekday::Tue, nine, "2026-12-13"));
         assert!(!s.is_cancelled("CS 1", Weekday::Tue, nine, "2026-12-20"));
         // Only Tuesday is taken out that week; Sunday stays.
-        let week = s.this_week("2026-12-13");
-        assert_eq!(week.courses[0].meetings[0].days, vec![Weekday::Sun]);
-        assert_eq!(s.this_week("2026-12-20").courses[0].meetings[0].days, vec![Weekday::Sun, Weekday::Tue]);
+        assert!(!s.is_cancelled("CS 1", Weekday::Sun, nine, "2026-12-13"));
         // Saved and loaded again.
         let text = toml::to_string(&s).unwrap();
         assert!(text.contains("[[cancelled]]"));

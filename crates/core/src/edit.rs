@@ -12,7 +12,7 @@ pub enum CourseProblem {
     NoDays {
         meeting: usize,
     },
-    /// A class time that ends at or before its start.
+    /// A class time that ends exactly when it starts (an earlier end is on the next day).
     EndNotAfterStart {
         meeting: usize,
     },
@@ -32,7 +32,7 @@ impl Course {
             if m.days.is_empty() {
                 out.push(CourseProblem::NoDays { meeting });
             }
-            if m.end <= m.start {
+            if m.end == m.start {
                 out.push(CourseProblem::EndNotAfterStart { meeting });
             }
         }
@@ -74,7 +74,7 @@ impl Schedule {
         start: TimeOfDay,
         end: TimeOfDay,
     ) -> bool {
-        if end <= start || !self.week.contains(&to) {
+        if end == start || !self.week.contains(&to) {
             return false;
         }
         let week = self.week.clone();
@@ -118,7 +118,7 @@ mod tests {
     }
 
     fn schedule() -> Schedule {
-        Schedule { week: vec![Sun, Mon, Tue, Wed, Thu], courses: vec![course()], cancelled: Vec::new() }
+        Schedule { week: vec![Sun, Mon, Tue, Wed, Thu], courses: vec![course()], ..Default::default() }
     }
 
     #[test]
@@ -127,7 +127,7 @@ mod tests {
         assert!(c.problems("en").is_empty());
         c.code = " ".into();
         c.meetings[0].days.clear();
-        c.meetings[0].end = t("07:00");
+        c.meetings[0].end = t("08:00");
         assert_eq!(
             c.problems("en"),
             vec![
@@ -162,7 +162,7 @@ mod tests {
         let mut s = schedule();
         assert!(!s.move_class(0, 0, Mon, Sun, t("08:00"), t("08:50"))); // no class on Monday
         assert!(!s.move_class(0, 0, Sun, Fri, t("08:00"), t("08:50"))); // Friday isn't a study day
-        assert!(!s.move_class(0, 0, Sun, Sun, t("09:00"), t("08:00"))); // ends before it starts
+        assert!(!s.move_class(0, 0, Sun, Sun, t("09:00"), t("09:00"))); // no length
         assert_eq!(s, schedule());
     }
 

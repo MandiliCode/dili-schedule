@@ -1,0 +1,182 @@
+// The date picker: a month to choose a day from, and the button that opens it.
+// Used for events and for a semester's first and last day.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words } from "state.slint";
+import { Icon, Icons, Mono } from "widgets.slint";
+import { FloatingCard } from "dialog.slint";
+
+export struct DateCell {
+    number: string,
+    outside: bool,   // belongs to the month before or after
+    today: bool,
+    picked: bool,
+}
+
+export global DatePicker {
+    in-out property <bool> open;
+    // What the date is for: 0 an event's day, 1 a holiday's last day, 2 and 3 the semester's
+    // first and last day.
+    in-out property <int> target;
+    in property <string> month;       // "December 2026"
+    in property <[int]> weekdays;     // the columns' weekdays, first column first
+    in property <[DateCell]> cells;
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    callback begin(int /* target */);
+    callback step(int /* months */);
+    callback pick(int /* position in cells */);
+
+    public function show(what: int, x: length, y: length, w: length, h: length) {
+        target = what;
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        begin(what);
+        open = true;
+    }
+}
+
+// A date in a box; tap it to choose another one.
+export component DateField inherits Rectangle {
+    in property <int> target;
+    in property <string> text;
+    in property <string> weekday;
+    in property <bool> clearable;
+    callback cleared();
+    property <bool> active: DatePicker.open && DatePicker.target == target;
+    height: 40px;
+    min-width: 120px;
+    border-radius: 9px;
+    background: active ? Theme.surface : ta.has-hover ? Theme.field.mix(Theme.text, 0.96) : Theme.field;
+    border-width: active ? 1.5px : 1px;
+    border-color: active ? Theme.accent : Theme.line-strong;
+    animate border-color, background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: text == "" ? @tr("Choose a date") : text;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { DatePicker.show(root.target, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+    }
+    Icon {
+        x: Theme.rtl ? parent.width - self.width - 12px : 12px;
+        commands: Icons.calendar;
+        color: Theme.muted;
+        width: 15px;
+        height: 15px;
+    }
+    Text {
+        x: Theme.rtl ? (root.clearable && root.text != "" ? 34px : 10px) : 36px;
+        width: parent.width - 46px - (root.clearable && root.text != "" ? 24px : 0px);
+        text: root.text == "" ? @tr("Choose a date") : root.weekday == "" ? root.text : root.weekday + (Theme.rtl ? "، " : ", ") + root.text;
+        color: root.text == "" ? Theme.faint : Theme.text;
+        font-size: 13.5px;
+        overflow: elide;
+        horizontal-alignment: Theme.rtl ? right : left;
+        vertical-alignment: center;
+    }
+    if root.clearable && root.text != "": Rectangle {
+        x: Theme.rtl ? 6px : parent.width - self.width - 6px;
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: clear-ta.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: @tr("Clear the date");
+        Icon { commands: Icons.close; color: Theme.muted; width: 13px; height: 13px; stroke-width: 2px; }
+        clear-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.cleared(); }
+        }
+    }
+}
+
+component MonthStep inherits Rectangle {
+    in property <int> delta;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: delta < 0 ? @tr("Previous month") : @tr("Next month");
+    // Back points to where the past is: left, or right in Arabic.
+    Icon { commands: (root.delta < 0) != Theme.rtl ? Icons.back : Icons.forward; color: Theme.text-2; width: 15px; height: 15px; stroke-width: 2px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { DatePicker.step(root.delta); }
+    }
+}
+
+export component DatePickerView inherits FloatingCard {
+    callback closed();
+    property <length> cell: 38px;
+    property <length> pad: 12px;
+    open: DatePicker.open;
+    anchor-x: DatePicker.anchor-x;
+    anchor-y: DatePicker.anchor-y;
+    anchor-w: DatePicker.anchor-w;
+    anchor-h: DatePicker.anchor-h;
+    card-w: 7 * cell + 2 * pad;
+    // Always room for six weeks, so the card doesn't jump from month to month.
+    card-h: 2 * pad + 34px + 24px + 6 * cell;
+    close => { DatePicker.open = false; }
+    property <bool> is-open: DatePicker.open;
+    changed is-open => {
+        if is-open {
+            self.focus-keys();
+        } else {
+            root.closed();
+        }
+    }
+    pure function col-x(c: int) -> length {
+        return pad + (Theme.rtl ? 6 - c : c) * cell;
+    }
+
+    Rectangle {
+        x: root.pad;
+        y: root.pad;
+        width: 7 * root.cell;
+        height: 32px;
+        MonthStep { x: Theme.rtl ? parent.width - self.width : 0; delta: -1; }
+        Text { text: DatePicker.month; color: Theme.text; font-size: 14.5px; font-weight: 700; }
+        MonthStep { x: Theme.rtl ? 0 : parent.width - self.width; delta: 1; }
+    }
+    for day[c] in DatePicker.weekdays: Text {
+        x: root.col-x(c);
+        y: root.pad + 34px;
+        width: root.cell;
+        height: 24px;
+        text: Days.short(day);
+        color: Theme.muted;
+        font-size: Theme.rtl ? 10.5px : 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    for d[i] in DatePicker.cells: Rectangle {
+        x: root.col-x(Math.mod(i, 7)) + 1px;
+        y: root.pad + 58px + floor(i / 7) * root.cell + 1px;
+        width: root.cell - 2px;
+        height: root.cell - 2px;
+        border-radius: 8px;
+        background: d.picked ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
+        border-width: d.today && !d.picked ? 1.5px : 0px;
+        border-color: Theme.accent;
+        accessible-role: button;
+        accessible-label: d.number;
+        Mono {
+            text: d.number;
+            color: d.picked ? Theme.on-accent : d.outside ? Theme.faint : Theme.text;
+            font-size: 13px;
+            font-weight: d.picked || d.today ? 600 : 400;
+            horizontal-alignment: center;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { DatePicker.pick(i); }
+        }
+    }
+}

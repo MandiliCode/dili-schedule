@@ -1,0 +1,369 @@
+// The calendar: a month of days with their classes (dots), quizzes, exams and holidays,
+// and the side panel for the chosen date.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
+import { Icon, Icons, Button, Caps, Mono, Tween, Spring } from "widgets.slint";
+import { StepButton } from "parts.slint";
+
+// ----- The month -----
+
+component EventTag inherits Rectangle {
+    in property <EventView> e;
+    height: 38px;
+    border-radius: 7px;
+    background: Theme.fill(e.color);
+    clip: true;
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text { text: Words.event-kind(root.e.kind); color: Theme.ink(root.e.color); font-size: 12px; font-weight: 700; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+        HorizontalLayout {
+            if Theme.rtl: Mono { text: root.e.time-short; color: Theme.ink(root.e.color); font-size: 11px; horizontal-stretch: 0; }
+            Mono { text: root.e.code; color: Theme.ink(root.e.color); font-size: 11px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? right : left; }
+            if !Theme.rtl: Mono { text: root.e.time-short; color: Theme.ink(root.e.color); font-size: 11px; horizontal-stretch: 0; }
+        }
+    }
+}
+
+component MonthDay inherits Rectangle {
+    in property <CalendarCell> c;
+    in property <bool> picked;
+    in property <bool> first-column;
+    callback chosen();
+    callback opened();
+    property <float> dim: c.past ? 0.45 : 1;
+    // Room for the tags under the number (38 px each, 4 px apart).
+    property <int> fits: max(0, floor((self.height - 42px) / 42px));
+    property <int> shown: min(c.events.length, c.holiday >= 0 ? max(0, fits - 1) : fits);
+    property <int> more: c.events.length - shown;
+
+    background: picked ? Theme.surface : ta.has-hover ? Theme.hover : c.free ? Theme.hover.mix(transparent, 0.7) : transparent;
+    accessible-role: button;
+    accessible-label: c.number;
+    accessible-action-default => { root.chosen(); }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.chosen(); }
+        double-clicked => { root.opened(); }
+    }
+    Rectangle {
+        x: Theme.rtl ? parent.width - self.width - 8px : 8px;
+        y: 8px;
+        width: max(26px, number.preferred-width + 10px);
+        height: 26px;
+        border-radius: 7px;
+        background: root.c.today ? Theme.accent : transparent;
+        number := Mono {
+            text: root.c.number;
+            color: root.c.today ? Theme.on-accent : root.c.outside ? Theme.faint : Theme.text;
+            font-size: 15px;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+    }
+    if !root.c.outside: HorizontalLayout {
+        x: Theme.rtl ? 10px : parent.width - self.width - 10px;
+        y: 17px;
+        width: self.preferred-width;
+        height: 8px;
+        spacing: 3px;
+        opacity: root.dim;
+        for d[i] in root.c.dots: Rectangle { width: i < 5 ? 8px : 0px; border-radius: 2.5px; background: Theme.dot(d); }
+    }
+    // The holiday's bar runs on through all its days, its name at the start (and again on
+    // each new row).
+    if root.c.holiday >= 0: Rectangle {
+        property <length> before: root.c.holiday-start ? 8px : 0px;
+        property <length> after: root.c.holiday-end ? 8px : 0px;
+        x: Theme.rtl ? self.after : self.before;
+        y: 40px;
+        width: parent.width - self.before - self.after;
+        height: 26px;
+        opacity: root.c.outside ? 0.5 : root.dim;
+        border-top-left-radius: (Theme.rtl ? root.c.holiday-end : root.c.holiday-start) ? 7px : 0px;
+        border-bottom-left-radius: self.border-top-left-radius;
+        border-top-right-radius: (Theme.rtl ? root.c.holiday-start : root.c.holiday-end) ? 7px : 0px;
+        border-bottom-right-radius: self.border-top-right-radius;
+        background: Theme.fill(0);
+        if root.c.holiday-start || root.first-column: Text {
+            x: 8px;
+            width: parent.width - 12px;
+            text: App.events[root.c.holiday].title != "" ? App.events[root.c.holiday].title : Words.event-kind(3);
+            color: Theme.ink(0);
+            font-size: 12px;
+            font-weight: 700;
+            overflow: elide;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+        }
+    }
+    for e[i] in root.c.events: EventTag {
+        visible: i < root.shown;
+        e: App.events[e];
+        x: 6px;
+        y: 40px + (root.c.holiday >= 0 ? 30px : 0px) + i * 42px;
+        width: parent.width - 12px;
+        opacity: root.c.outside ? 0.5 : root.dim;
+    }
+    if root.more > 0: Mono {
+        x: 10px;
+        y: parent.height - 18px;
+        width: parent.width - 20px;
+        text: "+" + App.format-number(root.more);
+        color: Theme.muted;
+        font-size: 11px;
+        horizontal-alignment: Theme.rtl ? right : left;
+    }
+    if root.picked: Rectangle { border-radius: 9px; border-width: 2px; border-color: Theme.accent; }
+}
+
+component MonthButtons inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: Theme.rtl ? start : end;
+    // Back points to where the past is: left, or right in Arabic.
+    VerticalLayout {
+        alignment: center;
+        StepButton {
+            icon: Icons.back;
+            label: Theme.rtl ? @tr("Next month") : @tr("Previous month");
+            clicked => { App.step-month(Theme.rtl ? 1 : -1); }
+        }
+    }
+    VerticalLayout { alignment: center; Button { text: @tr("Today"); height: 36px; font-size: 13px; clicked => { App.calendar-today(); } } }
+    VerticalLayout {
+        alignment: center;
+        StepButton {
+            icon: Icons.forward;
+            label: Theme.rtl ? @tr("Previous month") : @tr("Next month");
+            clicked => { App.step-month(Theme.rtl ? -1 : 1); }
+        }
+    }
+}
+
+export component MonthView inherits VerticalLayout {
+    spacing: 18px;
+
+    HorizontalLayout {
+        height: 58px;
+        spacing: 10px;
+        if Theme.rtl: MonthButtons { }
+        if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: end;
+            Text { text: App.month-year; color: Theme.muted; font-size: 13px; font-weight: 500; horizontal-alignment: Theme.rtl ? right : left; }
+            Text {
+                text: App.month-name;
+                color: Theme.text;
+                font-size: Theme.rtl ? 32px : 34px;
+                font-weight: Theme.rtl ? 600 : 800;
+                letter-spacing: Theme.rtl ? 0px : -0.8px;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+        }
+        if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        if !Theme.rtl: MonthButtons { }
+    }
+
+    grid := Rectangle {
+        vertical-stretch: 1;
+        min-height: 300px;
+        property <length> head: 28px;
+        property <length> col-w: self.width / 7;
+        property <int> rows: max(1, ceil(App.month-cells.length / 7));
+        property <length> row-h: (self.height - head) / rows;
+        pure function col-x(c: int) -> length {
+            return (Theme.rtl ? 6 - c : c) * col-w;
+        }
+        // Turning the page: the new month slides in from the side you're heading to.
+        property <int> turn: App.month-turn;
+        changed turn => { page.start(); }
+        page := Tween { length: 250ms; }
+        property <length> slide: Theme.motion ? (1 - page.eased) * 24px * (App.month-forward != Theme.rtl ? 1 : -1) : 0px;
+
+        for day[c] in App.month-weekdays: Caps {
+            x: grid.col-x(c);
+            y: 0;
+            width: grid.col-w;
+            height: grid.head - 6px;
+            text: Words.caps(Days.short(day));
+            horizontal-alignment: center;
+            font-size: Theme.rtl ? 13px : 12px;
+        }
+        for r in grid.rows + 1: Rectangle {
+            y: grid.head + r * grid.row-h - (r == grid.rows ? 1px : 0px);
+            height: 1px;
+            background: r == 0 ? Theme.line-strong : Theme.line;
+        }
+        for c in 6: Rectangle {
+            x: (c + 1) * grid.col-w;
+            y: grid.head;
+            width: 1px;
+            height: parent.height - grid.head;
+            background: Theme.col-line;
+        }
+        for c[i] in App.month-cells: MonthDay {
+            x: grid.col-x(Math.mod(i, 7)) + grid.slide;
+            y: grid.head + floor(i / 7) * grid.row-h;
+            width: grid.col-w;
+            height: grid.row-h;
+            z: self.picked ? 1 : 0;
+            opacity: page.eased;
+            c: c;
+            picked: App.month-picked == i;
+            first-column: Math.mod(i, 7) == 0;
+            chosen => { App.pick-date(i); }
+            opened => {
+                App.pick-date(i);
+                App.open-picked-date();
+            }
+        }
+    }
+}
+
+// ----- The side panel -----
+
+component EventCard inherits Rectangle {
+    in property <int> index;
+    property <EventView> e: App.events[index];
+    property <color> ink: Theme.ink(e.color);
+    property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.fill(e.color).mix(ink, 0.95) : Theme.fill(e.color);
+    animate background { duration: Theme.fast; }
+    min-height: lay.preferred-height;
+    accessible-role: button;
+    accessible-label: Words.event-kind(e.kind) + " " + e.code;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.edit-event(root.index); }
+    }
+    lay := VerticalLayout {
+        padding: 13px;
+        padding-top: 11px;
+        padding-bottom: 11px;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 8px;
+            if Theme.rtl: Mono { text: root.e.time; color: root.ink; font-size: 12px; font-weight: 600; }
+            Text {
+                text: root.e.kind == 3 && root.e.title != "" ? root.e.title : Words.event-kind(root.e.kind);
+                color: root.ink;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+                horizontal-stretch: 1;
+                horizontal-alignment: root.align;
+            }
+            if !Theme.rtl: Mono { text: root.e.time; color: root.ink; font-size: 12px; font-weight: 600; }
+        }
+        Text {
+            text: root.e.kind == 3 ? root.e.date : Words.join(root.e.code + "  ·  " + root.e.name, root.e.room);
+            color: root.ink;
+            font-size: 12.5px;
+            wrap: word-wrap;
+            horizontal-alignment: root.align;
+        }
+        if root.e.kind != 3 && !root.e.past && Words.leads(root.e) != "": HorizontalLayout {
+            padding-top: 4px;
+            spacing: 6px;
+            if !Theme.rtl: VerticalLayout { alignment: start; padding-top: 2px; Icon { commands: Icons.bell; color: root.ink; width: 13px; height: 13px; stroke-width: 2px; } }
+            Text { text: Words.leads(root.e); color: root.ink; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; horizontal-alignment: root.align; }
+            if Theme.rtl: VerticalLayout { alignment: start; padding-top: 2px; Icon { commands: Icons.bell; color: root.ink; width: 13px; height: 13px; stroke-width: 2px; } }
+        }
+    }
+}
+
+component ClassRow inherits Rectangle {
+    in property <int> course;
+    in property <string> time;
+    in property <bool> cancelled;
+    property <CourseView> c: App.courses[course];
+    height: 50px;
+    opacity: cancelled ? 0.5 : 1;
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 11px;
+        if Theme.rtl && root.cancelled: Text { text: @tr("Cancelled"); color: Theme.text-2; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+        if !Theme.rtl: Mono { text: root.time; color: Theme.text-2; font-size: 11.5px; width: 60px; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Mono { text: root.c.code; font-size: 12px; font-weight: 600; horizontal-alignment: Theme.rtl ? right : left; }
+            Text { text: root.c.name; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        if Theme.rtl: Mono { text: root.time; color: Theme.text-2; font-size: 11.5px; width: 60px; horizontal-alignment: right; }
+        if !Theme.rtl && root.cancelled: Text { text: @tr("Cancelled"); color: Theme.text-2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+export component CalendarSide inherits VerticalLayout {
+    property <CalendarDay> d: App.picked-day;
+    // A fresh line every time another date is chosen.
+    property <int> v;
+    property <string> chosen: d.title;
+    init => { v = App.phrase("day-off"); }
+    changed chosen => { v = App.phrase("day-off"); }
+    spacing: 20px;
+
+    VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        Text {
+            text: Words.join(Days.long(root.d.weekday), root.d.offset == 0 ? @tr("Today") : root.d.offset == 1 ? @tr("Tomorrow") : "");
+            color: Theme.text-2;
+            font-size: 13px;
+            font-weight: 500;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+        Text {
+            text: root.d.title;
+            color: Theme.text;
+            font-size: 27px;
+            font-weight: Theme.rtl ? 700 : 800;
+            letter-spacing: Theme.rtl ? 0px : -0.5px;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+    }
+
+    Flickable {
+        vertical-stretch: 1;
+        content-height: body.preferred-height;
+        interactive: body.preferred-height > self.height;
+        body := VerticalLayout {
+            alignment: start;
+            spacing: 18px;
+            if root.d.events.length > 0: VerticalLayout {
+                spacing: 8px;
+                Caps { text: Words.caps(@tr("Events")); }
+                for i in root.d.events: EventCard { index: i; }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                Caps { text: Words.caps(@tr("Classes")); }
+                for c in root.d.classes: ClassRow { course: c.course; time: c.time; cancelled: c.cancelled; }
+                if root.d.classes.length == 0: Text {
+                    text: root.d.off > 0 ? Words.day-off-line(root.d.off, root.v)
+                        : [@tr("Not a single class. Suspiciously peaceful."), @tr("No classes. Plan something nice."), @tr("Free day! Nothing on the schedule.")][Math.mod(root.v, 3)];
+                    color: Theme.text;
+                    font-size: 14.5px;
+                    font-weight: 500;
+                    wrap: word-wrap;
+                    horizontal-alignment: Theme.rtl ? right : left;
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+        Button { text: @tr("Open in the timetable"); height: 42px; font-size: 13.5px; clicked => { App.open-picked-date(); } }
+        Button { primary: true; icon: Icons.plus; text: @tr("Add event"); height: 44px; font-size: 13.5px; clicked => { App.new-event(); } }
+    }
+}

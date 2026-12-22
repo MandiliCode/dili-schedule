@@ -1,0 +1,198 @@
+// The shared parts of the app's windows: the dialog itself, its header and Save button,
+// notices, and the small floating cards that open from a button.
+
+import { Theme } from "theme.slint";
+import { Icon, Icons, KeyHint, Label, Spring } from "widgets.slint";
+
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> warning;
+    border-radius: 10px;
+    background: warning ? Theme.warn-fill : Theme.danger.with-alpha(0.12);
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if !Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.danger; y: 10px; }
+        Text {
+            text: root.text;
+            color: root.warning ? Theme.warn-ink : Theme.danger;
+            font-size: 13px;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: Icon { commands: Icons.alert; color: root.warning ? Theme.warn-ink : Theme.danger; y: 10px; }
+    }
+}
+
+export component Dialog inherits Rectangle {
+    in property <bool> open;
+    in property <length> dialog-width: 560px;
+    callback dismissed();
+    callback outside-clicked();   // nothing happens unless the dialog handles it
+    callback save-key();   // Ctrl+S
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    // Rises in on a spring and settles; sinks back when it closes.
+    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 60; damping: Theme.bounce-d + 5; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.1);
+    // Visible as soon as it opens, so it can take the keyboard focus right away.
+    visible: open || pop.value > 0.01;
+
+    Rectangle {
+        background: Theme.scrim;
+        opacity: clamp(root.shown, 0, 1);
+        // A click outside: the dialog decides (the course editor closes, or asks first
+        // when something changed).
+        TouchArea { clicked => { root.outside-clicked(); } }
+    }
+
+    box := Rectangle {
+        width: min(root.dialog-width, root.width - 40px);
+        height: min(inner.preferred-height, root.height - 40px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.shown) * 22px;
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.95 + 0.05 * root.shown;
+        border-radius: 18px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 30px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        TouchArea { }
+
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.dismissed();
+                    return accept;
+                }
+                if event.modifiers.control && (event.text == "s" || event.text == "S") {
+                    root.save-key();
+                    return accept;
+                }
+                reject
+            }
+            inner := VerticalLayout {
+                @children
+            }
+        }
+    }
+}
+
+component EscButton inherits VerticalLayout {
+    callback clicked;
+    alignment: center;
+    Rectangle {
+        width: hint.width;
+        height: hint.height;
+        accessible-role: button;
+        accessible-label: @tr("Close");
+        hint := KeyHint { text: "Esc"; }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+export component DialogHeader inherits HorizontalLayout {
+    in property <string> title;
+    callback close();
+    padding-top: 22px;
+    padding-bottom: 6px;
+    padding-left: 24px;
+    padding-right: 24px;
+    spacing: 12px;
+    if Theme.rtl: EscButton { clicked => { root.close(); } }
+    Label {
+        text: root.title;
+        font-size: 20px;
+        font-weight: Theme.rtl ? 700 : 800;
+        letter-spacing: Theme.rtl ? 0px : -0.3px;
+        horizontal-stretch: 1;
+    }
+    if !Theme.rtl: EscButton { clicked => { root.close(); } }
+}
+
+// Save, with its keyboard shortcut.
+export component SaveButton inherits Rectangle {
+    callback clicked;
+    height: 38px;
+    width: row.preferred-width + 36px;
+    border-radius: 9px;
+    background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.92) : Theme.accent;
+    accessible-role: button;
+    accessible-label: @tr("Save");
+    row := HorizontalLayout {
+        x: 18px;
+        width: self.preferred-width;
+        spacing: 8px;
+        Text { text: @tr("Save"); color: Theme.on-accent; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { text: "Ctrl S"; color: Theme.on-accent; opacity: 0.6; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Shared look of the small floating cards (hue ring, emoji picker): placed under the
+// button that opened them, or above it when there's no room below.
+export component FloatingCard inherits Rectangle {
+    in property <bool> open;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> anchor-w;
+    in property <length> anchor-h;
+    in property <length> card-w;
+    in property <length> card-h;
+    callback close();
+    public function focus-keys() {
+        keys.focus();
+    }
+    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d + 3; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.1);
+    visible: open || pop.value > 0.01;
+
+    TouchArea { clicked => { root.close(); } }   // a tap outside closes it
+
+    Rectangle {
+        width: root.card-w;
+        height: root.card-h;
+        x: clamp(root.anchor-x + root.anchor-w / 2 - self.width / 2, 12px, root.width - self.width - 12px);
+        y: root.anchor-y + root.anchor-h + 8px + self.height + 12px > root.height
+            ? max(12px, root.anchor-y - self.height - 8px)
+            : root.anchor-y + root.anchor-h + 8px + (1 - root.shown) * 8px;
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.92 + 0.08 * root.shown;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 36px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }  // taps inside don't close it
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Return {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+            @children
+        }
+    }
+}

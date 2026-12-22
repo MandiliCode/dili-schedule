@@ -1,11 +1,11 @@
 // The main screen's pieces: the top bar, warning banner, empty state.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words } from "state.slint";
+import { App, Days, Words, EventView } from "state.slint";
 import { Icon, Icons, IconButton, Button, Caps } from "widgets.slint";
 
 // ‹ and › in the Day view's top bar.
-component StepButton inherits Rectangle {
+export component StepButton inherits Rectangle {
     in property <string> icon;
     in property <string> label;
     in property <bool> enabled: true;
@@ -72,15 +72,59 @@ component TodayTag inherits VerticalLayout {
     }
 }
 
+// The next quiz or exam, from a week before: "CS 201 midterm in 3 days".
+component Countdown inherits VerticalLayout {
+    property <EventView> e: App.events[App.next-exam];
+    alignment: end;
+    Rectangle {
+        height: 30px;
+        width: row.preferred-width;
+        border-radius: 8px;
+        background: ta.has-hover ? Theme.surface.mix(Theme.text, 0.96) : Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        accessible-role: button;
+        accessible-label: e.code + " " + Words.countdown(e.kind, e.offset);
+        row := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
+            if Theme.rtl: Text { text: Words.countdown(root.e.kind, root.e.offset); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.e.code; color: Theme.text; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            if !Theme.rtl: Text { text: Words.countdown(root.e.kind, root.e.offset); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.edit-event(App.next-exam); }
+        }
+    }
+}
+
+// Looking at another week: the way back.
+component ThisWeekButton inherits VerticalLayout {
+    alignment: center;
+    Button { text: @tr("Back to this week"); height: 36px; font-size: 13px; clicked => { App.current-week(); } }
+}
+
 // Top of the timetable: the day and today's summary line ("2 classes left today · free after 1:50 PM").
 // In the Day view: ‹ day › and a TODAY label.
 export component TopBar inherits HorizontalLayout {
     property <bool> day-view: App.show-day;
-    property <bool> on-today: !day-view || App.day-pick < 0;
+    property <bool> on-today: !App.look-only && (!day-view || App.day-slot == App.today-slot);
+    property <bool> other-week: App.look-only && !day-view;
+    property <string> which-week: App.week-shift == 1 ? @tr("Next week")
+        : App.week-shift == -1 ? @tr("Last week")
+        : App.week-shift == 2 ? @tr("In two weeks")
+        : App.week-shift == -2 ? @tr("Two weeks ago")
+        : App.week-shift > 1 ? @tr("In {} weeks", App.format-number(App.week-shift))
+        : @tr("{} weeks ago", App.format-number(-App.week-shift));
+    property <bool> countdown: !day-view && !App.look-only && App.next-exam >= 0 && App.next-exam < App.events.length;
     property <bool> has-slot: App.day-slot < App.window.length;
     property <string> date: (App.semesters.length > 1 ? App.semesters[App.active-semester].name + "  ·  " : "")
-        + (on-today || !has-slot ? App.today-date : App.window[App.day-slot].date);
-    property <string> weekday: on-today || !has-slot ? Days.long(App.today-weekday) : Days.long(App.window[App.day-slot].weekday);
+        + (other-week ? which-week : on-today || !has-slot ? App.today-date : App.window[App.day-slot].date);
+    property <string> weekday: other-week ? App.week-range : on-today || !has-slot ? Days.long(App.today-weekday) : Days.long(App.window[App.day-slot].weekday);
     // Only while classes are left; "done for today" is in the Now card.
     property <string> summary: !on-today || App.today-left == 0 ? ""
         : @tr("{n} class left today" | "{n} classes left today" % App.today-left)
@@ -92,6 +136,8 @@ export component TopBar inherits HorizontalLayout {
     spacing: 14px;
 
     if Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
+    if Theme.rtl && root.countdown: Countdown { padding-bottom: 1px; }
+    if Theme.rtl && App.look-only: ThisWeekButton { }
     if Theme.rtl: Rectangle { horizontal-stretch: 1; }
     if Theme.rtl && root.day-view && root.on-today: TodayTag { }
     if Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.back; label: @tr("Next day"); enabled: root.can-forward; clicked => { App.step-day(1); } } }
@@ -108,6 +154,8 @@ export component TopBar inherits HorizontalLayout {
     if !Theme.rtl && root.day-view: VerticalLayout { alignment: center; StepButton { icon: Icons.forward; label: @tr("Next day"); enabled: root.can-forward; clicked => { App.step-day(1); } } }
     if !Theme.rtl && root.day-view && root.on-today: TodayTag { }
     if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+    if !Theme.rtl && App.look-only: ThisWeekButton { }
+    if !Theme.rtl && root.countdown: Countdown { padding-bottom: 1px; }
     if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
 }
 
@@ -139,6 +187,41 @@ export component WarningBanner inherits Rectangle {
             label: @tr("Dismiss");
             clicked => { App.dismiss-warning(); }
         }
+    }
+}
+
+// Shown once: a semester without dates means reminders all through the break.
+export component DatesTip inherits Rectangle {
+    property <int> v;
+    init => { v = App.phrase("dates-tip"); }
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    min-height: tip-row.preferred-height;
+    tip-row := HorizontalLayout {
+        padding: 10px;
+        padding-left: Theme.rtl ? 10px : 16px;
+        padding-right: Theme.rtl ? 16px : 10px;
+        spacing: 12px;
+        if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Dismiss"); clicked => { App.finish-dates-tip(false); } }
+        if Theme.rtl: Button { primary: true; text: @tr("Add dates"); height: 36px; font-size: 13px; clicked => { App.finish-dates-tip(true); } }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.calendar; color: Theme.text-2; } }
+        Text {
+            text: [@tr("When does the semester end? Tell me, or I'll wake you up for class in summer too."),
+                @tr("Add your semester's dates, so I don't bother you on your break."),
+                @tr("Psst: with the semester's dates I'll leave you alone in the holidays.")][Math.mod(root.v, 3)];
+            color: Theme.text;
+            font-size: 13.5px;
+            font-weight: 500;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.calendar; color: Theme.text-2; } }
+        if !Theme.rtl: Button { primary: true; text: @tr("Add dates"); height: 36px; font-size: 13px; clicked => { App.finish-dates-tip(true); } }
+        if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Dismiss"); clicked => { App.finish-dates-tip(false); } }
     }
 }
 

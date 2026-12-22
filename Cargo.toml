@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app", "crates/core", "crates/storage", "crates/i18n", "crates/platform"]
 
 [workspace.package]
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
 license = "MIT"
 authors = ["MandiliCode"]
@@ -19,7 +19,7 @@ dili-i18n = { path = "crates/i18n" }
 dili-platform = { path = "crates/platform" }
 
 directories = "6"
-jiff = "1"
+jiff = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 slint = "1.19"
 slint-build = "1.19"

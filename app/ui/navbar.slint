@@ -1,5 +1,5 @@
 // The narrow bar on the right edge (in every language): Schedule at the top,
-// Undo and Settings at the bottom. New sections (Calendar, …) appear here when they ship.
+// the calendar below it, Undo and Settings at the bottom. New sections appear here when they ship.
 
 import { Theme } from "theme.slint";
 import { App } from "state.slint";
@@ -79,10 +79,26 @@ export component NavBar inherits Rectangle {
             NavButton {
                 icon: Icons.schedule;
                 label: @tr("Schedule");
-                active: !App.settings-open;
+                active: !App.settings-open && !App.calendar-open;
                 clicked => {
                     App.settings-open = false;
                     App.sidebar-open = false;
+                    App.open-schedule();
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            NavButton {
+                icon: Icons.calendar;
+                label: @tr("Calendar");
+                active: !App.settings-open && App.calendar-open;
+                clicked => {
+                    App.settings-open = false;
+                    App.sidebar-open = false;
+                    if !App.calendar-open {
+                        App.open-calendar();
+                    }
                 }
             }
         }

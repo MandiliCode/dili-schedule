@@ -31,6 +31,12 @@ pub struct Settings {
     pub effects_volume: u8,
     /// A short note when a class starts or ends, and a burst after the last class of the day.
     pub class_moments: bool,
+    /// The tip about adding semester dates was shown and answered.
+    pub dates_tip_done: bool,
+    /// Reminders already sent for quizzes and exams still ahead, so restarting the app
+    /// doesn't repeat them (see `dili_core::due_events`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub event_reminders_sent: Vec<String>,
 }
 
 impl Default for Settings {
@@ -50,6 +56,8 @@ impl Default for Settings {
             sound_effects: true,
             effects_volume: 70,
             class_moments: true,
+            dates_tip_done: false,
+            event_reminders_sent: Vec::new(),
         }
     }
 }

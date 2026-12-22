@@ -47,9 +47,10 @@ impl DraftMeeting {
             start_ok: self.start.trim().is_empty() || start.is_some(),
             end_ok: self.end.trim().is_empty() || end.is_some(),
             order_ok: match (start, end) {
-                (Some(s), Some(e)) => e > s,
+                (Some(s), Some(e)) => e != s,
                 _ => true,
             },
+            next_day: matches!((start, end), (Some(s), Some(e)) if e < s),
         }
     }
 
@@ -59,7 +60,8 @@ impl DraftMeeting {
             return Err(EditorProblem::NoDays);
         }
         let (Some(start), Some(end)) = self.times() else { return Err(EditorProblem::BadTime) };
-        if end <= start {
+        // An end earlier than the start is on the next day.
+        if end == start {
             return Err(EditorProblem::EndBeforeStart);
         }
         let room = Some(self.room.trim().to_owned()).filter(|r| !r.is_empty());
@@ -106,7 +108,7 @@ impl Draft {
         }
         if let Some(start) = start {
             m.start = fmt.time(start.minutes().into());
-            let end = (start.minutes() + 50).min(23 * 60 + 59);
+            let end = (start.minutes() + 50) % (24 * 60);
             m.end = fmt.time(end.into());
         }
         Draft { index: None, original_name: None, meetings: vec![m] }
@@ -238,8 +240,10 @@ impl Draft {
 /// More credit hours than this in one semester gets a friendly comment in the editor.
 pub const HEAVY_HOURS: u32 = 21;
 
-/// More credit hours than this for one course gets its own friendly comment.
+/// More credit hours than this for one course gets its own friendly comment…
 pub const BIG_COURSE_HOURS: u32 = 3;
+/// …and from this many on, a shocked one instead.
+pub const HUGE_COURSE_HOURS: u32 = 6;
 
 /// A class starting from 20:00 until 04:00 gets a late-night comment.
 const LATE_FROM: u16 = 20 * 60;
@@ -264,9 +268,24 @@ pub enum Fun {
     Big = 3,
     /// A class starts late at night.
     Late = 4,
+    /// 6 credit hours or more for this course (instead of `Big`).
+    Huge = 5,
 }
 
-/// The one slot for fun comments: it shows the one that came up last. A comment comes up
+impl Fun {
+    /// When one change brings up several comments at once, the highest one shows.
+    fn priority(self) -> u8 {
+        match self {
+            Fun::Late | Fun::Twin => 0,
+            Fun::Big => 1,
+            Fun::Heavy => 2,
+            Fun::Huge => 3,
+        }
+    }
+}
+
+/// A slot for fun comments: it shows the one that came up last (of several at once, the one
+/// with the highest priority). A comment comes up
 /// when it starts to apply or when what it mentions changes (another twin, another total),
 /// and then picks a fresh phrasing.
 #[derive(Default)]
@@ -280,6 +299,8 @@ impl FunSlot {
     /// new phrasing for a comment that just came up.
     pub fn update(&mut self, now: &[(Fun, String)], mut phrasing: impl FnMut(Fun) -> i32) {
         self.notes.retain(|(kind, value, _)| now.iter().any(|(k, v)| k == kind && v == value));
+        let mut now: Vec<_> = now.iter().collect();
+        now.sort_by_key(|(kind, _)| kind.priority());
         for (kind, value) in now {
             if !self.notes.iter().any(|(k, _, _)| k == kind) {
                 self.notes.push((*kind, value.clone(), phrasing(*kind)));
@@ -456,6 +477,20 @@ mod tests {
     }
 
     #[test]
+    fn several_comments_at_once_show_the_most_important() {
+        let all = [(Fun::Huge, "6".to_owned()), (Fun::Heavy, "24".to_owned()), (Fun::Late, "8:00 PM".to_owned())];
+        let mut slot = FunSlot::default();
+        slot.update(&all, |_| 0);
+        assert_eq!(slot.shown().map(|s| s.0), Some(Fun::Huge));
+        slot.clear();
+        slot.update(&all[1..], |_| 0);
+        assert_eq!(slot.shown().map(|s| s.0), Some(Fun::Heavy));
+        // Coming up later still beats a higher priority.
+        slot.update(&[(Fun::Heavy, "24".into()), (Fun::Late, "9:00 PM".into())], |_| 0);
+        assert_eq!(slot.shown().map(|s| s.0), Some(Fun::Late));
+    }
+
+    #[test]
     fn hours_typed_in_any_digits() {
         assert_eq!(course_hours(" 4 "), 4);
         assert_eq!(course_hours("٤"), 4);
@@ -530,8 +565,13 @@ mod tests {
         d.meetings[0].start = "9".into();
         d.meetings[0].end = "nine".into();
         assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::BadTime);
-        d.meetings[0].end = "8:00".into();
+        d.meetings[0].end = "9:00".into();
         assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::EndBeforeStart);
+        assert!(!d.meetings[0].view().next_day);
+        // Earlier than the start: the next day.
+        d.meetings[0].end = "8:00".into();
+        assert!(d.meetings[0].view().next_day);
+        assert!(d.build(&fields("A", "B"), "en", &week()).is_ok());
         d.meetings[0].end = "10".into();
         let mut f = fields("A", "B");
         f.units = "three".into();

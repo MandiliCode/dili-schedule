@@ -248,7 +248,7 @@ export component CoursePopup inherits Rectangle {
     }
     property <CourseView> course: App.courses[shown-course];
     // Opened by tapping a class block (of this course), not from a list.
-    property <bool> from-block: App.picked-block >= 0 && App.picked-block < App.blocks.length
+    property <bool> from-block: !App.look-only && App.picked-block >= 0 && App.picked-block < App.blocks.length
         && App.blocks[App.picked-block].course == shown-course && !App.blocks[App.picked-block].hidden;
     // How many of this course's classes are on the timetable this week.
     property <int> week-count: App.courses[shown-course].hidden ? 0 : App.courses[shown-course].classes;

@@ -101,7 +101,7 @@ component SemesterRow inherits Rectangle {
         if !Theme.rtl: Radio { on: root.active; }
         Label { text: root.semester.name; font-size: 14px; font-weight: root.active ? 600 : 400; horizontal-stretch: 1; overflow: elide; }
         Text {
-            text: @tr("{n} course" | "{n} courses" % root.semester.courses);
+            text: root.semester.dates != "" ? root.semester.dates : @tr("{n} course" | "{n} courses" % root.semester.courses);
             color: Theme.muted;
             font-size: 12px;
             vertical-alignment: center;
@@ -439,29 +439,22 @@ export component SettingsSheet inherits Rectangle {
                                 clicked => { Confirm.ask(ConfirmKind.delete-semester, App.semesters[App.active-semester].name, App.active-semester); }
                             }
                             if Theme.rtl: Button {
-                                text: @tr("Rename");
+                                text: @tr("Edit");
                                 clicked => {
-                                    NameDialog.renaming = true;
-                                    NameDialog.name = App.semesters[App.active-semester].name;
-                                    NameDialog.open = true;
+                                    NameDialog.show(true, App.semesters[App.active-semester].name);
                                 }
                             }
                             Button {
                                 icon: Icons.plus;
                                 text: @tr("New");
                                 clicked => {
-                                    NameDialog.renaming = false;
-                                    NameDialog.name = "";
-                                    NameDialog.copy-courses = false;
-                                    NameDialog.open = true;
+                                    NameDialog.show(false, "");
                                 }
                             }
                             if !Theme.rtl: Button {
-                                text: @tr("Rename");
+                                text: @tr("Edit");
                                 clicked => {
-                                    NameDialog.renaming = true;
-                                    NameDialog.name = App.semesters[App.active-semester].name;
-                                    NameDialog.open = true;
+                                    NameDialog.show(true, App.semesters[App.active-semester].name);
                                 }
                             }
                             if !Theme.rtl: Button {
