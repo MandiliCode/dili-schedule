@@ -30,7 +30,7 @@
 - 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
 - ⏱️ **Now and next.** The Now card shows the class you're in with a countdown and what comes after, the next class, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
-- ✏️ **Edit right in the app.** Add and change courses with tap-friendly time pickers, hold a class to move it, double-click a class to edit it or an empty spot to add one, and undo anything.
+- ✏️ **Edit right in the app.** Add and change courses with tap-friendly time pickers, hold a class to move it, double-click a class to edit it or an empty spot to add one, right-click for everything else (like adding a quiz to that very class), and undo anything.
 - 🔎 **Course details on tap.** Tap a class or a course in the side panel to see its CRN, section, instructor, rooms and times in a popup.
 - 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
 - 🚫 **Cancel a class this week** when it isn't happening: it's marked "Cancelled", reminders and the Now card skip it, and next week it's back by itself.

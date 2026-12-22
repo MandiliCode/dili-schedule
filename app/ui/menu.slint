@@ -1,0 +1,265 @@
+// The menu of a class, a course or an event: right-click it, or "More options" on the
+// class card. Everything it needs is read when it opens, so it stays right if the
+// schedule changes meanwhile.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, BlockView, CourseView, EventView } from "state.slint";
+import { Icon, Icons, Mono, Spring } from "widgets.slint";
+import { HideDialog, Confirm, ConfirmKind } from "editor.slint";
+
+export enum MenuKind { class, course, event }
+
+export global ActionMenu {
+    in-out property <bool> open;
+    in-out property <MenuKind> kind;
+    in-out property <int> index;       // the course, or the event
+    in-out property <int> column;      // the class: its day and start
+    in-out property <int> start;
+    in-out property <bool> hidden;
+    in-out property <bool> cancelled;
+    in-out property <bool> look-only;  // another week: classes there can't be cancelled
+    in-out property <bool> can-quiz;   // the class is still ahead
+    in-out property <int> color;
+    in-out property <string> code;
+    in-out property <string> name;     // the event's name
+    in-out property <string> when;
+    in-out property <length> x;        // where the pointer was, in the window
+    in-out property <length> y;
+    in-out property <length> above;    // it opens upwards from here when there's no room below
+
+    // `block` is an index into App.blocks.
+    public function show-class(block: int, at-x: length, at-y: length) {
+        let b = App.blocks[block];
+        let since = App.now-minutes - App.days[b.column].offset * 24 * 60;
+        kind = MenuKind.class;
+        index = b.course;
+        column = b.column;
+        start = b.start;
+        hidden = b.hidden;
+        cancelled = b.cancelled;
+        look-only = App.look-only;
+        can-quiz = !b.hidden && !b.cancelled && b.start > since;
+        color = App.courses[b.course].color;
+        code = App.courses[b.course].code;
+        name = "";
+        when = Days.short(App.week[b.column]) + " " + b.start-short;
+        place(at-x, at-y);
+    }
+    public function show-course(i: int, at-x: length, at-y: length) {
+        kind = MenuKind.course;
+        index = i;
+        hidden = App.courses[i].hidden;
+        color = App.courses[i].color;
+        code = App.courses[i].code;
+        name = "";
+        when = "";
+        place(at-x, at-y);
+    }
+    public function show-event(i: int, at-x: length, at-y: length) {
+        kind = MenuKind.event;
+        index = i;
+        color = App.events[i].color;
+        code = App.events[i].code;
+        name = Words.event-name(App.events[i]);
+        when = App.events[i].time-short != "" ? App.events[i].time-short : "";
+        place(at-x, at-y);
+    }
+    function place(at-x: length, at-y: length) {
+        x = at-x;
+        y = at-y;
+        above = at-y;
+        open = true;
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <bool> current;    // chosen with the arrow keys
+    out property <bool> hovered: ta.has-hover;
+    callback clicked();
+    property <color> ink: danger ? Theme.danger : Theme.text;
+    height: 40px;
+    min-width: lay.preferred-width;
+    border-radius: 8px;
+    background: !enabled ? transparent : ta.has-hover || current ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    lay := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 11px;
+        opacity: root.enabled ? 1 : 0.4;
+        alignment: Theme.rtl ? end : start;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: root.ink; width: 16px; height: 16px; stroke-width: 1.9px; } }
+        Text { text: root.text; color: root.ink; font-size: 13.5px; font-weight: 500; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: root.ink; width: 16px; height: 16px; stroke-width: 1.9px; } }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ActionMenuView inherits Rectangle {
+    // 0 edit the course, 1 add a quiz, 2 cancel the class or bring it back, 3 hide the course
+    // or show it, 4 delete the course, 5 edit the event, 6 delete the event.
+    property <[int]> items: ActionMenu.kind == MenuKind.event ? [5, 6]
+        : ActionMenu.kind == MenuKind.course || ActionMenu.hidden ? [0, 3, 4]
+        : ActionMenu.look-only ? [0, 1, 3, 4]
+        : [0, 1, 2, 3, 4];
+    property <int> cursor: -1;
+
+    pure function label(id: int) -> string {
+        return id == 0 ? @tr("Edit course")
+            : id == 1 ? @tr("Add a quiz to this class")
+            : id == 2 ? (ActionMenu.cancelled ? @tr("Bring this class back") : @tr("Cancel this class"))
+            : id == 3 ? (ActionMenu.hidden ? @tr("Show again") : @tr("Hide course for now"))
+            : id == 4 ? @tr("Delete course")
+            : id == 5 ? @tr("Edit")
+            : @tr("Delete");
+    }
+    pure function icon(id: int) -> string {
+        return id == 0 || id == 5 ? Icons.pencil
+            : id == 1 ? Icons.file-plus
+            : id == 2 ? (ActionMenu.cancelled ? Icons.undo : Icons.close)
+            : id == 3 ? (ActionMenu.hidden ? Icons.eye : Icons.eye-off)
+            : Icons.trash;
+    }
+    function run(id: int) {
+        if id == 1 && !ActionMenu.can-quiz {
+            return;
+        }
+        let i = ActionMenu.index;
+        ActionMenu.open = false;
+        // The class card behind it has done its job.
+        App.picked = -1;
+        if id == 0 {
+            App.edit-course(i);
+        } else if id == 1 {
+            App.quick-quiz(i, ActionMenu.column, ActionMenu.start);
+        } else if id == 2 {
+            App.toggle-cancel(i, ActionMenu.column, ActionMenu.start);
+        } else if id == 3 {
+            if ActionMenu.hidden {
+                App.unhide-course(i);
+            } else {
+                HideDialog.show(i, ActionMenu.code);
+            }
+        } else if id == 4 {
+            Confirm.ask(ConfirmKind.delete-course, ActionMenu.code, i);
+        } else if id == 5 {
+            App.edit-event(i);
+        } else {
+            App.delete-event(i);
+        }
+    }
+    // The next row up or down, past a greyed-out one.
+    function step(by: int) {
+        let n = items.length;
+        let next = cursor < 0 ? (by > 0 ? 0 : n - 1) : Math.mod(cursor + by + n, n);
+        cursor = items[next] == 1 && !ActionMenu.can-quiz ? Math.mod(next + by + n, n) : next;
+    }
+
+    pop := Spring { target: ActionMenu.open ? 1 : 0; stiffness: Theme.bounce-k + 160; damping: Theme.bounce-d + 10; precision: 0.002; }
+    property <float> shown: clamp(pop.value, 0, 1.1);
+    visible: ActionMenu.open || pop.value > 0.01;
+    property <bool> is-open: ActionMenu.open;
+    changed is-open => {
+        if is-open {
+            cursor = -1;
+            keys.focus();
+        }
+    }
+
+    // A click anywhere else, with either button, closes it.
+    TouchArea {
+        enabled: ActionMenu.open;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                ActionMenu.open = false;
+            }
+        }
+        scroll-event(e) => {
+            ActionMenu.open = false;
+            accept
+        }
+    }
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(e) => {
+            if !ActionMenu.open {
+                return reject;
+            }
+            if e.text == Key.Escape {
+                ActionMenu.open = false;
+            } else if e.text == Key.DownArrow || (e.text == Key.Tab && !e.modifiers.shift) {
+                root.step(1);
+            } else if e.text == Key.UpArrow || e.text == Key.Tab || e.text == Key.Backtab {
+                root.step(-1);
+            } else if (e.text == Key.Return || e.text == Key.Space) && root.cursor >= 0 {
+                root.run(root.items[root.cursor]);
+            }
+            accept
+        }
+    }
+
+    Rectangle {
+        property <length> margin: 8px;
+        width: max(232px, lay.preferred-width);
+        height: lay.preferred-height;
+        // Opens towards the reading direction, and stays inside the window.
+        x: clamp(Theme.rtl ? ActionMenu.x - self.width : ActionMenu.x, margin, root.width - self.width - margin);
+        // Never under the pointer: a double-click would press whatever is there.
+        property <bool> fits: ActionMenu.y + self.height <= root.height - margin;
+        y: max(margin, fits ? ActionMenu.y : ActionMenu.above - self.height) + (1 - root.shown) * (fits ? -6px : 6px);
+        opacity: clamp(root.shown, 0, 1);
+        transform-scale: 0.96 + 0.04 * root.shown;
+        border-radius: 13px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+
+        TouchArea { }
+        lay := VerticalLayout {
+            padding: 6px;
+            Rectangle {
+                height: 36px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-bottom: 4px;
+                    spacing: 8px;
+                    if Theme.rtl: Text { text: ActionMenu.when; color: Theme.muted; font-size: 12.5px; vertical-alignment: center; }
+                    if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                    if Theme.rtl && ActionMenu.name != "": Text { text: ActionMenu.name; color: Theme.text; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; max-width: 150px; }
+                    if Theme.rtl && ActionMenu.code != "": Mono { text: ActionMenu.code; font-size: 12px; font-weight: 600; }
+                    VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 3px; background: Theme.dot(ActionMenu.color); } }
+                    if !Theme.rtl && ActionMenu.code != "": Mono { text: ActionMenu.code; font-size: 12px; font-weight: 600; }
+                    if !Theme.rtl && ActionMenu.name != "": Text { text: ActionMenu.name; color: Theme.text; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; max-width: 150px; }
+                    if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                    if !Theme.rtl: Text { text: ActionMenu.when; color: Theme.muted; font-size: 12.5px; vertical-alignment: center; }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            Rectangle { height: 5px; }
+            for id[n] in root.items: MenuRow {
+                text: root.label(id);
+                icon: root.icon(id);
+                danger: id == 4 || id == 6;
+                enabled: id != 1 || ActionMenu.can-quiz;
+                current: root.cursor == n;
+                clicked => { root.run(id); }
+            }
+        }
+    }
+}

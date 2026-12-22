@@ -220,8 +220,10 @@ component UndoButton inherits VerticalLayout {
     }
 }
 
-// "Keep both" on the clash toast: the overlap is on purpose, just close the message.
-component KeepBothButton inherits VerticalLayout {
+// A quieter button next to Undo: "Keep both" (the overlap is on purpose) or "Edit".
+component QuietButton inherits VerticalLayout {
+    in property <string> text;
+    callback clicked();
     callback hovering(bool);
     property <bool> over: ta.has-hover;
     changed over => { root.hovering(over); }
@@ -234,14 +236,14 @@ component KeepBothButton inherits VerticalLayout {
         border-color: Theme.toast-fg.with-alpha(0.4);
         background: ta.has-hover ? Theme.toast-fg.with-alpha(0.12) : transparent;
         keep-lbl := Text {
-            text: @tr("Keep both");
+            text: root.text;
             color: Theme.toast-fg;
             font-size: 12.5px;
             font-weight: 700;
         }
         ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { App.keep-both(); }
+            clicked => { root.clicked(); }
         }
     }
 }
@@ -1454,6 +1456,15 @@ export component Toast inherits Rectangle {
     }
     property <int> v: App.toast-variant;
     property <string> s: App.toast-subject;
+    // The quieter button, if any.
+    property <string> quiet: kind == ToastKind.clash ? @tr("Keep both") : App.toast-edit ? @tr("Edit") : "";
+    function quiet-clicked() {
+        if kind == ToastKind.clash {
+            App.keep-both();
+        } else {
+            App.edit-added-event();
+        }
+    }
     property <string> message: kind == ToastKind.deleted
         ? [@tr("Deleted {}", s), @tr("{} is gone from your schedule", s), @tr("Removed {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.moved
@@ -1510,11 +1521,11 @@ export component Toast inherits Rectangle {
         DrainingBorder { left: root.left; line-color: Theme.toast-fg; }
 
         row := HorizontalLayout {
-            padding-left: Theme.rtl && (App.can-undo || root.kind == ToastKind.clash) ? 7px : 16px;
-            padding-right: !Theme.rtl && (App.can-undo || root.kind == ToastKind.clash) ? 7px : 16px;
-            spacing: 12px;
+            padding-left: Theme.rtl && (App.can-undo || root.quiet != "") ? 7px : 16px;
+            padding-right: !Theme.rtl && (App.can-undo || root.quiet != "") ? 7px : 16px;
+            spacing: root.quiet != "" ? 8px : 12px;
             if Theme.rtl && App.can-undo: UndoButton { hovering(on) => { root.on-button = on; } }
-            if Theme.rtl && root.kind == ToastKind.clash: KeepBothButton { hovering(on) => { root.on-button = on; } }
+            if Theme.rtl && root.quiet != "": QuietButton { text: root.quiet; clicked => { root.quiet-clicked(); } hovering(on) => { root.on-button = on; } }
             Text {
                 text: root.message;
                 color: Theme.toast-fg;
@@ -1522,7 +1533,7 @@ export component Toast inherits Rectangle {
                 font-weight: 500;
                 vertical-alignment: center;
             }
-            if !Theme.rtl && root.kind == ToastKind.clash: KeepBothButton { hovering(on) => { root.on-button = on; } }
+            if !Theme.rtl && root.quiet != "": QuietButton { text: root.quiet; clicked => { root.quiet-clicked(); } hovering(on) => { root.on-button = on; } }
             if !Theme.rtl && App.can-undo: UndoButton { hovering(on) => { root.on-button = on; } }
         }
     }

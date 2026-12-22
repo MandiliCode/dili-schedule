@@ -112,7 +112,7 @@ export component DevPanel inherits VerticalLayout {
         spacing: 5px;
         // Minutes: a day, an hour, five minutes; earlier first. The marks keep "+5" from flipping.
         for m in Theme.rtl ? [1440, 60, 5, -5, -60, -1440] : [-1440, -60, -5, 5, 60, 1440]: Button {
-            property <string> amount: "\u{200e}" + (m < 0 ? "−" : "+") + App.format-number(abs(m) == 5 ? 5 : 1) + "\u{200e}";
+            property <string> amount: (Theme.rtl ? "\u{200f}" : "") + "\u{200e}" + (m < 0 ? "−" : "+") + App.format-number(abs(m) == 5 ? 5 : 1) + "\u{200e}";
             height: 32px;
             side-padding: 6px;
             font-size: 12px;
@@ -170,6 +170,11 @@ export component TestTag inherits Rectangle {
     Text { text: "TEST"; color: Theme.on-now; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
     TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.settings-open = true; }
+        clicked => {
+            App.settings-open = true;
+            if !App.settings-groups[6] {
+                App.toggle-settings-group(6);
+            }
+        }
     }
 }

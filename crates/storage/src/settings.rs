@@ -34,6 +34,9 @@ pub struct Settings {
     /// The dev options were unlocked (tap the version number seven times).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dev_unlocked: bool,
+    /// The groups of the Settings left open ("look", "timetable"…). All folded at first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub settings_open: Vec<String>,
     /// The tip about adding semester dates was shown and answered.
     pub dates_tip_done: bool,
     /// Reminders already sent for quizzes and exams still ahead, so restarting the app
@@ -60,6 +63,7 @@ impl Default for Settings {
             effects_volume: 70,
             class_moments: true,
             dev_unlocked: false,
+            settings_open: Vec::new(),
             dates_tip_done: false,
             event_reminders_sent: Vec::new(),
         }

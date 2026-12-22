@@ -166,6 +166,9 @@ impl State {
 /// `TimePicker.row` when it's choosing a quiz's or an exam's time (class times count from 0).
 const EVENT_ROW: i32 = -2;
 
+/// The groups of the Settings, in order, as saved in `settings_open`.
+const SETTINGS_GROUPS: [&str; 7] = ["look", "timetable", "reminders", "semesters", "app", "about", "dev"];
+
 /// How far ahead the countdown chip looks.
 const COUNTDOWN_DAYS: i64 = 7;
 
@@ -224,6 +227,8 @@ pub struct Controller {
     /// The next tick only records the classes (it follows an edit, not the clock).
     quiet_tick: Cell<bool>,
     moment_count: Cell<i32>,
+    /// The quiz just added from the right-click menu, for Edit on its message.
+    added_event: RefCell<Option<dili_core::Event>>,
     /// Dev options: which message "Next message" shows next.
     next_toast: Cell<usize>,
 }
@@ -267,6 +272,7 @@ impl Controller {
             live_classes: RefCell::default(),
             quiet_tick: Cell::new(false),
             moment_count: Cell::new(0),
+            added_event: RefCell::new(None),
             next_toast: Cell::new(0),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
@@ -413,6 +419,15 @@ impl Controller {
             SoundEffect::ToggleOff => Effect::ToggleOff,
             SoundEffect::Popup => Effect::Popup,
         }));
+        on!(app.on_toggle_settings_group, |c, i| {
+            let Some(name) = SETTINGS_GROUPS.get(i as usize) else { return };
+            c.update_settings(|s| match s.settings_open.iter().position(|g| g == name) {
+                Some(at) => {
+                    s.settings_open.remove(at);
+                }
+                None => s.settings_open.push((*name).to_owned()),
+            });
+        });
         on!(app.on_set_class_moments, |c, on| c.update_settings(|s| s.class_moments = on));
         on!(app.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
         on!(app.on_toggle_pause, |c| c.toggle_pause());
@@ -548,6 +563,19 @@ impl Controller {
             c.open_event_editor(draft, "", "", -1);
         });
         on!(app.on_edit_event, |c, i| c.edit_event(i as usize));
+        on!(app.on_delete_event, |c, i| c.delete_event(i as usize));
+        on!(app.on_quick_quiz, |c, course, column, start| c.quick_quiz(course as usize, column as usize, start));
+        on!(app.on_edit_added_event, |c| {
+            c.hide_toast();
+            let index = {
+                let added = c.added_event.borrow();
+                let st = c.state.borrow();
+                st.schedule().events.iter().position(|e| Some(e) == added.as_ref())
+            };
+            if let Some(i) = index {
+                c.edit_event(i);
+            }
+        });
         on!(events.on_set_kind, |c, kind| {
             c.edit_event_draft(|d, schedule| {
                 d.kind = EventKind::ALL[(kind.max(0) as usize).min(5)];
@@ -1379,6 +1407,7 @@ impl Controller {
             app.set_toast_variant(variant);
             app.set_toast_subject(subject.into());
             app.set_can_undo(can_undo);
+            app.set_toast_edit(false);
             app.set_toast_count(self.toast_count.get().wrapping_add(1));
             app.set_toast(kind);
         });
@@ -1474,6 +1503,9 @@ impl Controller {
             app.set_sound_effects(settings.sound_effects);
             app.set_effects_volume(settings.effects_volume.into());
             app.set_class_moments(settings.class_moments);
+            app.set_settings_groups(view::model(
+                SETTINGS_GROUPS.iter().map(|g| settings.settings_open.iter().any(|o| o == g)).collect(),
+            ));
             ui.global::<Dev>().set_unlocked(settings.dev_unlocked);
             ui.global::<Dev>().set_testing(self.state.borrow().real.is_some());
             app.set_snooze_minutes(r.snooze.into());
@@ -2347,6 +2379,42 @@ impl Controller {
         }
     }
 
+    /// "Add a quiz to this class": the course, date and time are known, so it's added right
+    /// away (with the usual reminders), and its message offers Edit and Undo.
+    fn quick_quiz(&self, course: usize, column: usize, start: i32) {
+        let quiz = {
+            let st = self.state.borrow();
+            let date = st.shown(self.week_shift.get()).week.get(column).copied();
+            let (Some(date), Ok(start)) = (date, u16::try_from(start)) else { return };
+            let now = st.clock.now();
+            let mut draft = EventDraft::new(date, st.schedule(), moment(now.date, now.time));
+            draft.course = Some(course);
+            draft.time = TimeOfDay::from_minutes(start);
+            // The class has started: the menu greys this out, but time may have passed.
+            let Ok(quiz) = draft.build("", "", None, st.schedule()) else { return };
+            quiz
+        };
+        // It's there already: show that one instead of adding it twice.
+        let same = self.state.borrow().schedule().events.iter().position(|e| e.key() == quiz.key());
+        if let Some(i) = same {
+            return self.edit_event(i);
+        }
+        let subject = self.event_subject(&quiz);
+        *self.added_event.borrow_mut() = Some(quiz.clone());
+        self.commit_with_toast(
+            |s| {
+                let schedule = &mut s.current_mut().schedule;
+                schedule.events.push(quiz);
+                schedule.sort_events();
+                true
+            },
+            ToastKind::EventAdded,
+            &subject,
+        );
+        self.with_ui(|ui| ui.global::<App>().set_toast_edit(true));
+        self.play_effect(Effect::Save);
+    }
+
     fn delete_event(&self, index: usize) {
         let Some(event) = self.state.borrow().schedule().events.get(index).cloned() else { return };
         let subject = self.event_subject(&event);
@@ -2453,7 +2521,14 @@ impl Controller {
     // ----- Dev options: test mode works on a copy, at any moment you like -----
 
     fn set_dev_unlocked(&self, on: bool) {
-        self.update_settings(|s| s.dev_unlocked = on);
+        // They open right away once unlocked.
+        self.update_settings(|s| {
+            s.dev_unlocked = on;
+            s.settings_open.retain(|g| g != "dev");
+            if on {
+                s.settings_open.push("dev".into());
+            }
+        });
         if !on {
             self.with_ui(|ui| ui.global::<Dev>().set_taps(0));
         }
@@ -2671,6 +2746,8 @@ impl Controller {
                     ui.global::<App>().set_settings_open(true);
                 });
                 self.show_toast(TOASTS[i], &code, true);
+                // As after "Add a quiz to this class".
+                self.with_ui(|ui| ui.global::<App>().set_toast_edit(TOASTS[i] == ToastKind::EventAdded));
             }
             1..=3 => self.show_moment(what, &code),
             4 => self.with_ui(|ui| ui.global::<App>().set_dates_tip(true)),

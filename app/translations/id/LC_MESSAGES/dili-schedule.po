@@ -213,9 +213,6 @@ msgstr "Simpan"
 msgid "Undo"
 msgstr "Urungkan"
 
-msgid "Keep both"
-msgstr "Biarkan keduanya"
-
 msgid "Remove this class time"
 msgstr "Hapus jadwal ini"
 
@@ -570,6 +567,12 @@ msgstr "Jangan"
 msgid "Discard"
 msgstr "Buang"
 
+msgid "Keep both"
+msgstr "Biarkan keduanya"
+
+msgid "Edit"
+msgstr "Ubah"
+
 msgid "Deleted {}"
 msgstr "{} dihapus"
 
@@ -753,6 +756,24 @@ msgstr "Masa lalu nggak bisa direncanakan. Percaya deh, aku sudah coba."
 msgid "That already happened. Pick a time that's still ahead."
 msgstr "Itu sudah terjadi. Pilih waktu yang masih di depan."
 
+msgid "Add a quiz to this class"
+msgstr "Tambah kuis di kelas ini"
+
+msgid "Bring this class back"
+msgstr "Kembalikan kelas ini"
+
+msgid "Cancel this class"
+msgstr "Batalkan kelas ini"
+
+msgid "Show again"
+msgstr "Tampilkan lagi"
+
+msgid "Hide course for now"
+msgstr "Sembunyikan dulu"
+
+msgid "Delete course"
+msgstr "Hapus mata kuliah"
+
 msgid "Learning a new language… be right back!"
 msgstr "Bentar ya, lagi belajar bahasa Indonesia… nanti balik lagi!"
 
@@ -856,12 +877,6 @@ msgstr "menit"
 msgid "Add"
 msgstr "Tambah"
 
-msgid "Show again"
-msgstr "Tampilkan lagi"
-
-msgid "Hide for now"
-msgstr "Sembunyikan dulu"
-
 msgid "Hey! That tickles."
 msgstr "Hei! Geli tahu."
 
@@ -877,21 +892,11 @@ msgstr "Pelan-pelan, aku rapuh."
 msgid "You really have nothing to study?"
 msgstr "Kamu beneran nggak ada yang dipelajari?"
 
-msgid "Bring it back ({})"
-msgstr "Kembalikan ({})"
-
-msgid "Cancel this class ({})"
-msgstr "Batalkan kelas ini ({})"
+msgid "More options"
+msgstr "Opsi lainnya"
 
 msgid "This week · tap a class to cancel it"
 msgstr "Pekan ini · ketuk kelas untuk membatalkannya"
-
-msgid "Edit"
-msgstr "Ubah"
-
-msgid "{n} course"
-msgid_plural "{n} courses"
-msgstr[0] "{n} mata kuliah"
 
 msgid "Chime"
 msgstr "Denting"
@@ -923,23 +928,27 @@ msgstr "Denyut"
 msgid "Bells"
 msgstr "Lonceng-lonceng"
 
+msgid "{n} course"
+msgid_plural "{n} courses"
+msgstr[0] "{n} mata kuliah"
+
 msgid "Stop"
 msgstr "Stop"
 
 msgid "Play"
 msgstr "Putar"
 
-msgid "LANGUAGE"
-msgstr "BAHASA"
+msgid "Sun – Thu"
+msgstr "Min – Kam"
 
-msgid "Arabic-Indic digits (٠١٢٣)"
-msgstr "Angka Arab-Indik (٠١٢٣)"
+msgid "Mon – Fri"
+msgstr "Sen – Jum"
 
-msgid "APPEARANCE"
-msgstr "TAMPILAN"
+msgid "Mon – Sat"
+msgstr "Sen – Sab"
 
-msgid "System"
-msgstr "Sistem"
+msgid "Language and look"
+msgstr "Bahasa dan tampilan"
 
 msgid "Light"
 msgstr "Terang"
@@ -947,8 +956,44 @@ msgstr "Terang"
 msgid "Dark"
 msgstr "Gelap"
 
+msgid "System"
+msgstr "Sistem"
+
+msgid "Language"
+msgstr "Bahasa"
+
+msgid "Arabic-Indic digits (٠١٢٣)"
+msgstr "Angka Arab-Indik (٠١٢٣)"
+
+msgid "Theme"
+msgstr "Tema"
+
 msgid "More themes are coming in version 0.9."
 msgstr "Tema lainnya hadir di versi 0.9."
+
+msgid "Class start and end moments"
+msgstr "Momen mulai dan selesai kelas"
+
+msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
+msgstr "Catatan singkat saat kelas mulai atau selesai, dan konfeti setelah kelas terakhir. Mati kalau efek animasi Windows mati."
+
+msgid "Timetable"
+msgstr "Jadwal"
+
+msgid "24-hour"
+msgstr "24 jam"
+
+msgid "12-hour"
+msgstr "12 jam"
+
+msgid "Study week"
+msgstr "Minggu kuliah"
+
+msgid "Time format"
+msgstr "Format waktu"
+
+msgid "Auto"
+msgstr "Otomatis"
 
 msgid "Fit all hours in the window"
 msgstr "Muatkan semua jam di jendela"
@@ -962,8 +1007,14 @@ msgstr "Tampilkan mata kuliah tersembunyi dengan pudar"
 msgid "Off: hidden courses leave the timetable completely."
 msgstr "Kalau mati: mata kuliah tersembunyi hilang sepenuhnya dari jadwal."
 
-msgid "REMINDERS"
-msgstr "PENGINGAT"
+msgid "Reminders and sounds"
+msgstr "Pengingat dan suara"
+
+msgid "Paused for today"
+msgstr "Dijeda hari ini"
+
+msgid "{} min before"
+msgstr "{} mnt sebelumnya"
 
 msgid "How early (pick one or more)"
 msgstr "Seberapa awal (pilih satu atau lebih)"
@@ -1019,47 +1070,29 @@ msgstr "Windows memblokir notifikasi dari Dili Schedule, jadi pengingat tidak bi
 msgid "Open Windows notification settings"
 msgstr "Buka pengaturan notifikasi Windows"
 
-msgid "LITTLE EXTRAS"
-msgstr "EKSTRA KECIL"
-
-msgid "Class start and end moments"
-msgstr "Momen mulai dan selesai kelas"
-
-msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
-msgstr "Catatan singkat saat kelas mulai atau selesai, dan konfeti setelah kelas terakhir. Mati kalau efek animasi Windows mati."
-
 msgid "Sound effects"
 msgstr "Efek suara"
 
 msgid "Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."
 msgstr "Suara-suara lembut waktu kamu angkat dan taruh kelas, ganti tampilan, pencet tombol, simpan, hapus, atau urungkan, plus bunyi kecil kalau dua kelas bentrok."
 
-msgid "TIME FORMAT"
-msgstr "FORMAT WAKTU"
-
-msgid "Auto"
-msgstr "Otomatis"
-
-msgid "SEMESTERS"
-msgstr "SEMESTER"
+msgid "Semesters"
+msgstr "Semester"
 
 msgid "New"
 msgstr "Baru"
 
-msgid "STUDY WEEK"
-msgstr "MINGGU KULIAH"
+msgid "App and files"
+msgstr "Aplikasi dan file"
 
-msgid "Sun – Thu"
-msgstr "Min – Kam"
+msgid "Schedule file"
+msgstr "File jadwal"
 
-msgid "Mon – Fri"
-msgstr "Sen – Jum"
+msgid "Starts with Windows"
+msgstr "Mulai bersama Windows"
 
-msgid "Mon – Sat"
-msgstr "Sen – Sab"
-
-msgid "WINDOWS"
-msgstr "WINDOWS"
+msgid "Starts when you open it"
+msgstr "Mulai saat kamu membukanya"
 
 msgid "Start with Windows"
 msgstr "Mulai bersama Windows"
@@ -1069,9 +1102,6 @@ msgstr "Tetap berjalan di tray saat ditutup"
 
 msgid "Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."
 msgstr "Pengingat hanya datang saat Dili Schedule berjalan. Dengan pilihan ini, aplikasi menunggu diam-diam di tray."
-
-msgid "SCHEDULE FILE"
-msgstr "FILE JADWAL"
 
 msgid "Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload."
 msgstr "Semua tersimpan otomatis. Kalau mau, kamu juga bisa mengubah schedule.toml dengan editor teks, lalu tekan Muat ulang."
@@ -1088,14 +1118,14 @@ msgstr "Buka"
 msgid "Portable mode"
 msgstr "Mode portabel"
 
-msgid "WELCOME TOUR"
-msgstr "TUR SAMBUTAN"
-
 msgid "Show it again"
 msgstr "Tampilkan lagi"
 
-msgid "ABOUT"
-msgstr "TENTANG"
+msgid "About"
+msgstr "Tentang"
+
+msgid "Version {}"
+msgstr "Versi {}"
 
 msgid "Free and open source (MIT license)"
 msgstr "Gratis dan sumber terbuka (lisensi MIT)"
@@ -1109,8 +1139,14 @@ msgstr "Font: Schibsted Grotesk, IBM Plex Mono dan IBM Plex Sans Arabic (SIL Ope
 msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
 msgstr "Emoji: Fluent Emoji dari Microsoft (Lisensi MIT)"
 
-msgid "DEV OPTIONS"
-msgstr "OPSI DEVELOPER"
+msgid "Dev options"
+msgstr "Opsi developer"
+
+msgid "Test mode is on"
+msgstr "Mode uji coba aktif"
+
+msgid "Test mode is off"
+msgstr "Mode uji coba mati"
 
 msgid "Week"
 msgstr "Pekan"
@@ -1544,9 +1580,6 @@ msgstr "Pilih tampilan. Kamu bisa mengubahnya kapan saja di Pengaturan."
 
 msgid "Follows Windows"
 msgstr "Mengikuti Windows"
-
-msgid "Time format"
-msgstr "Format waktu"
 
 msgid "Your study week"
 msgstr "Minggu kuliahmu"

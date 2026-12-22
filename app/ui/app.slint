@@ -21,6 +21,7 @@ import { DatePicker, DatePickerView, DateCell } from "dates.slint";
 import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
+import { ActionMenu, ActionMenuView } from "menu.slint";
 import { AppTray } from "tray.slint";
 import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem } from "editor.slint";
 import { HueRing, EmojiPicker } from "dialog.slint";
@@ -322,6 +323,12 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
+    // Under the messages and dialogs its actions bring up.
+    ActionMenuView {
+        width: root.width;
+        height: root.height;
+    }
+
     // Settings slides out next to the nav bar, which stays usable.
     SettingsSheet {
         x: 0;
@@ -412,6 +419,12 @@ export component AppWindow inherits Window {
     property <bool> dialog-open: Editor.open || EventEditor.open || NameDialog.open || HideDialog.open;
     changed dialog-open => {
         if !dialog-open {
+            keys.focus();
+        }
+    }
+    property <bool> menu-open: ActionMenu.open;
+    changed menu-open => {
+        if !menu-open && !dialog-open && !Confirm.open {
             keys.focus();
         }
     }

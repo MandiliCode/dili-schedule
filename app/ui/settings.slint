@@ -2,44 +2,95 @@
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, SemesterView, Words } from "state.slint";
+import { App, SemesterView } from "state.slint";
 import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
 import { Dev, DevPanel, VersionTap } from "devtools.slint";
-import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint, Spring, Slider } from "widgets.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Spring, Slider } from "widgets.slint";
 
-// A titled card: "REMINDERS" above a white card with its settings.
-component Section inherits VerticalLayout {
-    in property <string> title;
+component Line inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+// A foldable group: its icon and name, with its current choice under it. Any number can be
+// open; Rust remembers which.
+component Group inherits Rectangle {
+    in property <int> index;
+    in property <string> name;
+    in property <string> now;
     in property <string> icon;
-    spacing: 8px;
-
-    HorizontalLayout {
-        spacing: 7px;
-        padding-left: 4px;
-        padding-right: 4px;
-        alignment: Theme.rtl ? end : start;
-        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.muted; width: 14px; height: 14px; } }
-        Caps { text: Words.caps(root.title); }
-        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.muted; width: 14px; height: 14px; } }
-    }
-    Rectangle {
-        border-radius: Theme.radius;
-        background: Theme.surface;
-        border-width: Theme.dark ? 1px : 0px;
-        border-color: Theme.card-edge;
-        drop-shadow-offset-y: 1px;
-        drop-shadow-blur: 0px;
-        drop-shadow-color: Theme.dark ? transparent : Theme.card-edge;
-        min-height: card.preferred-height;
-        card := VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 14px;
-            padding-bottom: 14px;
-            spacing: 12px;
-            @children
+    property <bool> open: index < App.settings-groups.length && App.settings-groups[index];
+    fold := Spring { target: root.open ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d + 6; precision: 0.001; }
+    property <float> share: clamp(fold.value, 0, 1);
+    border-radius: 13px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    min-height: lay.preferred-height;
+    clip: true;
+    lay := VerticalLayout {
+        Rectangle {
+            height: 60px;
+            background: ta.has-hover ? Theme.hover : transparent;
+            animate background { duration: Theme.fast; }
+            accessible-role: button;
+            accessible-label: root.name;
+            accessible-description: root.now;
+            accessible-expandable: true;
+            accessible-expanded: root.open;
+            accessible-action-default => { App.toggle-settings-group(root.index); }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { App.toggle-settings-group(root.index); }
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 13px;
+                if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.open ? Icons.chevron-up : Icons.chevron-down; color: Theme.muted; width: 15px; height: 15px; stroke-width: 2.2px; } }
+                if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.text; width: 19px; height: 19px; stroke-width: 1.8px; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Label { text: root.name; font-size: 14.5px; font-weight: 700; overflow: elide; }
+                    if root.now != "": Label { text: root.now; color: Theme.text-2; font-size: 12.5px; overflow: elide; }
+                }
+                if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.icon; color: Theme.text; width: 19px; height: 19px; stroke-width: 1.8px; } }
+                if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.open ? Icons.chevron-up : Icons.chevron-down; color: Theme.muted; width: 15px; height: 15px; stroke-width: 2.2px; } }
+            }
+        }
+        Rectangle {
+            visible: root.share > 0.001;
+            height: body.preferred-height * root.share;
+            opacity: root.share;
+            clip: true;
+            body := VerticalLayout {
+                y: 0;
+                width: parent.width;
+                height: self.preferred-height;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 12px;
+                Line { }
+                @children
+            }
         }
     }
+}
+
+// A heading inside a group.
+component Sub inherits Label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+// The sounds of the chosen style, by position.
+global SoundNames {
+    out property <[string]> all: App.reminder-style == 0
+        ? [@tr("Chime"), @tr("Pop"), @tr("Bell"), @tr("Marimba"), @tr("Silent"), @tr("Your own file")]
+        : [@tr("Classic"), @tr("Rising"), @tr("Pulse"), @tr("Bells"), @tr("Your own file")];
 }
 
 // A label with a switch at the end of the line.
@@ -114,9 +165,7 @@ component SemesterRow inherits Rectangle {
 
 // The sounds for the chosen style, as chips; the last one is the student's own file.
 component SoundChips inherits HorizontalLayout {
-    property <[string]> names: App.reminder-style == 0
-        ? [@tr("Chime"), @tr("Pop"), @tr("Bell"), @tr("Marimba"), @tr("Silent"), @tr("Your own file")]
-        : [@tr("Classic"), @tr("Rising"), @tr("Pulse"), @tr("Bells"), @tr("Your own file")];
+    property <[string]> names: SoundNames.all;
     spacing: 6px;
     alignment: Theme.rtl ? end : start;
     // Two rows, so the chips never squeeze.
@@ -175,6 +224,11 @@ export component SettingsSheet inherits Rectangle {
     // Slides in on a soft spring (a touch of overshoot, then it settles against the edge).
     sheet-spring := Spring { target: App.settings-open ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d; precision: 0.001; }
     property <float> open: sheet-spring.value;
+    property <[string]> weeks: [@tr("Sun – Thu"), @tr("Mon – Fri"), @tr("Mon – Sat")];
+    // "English · Light"
+    pure function dot(a: string, b: string) -> string {
+        return b == "" ? a : a + "  ·  " + b;
+    }
     visible: App.settings-open || open > 0.001;
     clip: true;
 
@@ -218,11 +272,15 @@ export component SettingsSheet inherits Rectangle {
                 VerticalLayout {
                     padding: 18px;
                     padding-top: 10px;
-                    spacing: 22px;
+                    spacing: 10px;
 
-                    Section {
-                        title: @tr("LANGUAGE");
+                    Group {
+                        index: 0;
+                        name: @tr("Language and look");
+                        now: root.dot(App.language == App.languages[1].code ? App.languages[1].name : App.language == App.languages[2].code ? App.languages[2].name : App.languages[0].name,
+                            Theme.choice == ThemeChoice.light ? @tr("Light") : Theme.choice == ThemeChoice.dark ? @tr("Dark") : @tr("System"));
                         icon: Icons.globe;
+                        Sub { text: @tr("Language"); }
                         Segmented {
                             mirror: false;
                             options: [App.languages[0].name, App.languages[1].name, App.languages[2].name];
@@ -235,17 +293,41 @@ export component SettingsSheet inherits Rectangle {
                             Label { text: @tr("Arabic-Indic digits (٠١٢٣)"); font-size: 14px; horizontal-stretch: 1; }
                             if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: App.arabic-digits; toggled(on) => { App.set-arabic-digits(on); } } }
                         }
-                    }
-
-                    Section {
-                        title: @tr("APPEARANCE");
-                        icon: Icons.half-circle;
+                        Line { }
+                        Sub { text: @tr("Theme"); }
                         Segmented {
                             options: [@tr("System"), @tr("Light"), @tr("Dark")];
                             selected: Theme.choice == ThemeChoice.light ? 1 : Theme.choice == ThemeChoice.dark ? 2 : 0;
                             picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
                         }
                         Label { text: @tr("More themes are coming in version 0.9."); color: Theme.muted; font-size: 12px; }
+                        Line { }
+                        ToggleRow {
+                            text: @tr("Class start and end moments");
+                            checked: App.class-moments;
+                            toggled(on) => { App.set-class-moments(on); }
+                        }
+                        Caption { text: @tr("A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."); }
+                    }
+
+                    Group {
+                        index: 1;
+                        name: @tr("Timetable");
+                        now: root.dot(root.weeks[App.week-preset], App.h24 ? @tr("24-hour") : @tr("12-hour"));
+                        icon: Icons.calendar;
+                        Sub { text: @tr("Study week"); }
+                        Segmented {
+                            options: root.weeks;
+                            selected: App.week-preset;
+                            picked(i) => { App.set-week-preset(i); }
+                        }
+                        Sub { text: @tr("Time format"); }
+                        Segmented {
+                            options: [@tr("Auto"), App.example-12h, App.example-24h];
+                            selected: App.time-format;
+                            picked(i) => { App.set-time-format(i); }
+                        }
+                        Line { }
                         ToggleRow {
                             text: @tr("Fit all hours in the window");
                             checked: App.fit-to-window;
@@ -260,8 +342,11 @@ export component SettingsSheet inherits Rectangle {
                         Caption { text: @tr("Off: hidden courses leave the timetable completely."); }
                     }
 
-                    Section {
-                        title: @tr("REMINDERS");
+                    Group {
+                        index: 2;
+                        name: @tr("Reminders and sounds");
+                        now: !App.reminders-enabled ? @tr("Off") : App.reminders-paused ? @tr("Paused for today")
+                            : root.dot(@tr("{} min before", App.default-reminder-text), SoundNames.all[App.reminder-sound]);
                         icon: Icons.bell;
                         ToggleRow {
                             text: @tr("Remind me before class");
@@ -379,17 +464,7 @@ export component SettingsSheet inherits Rectangle {
                                 }
                             }
                         }
-                    }
-
-                    Section {
-                        title: @tr("LITTLE EXTRAS");
-                        icon: Icons.sparkles;
-                        ToggleRow {
-                            text: @tr("Class start and end moments");
-                            checked: App.class-moments;
-                            toggled(on) => { App.set-class-moments(on); }
-                        }
-                        Caption { text: @tr("A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."); }
+                        Line { }
                         ToggleRow {
                             text: @tr("Sound effects");
                             checked: App.sound-effects;
@@ -409,19 +484,11 @@ export component SettingsSheet inherits Rectangle {
                         }
                     }
 
-                    Section {
-                        title: @tr("TIME FORMAT");
-                        icon: Icons.clock;
-                        Segmented {
-                            options: [@tr("Auto"), App.example-12h, App.example-24h];
-                            selected: App.time-format;
-                            picked(i) => { App.set-time-format(i); }
-                        }
-                    }
-
-                    Section {
-                        title: @tr("SEMESTERS");
-                        icon: Icons.calendar;
+                    Group {
+                        index: 3;
+                        name: @tr("Semesters");
+                        now: App.semesters.length == 0 ? "" : root.dot(App.semesters[App.active-semester].name, App.semesters[App.active-semester].dates);
+                        icon: Icons.folder;
                         VerticalLayout {
                             spacing: 6px;
                             for sem[i] in App.semesters: SemesterRow {
@@ -467,35 +534,27 @@ export component SettingsSheet inherits Rectangle {
                         }
                     }
 
-                    Section {
-                        title: @tr("STUDY WEEK");
-                        icon: Icons.calendar;
-                        Segmented {
-                            options: [@tr("Sun – Thu"), @tr("Mon – Fri"), @tr("Mon – Sat")];
-                            selected: App.week-preset;
-                            picked(i) => { App.set-week-preset(i); }
-                        }
-                    }
-
-                    if App.on-windows: Section {
-                        title: @tr("WINDOWS");
+                    Group {
+                        index: 4;
+                        name: @tr("App and files");
+                        now: !App.on-windows ? @tr("Schedule file") : App.start-with-windows ? @tr("Starts with Windows") : @tr("Starts when you open it");
                         icon: Icons.window;
-                        ToggleRow {
-                            text: @tr("Start with Windows");
-                            checked: App.start-with-windows;
-                            toggled(on) => { App.set-start-with-windows(on); }
+                        if App.on-windows: VerticalLayout {
+                            spacing: 12px;
+                            ToggleRow {
+                                text: @tr("Start with Windows");
+                                checked: App.start-with-windows;
+                                toggled(on) => { App.set-start-with-windows(on); }
+                            }
+                            ToggleRow {
+                                text: @tr("Keep running in the tray when closed");
+                                checked: App.close-to-tray;
+                                toggled(on) => { App.set-close-to-tray(on); }
+                            }
+                            Caption { text: @tr("Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."); }
+                            Line { }
                         }
-                        ToggleRow {
-                            text: @tr("Keep running in the tray when closed");
-                            checked: App.close-to-tray;
-                            toggled(on) => { App.set-close-to-tray(on); }
-                        }
-                        Caption { text: @tr("Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."); }
-                    }
-
-                    Section {
-                        title: @tr("SCHEDULE FILE");
-                        icon: Icons.file;
+                        Sub { text: @tr("Schedule file"); }
                         Label {
                             text: @tr("Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload.");
                             color: Theme.text-2;
@@ -517,11 +576,8 @@ export component SettingsSheet inherits Rectangle {
                             font-size: 11.5px;
                             wrap: word-wrap;
                         }
-                    }
-
-                    Section {
-                        title: @tr("WELCOME TOUR");
-                        icon: Icons.sparkles;
+                        Line { }
+                        Sub { text: @tr("Welcome tour"); }
                         HorizontalLayout {
                             alignment: Theme.rtl ? end : start;
                             Button {
@@ -534,8 +590,10 @@ export component SettingsSheet inherits Rectangle {
                         }
                     }
 
-                    Section {
-                        title: @tr("ABOUT");
+                    Group {
+                        index: 5;
+                        name: @tr("About");
+                        now: @tr("Version {}", App.version);
                         icon: Icons.info;
                         VersionTap { }
                         Label {
@@ -566,8 +624,10 @@ export component SettingsSheet inherits Rectangle {
                         HorizontalLayout { alignment: center; AboutSlint { max-width: 220px; } }
                     }
 
-                    if Dev.unlocked: Section {
-                        title: @tr("DEV OPTIONS");
+                    if Dev.unlocked: Group {
+                        index: 6;
+                        name: @tr("Dev options");
+                        now: Dev.testing ? @tr("Test mode is on") : @tr("Test mode is off");
                         icon: Icons.wrench;
                         DevPanel { }
                     }

@@ -213,9 +213,6 @@ msgstr "‏حفظ"
 msgid "Undo"
 msgstr "‏تراجع"
 
-msgid "Keep both"
-msgstr "‏خلّ الثنتين"
-
 msgid "Remove this class time"
 msgstr "‏احذف هذا الموعد"
 
@@ -570,6 +567,12 @@ msgstr "‏خلّه"
 msgid "Discard"
 msgstr "‏لا تحفظ"
 
+msgid "Keep both"
+msgstr "‏خلّ الثنتين"
+
+msgid "Edit"
+msgstr "‏تعديل"
+
 msgid "Deleted {}"
 msgstr "‏تم حذف {}"
 
@@ -753,6 +756,24 @@ msgstr "‏ما تقدر تخطط للماضي. صدقني، جربت."
 msgid "That already happened. Pick a time that's still ahead."
 msgstr "‏هذا صار وانتهى. اختر وقت لسا ما جا."
 
+msgid "Add a quiz to this class"
+msgstr "‏أضف كويز لهالمحاضرة"
+
+msgid "Bring this class back"
+msgstr "‏رجّع هالمحاضرة"
+
+msgid "Cancel this class"
+msgstr "‏إلغاء هالمحاضرة"
+
+msgid "Show again"
+msgstr "‏رجّعها"
+
+msgid "Hide course for now"
+msgstr "‏أخفِ المادة مؤقتاً"
+
+msgid "Delete course"
+msgstr "‏حذف المادة"
+
 msgid "Learning a new language… be right back!"
 msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
 
@@ -861,12 +882,6 @@ msgstr "‏دقيقة"
 msgid "Add"
 msgstr "‏إضافة"
 
-msgid "Show again"
-msgstr "‏رجّعها"
-
-msgid "Hide for now"
-msgstr "‏إخفاء مؤقت"
-
 msgid "Hey! That tickles."
 msgstr "‏هيه! تزغزغني."
 
@@ -882,26 +897,11 @@ msgstr "‏بشويش، أنا حساس."
 msgid "You really have nothing to study?"
 msgstr "‏صدق ما عندك شي تذاكره؟"
 
-msgid "Bring it back ({})"
-msgstr "‏رجّع المحاضرة ({})"
-
-msgid "Cancel this class ({})"
-msgstr "‏إلغاء هذي المحاضرة ({})"
+msgid "More options"
+msgstr "‏خيارات أكثر"
 
 msgid "This week · tap a class to cancel it"
 msgstr "‏هالأسبوع · اضغط على محاضرة عشان تلغيها"
-
-msgid "Edit"
-msgstr "‏تعديل"
-
-msgid "{n} course"
-msgid_plural "{n} courses"
-msgstr[0] "‏ما فيه مواد"
-msgstr[1] "‏مادة وحدة"
-msgstr[2] "‏مادتين"
-msgstr[3] "‏{n} مواد"
-msgstr[4] "‏{n} مادة"
-msgstr[5] "‏{n} مادة"
 
 msgid "Chime"
 msgstr "‏رنّة"
@@ -933,23 +933,32 @@ msgstr "‏نبض"
 msgid "Bells"
 msgstr "‏أجراس"
 
+msgid "{n} course"
+msgid_plural "{n} courses"
+msgstr[0] "‏ما فيه مواد"
+msgstr[1] "‏مادة وحدة"
+msgstr[2] "‏مادتين"
+msgstr[3] "‏{n} مواد"
+msgstr[4] "‏{n} مادة"
+msgstr[5] "‏{n} مادة"
+
 msgid "Stop"
 msgstr "‏إيقاف"
 
 msgid "Play"
 msgstr "‏تشغيل"
 
-msgid "LANGUAGE"
-msgstr "‏اللغة"
+msgid "Sun – Thu"
+msgstr "‏الأحد – الخميس"
 
-msgid "Arabic-Indic digits (٠١٢٣)"
-msgstr "‏الأرقام الهندية (٠١٢٣)"
+msgid "Mon – Fri"
+msgstr "‏الاثنين – الجمعة"
 
-msgid "APPEARANCE"
-msgstr "‏الشكل"
+msgid "Mon – Sat"
+msgstr "‏الاثنين – السبت"
 
-msgid "System"
-msgstr "‏حسب الجهاز"
+msgid "Language and look"
+msgstr "‏اللغة والمظهر"
 
 msgid "Light"
 msgstr "‏فاتح"
@@ -957,8 +966,44 @@ msgstr "‏فاتح"
 msgid "Dark"
 msgstr "‏داكن"
 
+msgid "System"
+msgstr "‏حسب الجهاز"
+
+msgid "Language"
+msgstr "‏اللغة"
+
+msgid "Arabic-Indic digits (٠١٢٣)"
+msgstr "‏الأرقام الهندية (٠١٢٣)"
+
+msgid "Theme"
+msgstr "‏المظهر"
+
 msgid "More themes are coming in version 0.9."
 msgstr "‏ثيمات أكثر جاية في الإصدار 0.9."
+
+msgid "Class start and end moments"
+msgstr "‏لحظات بداية ونهاية المحاضرة"
+
+msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
+msgstr "‏رسالة قصيرة لما تبدأ محاضرة أو تخلص، وقصاصات ملونة بعد آخر وحدة. تنطفي إذا كانت تأثيرات الحركة في ويندوز مطفية."
+
+msgid "Timetable"
+msgstr "‏الجدول"
+
+msgid "24-hour"
+msgstr "‏24 ساعة"
+
+msgid "12-hour"
+msgstr "‏12 ساعة"
+
+msgid "Study week"
+msgstr "‏أيام الدراسة"
+
+msgid "Time format"
+msgstr "‏صيغة الوقت"
+
+msgid "Auto"
+msgstr "‏تلقائي"
 
 msgid "Fit all hours in the window"
 msgstr "‏اعرض كل الساعات في النافذة"
@@ -972,8 +1017,14 @@ msgstr "‏اعرض المواد المخفية باهتة"
 msgid "Off: hidden courses leave the timetable completely."
 msgstr "‏لو طفيتها: المواد المخفية تختفي من الجدول تمامًا."
 
-msgid "REMINDERS"
-msgstr "‏التنبيهات"
+msgid "Reminders and sounds"
+msgstr "‏التنبيهات والأصوات"
+
+msgid "Paused for today"
+msgstr "‏موقّفة اليوم"
+
+msgid "{} min before"
+msgstr "‏قبلها بـ {} دقيقة"
 
 msgid "How early (pick one or more)"
 msgstr "‏قبلها بكم (اختر واحد أو أكثر)"
@@ -1029,47 +1080,29 @@ msgstr "‏ويندوز مانع إشعارات Dili Schedule، فالتنبيه
 msgid "Open Windows notification settings"
 msgstr "‏افتح إعدادات الإشعارات في ويندوز"
 
-msgid "LITTLE EXTRAS"
-msgstr "‏لمسات حلوة"
-
-msgid "Class start and end moments"
-msgstr "‏لحظات بداية ونهاية المحاضرة"
-
-msgid "A short note when a class starts or ends, and confetti after the last one. Off when Windows' animation effects are off."
-msgstr "‏رسالة قصيرة لما تبدأ محاضرة أو تخلص، وقصاصات ملونة بعد آخر وحدة. تنطفي إذا كانت تأثيرات الحركة في ويندوز مطفية."
-
 msgid "Sound effects"
 msgstr "‏مؤثرات صوتية"
 
 msgid "Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."
 msgstr "‏أصوات خفيفة لما تشيل محاضرة وتحطها، تبدّل العرض، تضغط المفاتيح، تحفظ، تحذف أو تتراجع، وصوت صغير لما تتعارض محاضرتين."
 
-msgid "TIME FORMAT"
-msgstr "‏صيغة الوقت"
-
-msgid "Auto"
-msgstr "‏تلقائي"
-
-msgid "SEMESTERS"
-msgstr "‏الفصول الدراسية"
+msgid "Semesters"
+msgstr "‏الفصول"
 
 msgid "New"
 msgstr "‏جديد"
 
-msgid "STUDY WEEK"
-msgstr "‏أيام الدراسة"
+msgid "App and files"
+msgstr "‏التطبيق والملفات"
 
-msgid "Sun – Thu"
-msgstr "‏الأحد – الخميس"
+msgid "Schedule file"
+msgstr "‏ملف الجدول"
 
-msgid "Mon – Fri"
-msgstr "‏الاثنين – الجمعة"
+msgid "Starts with Windows"
+msgstr "‏يشتغل مع ويندوز"
 
-msgid "Mon – Sat"
-msgstr "‏الاثنين – السبت"
-
-msgid "WINDOWS"
-msgstr "‏ويندوز"
+msgid "Starts when you open it"
+msgstr "‏يشتغل لما تفتحه"
 
 msgid "Start with Windows"
 msgstr "‏يشتغل مع تشغيل ويندوز"
@@ -1079,9 +1112,6 @@ msgstr "‏يظل شغال في شريط المهام إذا قفلته"
 
 msgid "Reminders only arrive while Dili Schedule is running. With these on, it quietly waits in the tray."
 msgstr "‏التنبيهات توصلك بس إذا Dili Schedule شغال. مع هذي الخيارات، يظل ينتظر بهدوء في شريط المهام."
-
-msgid "SCHEDULE FILE"
-msgstr "‏ملف الجدول"
 
 msgid "Everything saves automatically. If you like, you can also edit schedule.toml in a text editor, then press Reload."
 msgstr "‏كل شي ينحفظ تلقائيًا. وإذا تبي، تقدر تعدّل ملف schedule.toml بأي محرر نصوص وبعدها اضغط «تحديث»."
@@ -1098,14 +1128,14 @@ msgstr "‏فتح"
 msgid "Portable mode"
 msgstr "‏النسخة المحمولة"
 
-msgid "WELCOME TOUR"
-msgstr "‏جولة الترحيب"
-
 msgid "Show it again"
 msgstr "‏اعرضها مرة ثانية"
 
-msgid "ABOUT"
+msgid "About"
 msgstr "‏عن التطبيق"
+
+msgid "Version {}"
+msgstr "‏الإصدار {}"
 
 msgid "Free and open source (MIT license)"
 msgstr "‏مجاني ومفتوح المصدر (رخصة MIT)"
@@ -1119,8 +1149,14 @@ msgstr "‏الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Ara
 msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
 msgstr "‏الإيموجي: Fluent Emoji من Microsoft (رخصة MIT)"
 
-msgid "DEV OPTIONS"
+msgid "Dev options"
 msgstr "‏خيارات المطوّر"
+
+msgid "Test mode is on"
+msgstr "‏وضع التجربة شغّال"
+
+msgid "Test mode is off"
+msgstr "‏وضع التجربة مطفي"
 
 msgid "Week"
 msgstr "‏أسبوع"
@@ -1559,9 +1595,6 @@ msgstr "‏اختر الشكل اللي يعجبك، وتقدر تغيّره أ�
 
 msgid "Follows Windows"
 msgstr "‏يمشي مع ويندوز"
-
-msgid "Time format"
-msgstr "‏صيغة الوقت"
 
 msgid "Your study week"
 msgstr "‏أيام دراستك"

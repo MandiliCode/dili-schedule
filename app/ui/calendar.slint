@@ -3,6 +3,7 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
+import { ActionMenu } from "menu.slint";
 import { Icon, Icons, Button, Caps, Mono, Tween, Spring } from "widgets.slint";
 import { StepButton } from "parts.slint";
 import { Emoji } from "emoji.slint";
@@ -41,6 +42,11 @@ component EventTag inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.edit-event(root.index); }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                ActionMenu.show-event(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
     }
 }
 
@@ -124,6 +130,11 @@ component MonthDay inherits Rectangle {
         bar-ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { App.edit-event(root.c.holiday); }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                    ActionMenu.show-event(root.c.holiday, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
             changed has-hover => { root.bar-hover = self.has-hover; }
         }
     }
@@ -303,6 +314,11 @@ component EventCard inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.edit-event(root.index); }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                ActionMenu.show-event(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
     }
     lay := VerticalLayout {
         padding: 13px;

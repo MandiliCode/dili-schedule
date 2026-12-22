@@ -1,6 +1,7 @@
 // The main screen's pieces: the top bar, warning banner, empty state.
 
 import { Theme } from "theme.slint";
+import { ActionMenu } from "menu.slint";
 import { App, Days, Words, EventView } from "state.slint";
 import { Icon, Icons, IconButton, Button, Caps } from "widgets.slint";
 
@@ -98,6 +99,11 @@ component Countdown inherits VerticalLayout {
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { App.edit-event(App.next-exam); }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                    ActionMenu.show-event(App.next-exam, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
         }
     }
 }

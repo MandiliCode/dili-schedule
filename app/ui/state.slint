@@ -236,6 +236,10 @@ export global App {
     in property <bool> hidden-faded;     // hidden courses stay on the timetable, faded
     in-out property <length> sidebar-width: 312px;  // dragged by the student (260–420), saved in settings
 
+    // Which groups of the Settings are open: 0 look, 1 timetable, 2 reminders, 3 semesters,
+    // 4 app, 5 about, 6 dev options. Remembered.
+    in property <[bool]> settings-groups;
+
     // ----- App info -----
     in property <string> version;
     in property <string> data-dir;
@@ -359,6 +363,7 @@ export global App {
     in property <int> toast-count;       // counts up with every message (restarts its countdown)
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;         // the toast offers Undo
+    in property <bool> toast-edit;       // … and Edit (a quiz added from the right-click menu)
     in property <bool> undo-available;   // anything to undo at all (nav bar button)
 
     // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.
@@ -385,6 +390,7 @@ export global App {
     callback set-fit-to-window(bool);
     callback set-hidden-faded(bool);
     callback set-sidebar-width(float /* px */);
+    callback toggle-settings-group(int);
     /// start: 0 = keep current schedule, 1 = sample, 2 = empty
     callback finish-welcome(int);
     callback load-sample();
@@ -407,6 +413,10 @@ export global App {
     callback move-class(int, int, int, int, int, int);
     /// Calls a class off for this week, or brings it back: course, column, start (minutes).
     callback toggle-cancel(int, int, int);
+    /// Adds a quiz to a class right away: course, column, start (minutes).
+    callback quick-quiz(int, int, int);
+    /// Edit, on that quiz's message.
+    callback edit-added-event();
     /// While dragging: would this class overlap another one there?
     /// course, meeting, column it comes from, column now, start, end.
     pure callback overlaps(int, int, int, int, int, int) -> bool;
@@ -451,6 +461,7 @@ export global App {
     callback current-week();             // the timetable goes back to the current week
     callback new-event();                // on the date chosen on the calendar
     callback edit-event(int);
+    callback delete-event(int);
     callback finish-dates-tip(bool /* add them now */);
 
     // Semesters

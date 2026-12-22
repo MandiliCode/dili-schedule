@@ -18,10 +18,13 @@ A calendar with your quizzes, exams and holidays, and classes that can run past 
 - **Semester dates**: the first and last day of classes, in the semester's window. They're optional, but recommended, so you aren't woken up for class in the summer break.
 - **Other weeks**: open any week from the calendar to look at it. Classes there can't be dragged, because they repeat every week.
 - **Classes past midnight**: an end earlier than the start is on the next day (23:30 to 01:00, marked +1). The class stays in one piece, with a dashed line and a small moon at midnight, and the "now" line stays with it until it ends. You can drag a class past midnight too.
+- **Right-click menus** on classes, courses and events: edit, add a quiz to this very class (added right away, with Edit and Undo on the message), cancel the class, hide or delete the course. The arrow keys and Enter work too.
 - **Dev options**, hidden in Settings (hint: the version number is ticklish). Test mode works on a copy of your schedule: pretend it's another date and time, send any notification, load a schedule with a bit of everything and replay messages. Turn it off and your real schedule is back, untouched.
 - A course with 6 credit hours or more gets a properly shocked comment in the editor.
 
 ### Changed
+- **Settings** are in a few foldable groups that show their current choice and remember which ones you left open.
+- A class's card has two buttons, "Cancel this class" and "More options", which opens the same menu as a right-click.
 - Messages at the bottom show how long they'll stay: their border drains away. Point at one and it waits.
 - When several of the editor's friendly comments come up at once, the most important one shows. The one about another course's colour is back under the colours, on its own line.
 - Deleting a course asks first, and takes its quizzes and exams with it (Undo brings everything back).

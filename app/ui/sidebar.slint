@@ -4,6 +4,7 @@
 // and "Add course" at the bottom. Left of the timetable in English, right of it in Arabic.
 
 import { Theme } from "theme.slint";
+import { ActionMenu } from "menu.slint";
 import { App, Days, Words, StatusKind, StatusView, CourseView, BlockView, DayInfo } from "state.slint";
 import { Icon, Icons, KeyHint, Caps, Mono, DashedLine, Tween, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
@@ -307,6 +308,12 @@ component CourseRow inherits Rectangle {
             App.picked = -1;
             App.edit-course(root.index);
         }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                root.tap-pending = false;
+                ActionMenu.show-course(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
     }
 
     HorizontalLayout {
@@ -354,6 +361,13 @@ component HiddenRow inherits Rectangle {
     background: Theme.surface-2;
     min-height: lay.preferred-height;
 
+    TouchArea {
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                ActionMenu.show-course(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
     lay := HorizontalLayout {
         padding-left: 10px;
         padding-right: 8px;
@@ -660,6 +674,12 @@ component AgendaRow inherits Rectangle {
             root.skip-tap = true;
             App.picked = -1;
             App.edit-class(root.b.course, root.b.meeting);
+        }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                root.tap-pending = false;
+                ActionMenu.show-class(root.block-index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
         }
     }
 

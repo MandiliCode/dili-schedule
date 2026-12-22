@@ -4,8 +4,8 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView, BlockView } from "state.slint";
 import { Emoji } from "emoji.slint";
-import { Icon, IconButton, Icons, Button, Caps, Mono, Spring } from "widgets.slint";
-import { HideDialog, Confirm, ConfirmKind } from "editor.slint";
+import { Icon, Icons, Button, Caps, Mono, Spring } from "widgets.slint";
+import { ActionMenu } from "menu.slint";
 
 component CloseButton inherits Rectangle {
     width: 30px;
@@ -43,63 +43,18 @@ component DetailPair inherits HorizontalLayout {
     }
 }
 
-// "Hide for now" (or "Show again" for a hidden course), quietly at the end of the popup's buttons.
-// `index` is the course shown in the popup; it stays set while the popup fades out,
-// so the label doesn't flip and the click still knows what it was about.
-component HideLink inherits Rectangle {
-    in property <int> index;
-    property <bool> is-hidden: index >= 0 && index < App.courses.length && App.courses[index].hidden;
-    height: 38px;
-    width: row.preferred-width + 16px;
-    border-radius: 9px;
-    background: ta.has-hover ? Theme.hover : transparent;
-    accessible-role: button;
-    accessible-label: is-hidden ? @tr("Show again") : @tr("Hide for now");
-    row := HorizontalLayout {
-        x: 8px;
-        y: 0;
-        height: root.height;
-        spacing: 6px;
-        alignment: center;
-        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.is-hidden ? Icons.eye : Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
-        Text { text: root.is-hidden ? @tr("Show again") : @tr("Hide for now"); color: Theme.text-2; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.is-hidden ? Icons.eye : Icons.eye-off; color: Theme.text-2; width: 15px; height: 15px; } }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            // Read both before closing the popup.
-            let i = root.index;
-            let was-hidden = root.is-hidden;
-            App.picked = -1;
-            if was-hidden {
-                App.unhide-course(i);
-            } else {
-                HideDialog.show(i, App.courses[i].code);
-            }
-        }
-    }
-}
-
-
-// Calls a class off for this week, or brings it back (the popup closes, a toast confirms).
+// "Cancel this class" (this week only), or "Bring it back": the card closes, a message confirms.
 component CancelButton inherits Rectangle {
     in property <BlockView> b;
-    in property <string> label;
-    height: 38px;
+    property <string> label: b.cancelled ? @tr("Bring this class back") : @tr("Cancel this class");
+    height: 40px;
     border-radius: 9px;
     border-width: 1px;
     border-color: b.cancelled ? Theme.accent : Theme.line-strong;
     background: ta.has-hover ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: label;
-    HorizontalLayout {
-        alignment: center;
-        spacing: 7px;
-        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.b.cancelled ? Icons.undo : Icons.close; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
-        Text { text: root.label; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.b.cancelled ? Icons.undo : Icons.close; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
-    }
+    Text { text: root.label; color: Theme.text; font-size: 13px; font-weight: 600; width: parent.width; horizontal-alignment: center; overflow: elide; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -233,6 +188,27 @@ component EmojiToy inherits Rectangle {
             font-size: 12.5px;
             font-weight: 600;
         }
+    }
+}
+
+// The rest of what can be done with it: the same menu as a right-click.
+component MoreButton inherits Button {
+    primary: true;
+    height: 40px;
+    font-size: 13px;
+    side-padding: 14px;
+    horizontal-stretch: 1;
+    text: @tr("More options");
+    clicked => {
+        let x = self.absolute-position.x + (Theme.rtl ? self.width : 0);
+        let y = self.absolute-position.y + self.height + 6px;
+        // Opened from a class on the timetable: that class. From the course list: the course.
+        if App.picked-block >= 0 && App.picked-block < App.blocks.length && App.blocks[App.picked-block].course == App.picked {
+            ActionMenu.show-class(App.picked-block, x, y);
+        } else if App.picked >= 0 {
+            ActionMenu.show-course(App.picked, x, y);
+        }
+        ActionMenu.above = self.absolute-position.y - 6px;
     }
 }
 
@@ -384,12 +360,6 @@ export component CoursePopup inherits Rectangle {
                 }
             }
 
-            // Opened from a class on the timetable: cancel just that one, this week.
-            if root.from-block: CancelButton {
-                b: App.blocks[App.picked-block];
-                label: self.b.cancelled ? @tr("Bring it back ({})", Days.long(App.week[self.b.column]))
-                    : @tr("Cancel this class ({})", Days.long(App.week[self.b.column]));
-            }
             // Opened from a list: this week's classes of the course, each one tap to cancel.
             if !root.from-block && root.week-count > 0: VerticalLayout {
                 spacing: 7px;
@@ -408,15 +378,10 @@ export component CoursePopup inherits Rectangle {
             }
 
             HorizontalLayout {
-                spacing: 6px;
-                if Theme.rtl: HideLink { index: root.shown-course; }
-                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, root.course.code, root.shown-course); } }
-                if Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
-                if !Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
-                if !Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, root.course.code, root.shown-course); } }
-                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if !Theme.rtl: HideLink { index: root.shown-course; }
+                spacing: 8px;
+                if Theme.rtl: MoreButton { }
+                if root.from-block: CancelButton { horizontal-stretch: 1; b: App.blocks[App.picked-block]; }
+                if !Theme.rtl: MoreButton { }
             }
         }
     }

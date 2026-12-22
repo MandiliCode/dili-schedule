@@ -3,6 +3,7 @@
 // Also the Day view: one wide column for a single day.
 
 import { Theme } from "theme.slint";
+import { ActionMenu } from "menu.slint";
 import { App, Days, Words, BlockView, CourseView, EventView, DayInfo, SoundEffect } from "state.slint";
 import { Icon, Icons, Caps, Tween, Spring, DashedLine, DashedColumn } from "widgets.slint";
 import { Emoji } from "emoji.slint";
@@ -165,6 +166,7 @@ component ClassBlock inherits Rectangle {
     in property <float> day-fade: 1;   // Day view: fading in after changing day
     callback clicked;
     callback double-clicked;
+    callback menu(length, length);   // right-clicked, at this place in the window
     callback moved(int /* column */, int /* start */, int /* end */);
 
     // Pop-in: staggered when the app opens, a quick fade after edits. A course that was
@@ -376,7 +378,7 @@ component ClassBlock inherits Rectangle {
         running: ta.has-hover && !ta.pressed && root.mode == 0 && !root.tip-ready;
         triggered => { root.tip-ready = true; }
     }
-    property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
+    property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded && App.picked < 0) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
     opacity: (landed ? 1 : pop) * drop-fade;
@@ -473,7 +475,7 @@ component ClassBlock inherits Rectangle {
             padding-left: 8px;
             padding-right: 8px;
             spacing: 5px;
-            if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
+            if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
             if Theme.rtl && root.slot == 0 && !root.narrow: StrikeText { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 10.5px; vertical-alignment: center; horizontal-stretch: 0; }
             if Theme.rtl: Rectangle { horizontal-stretch: 1; }
             if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
@@ -481,7 +483,7 @@ component ClassBlock inherits Rectangle {
             if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; vertical-alignment: center; }
             if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
             if !Theme.rtl && root.slot == 0 && !root.narrow: StrikeText { text: root.time-text; color: root.ink; font-family: Theme.mono; font-size: 10.5px; vertical-alignment: center; horizontal-stretch: 0; }
-            if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
+            if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; icon: 12px; } }
         }
 
         // Week blocks with room for more: emoji, code and name on one line (the name elides)
@@ -497,7 +499,7 @@ component ClassBlock inherits Rectangle {
             HorizontalLayout {
                 height: root.tier == 3 ? 22px : 16px;
                 spacing: root.head-gap;
-                if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
+                if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
                 if Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px ? 0 : 1; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; }
                 if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
                 if root.course.emoji >= 0: VerticalLayout {
@@ -506,7 +508,7 @@ component ClassBlock inherits Rectangle {
                 }
                 if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.tier == 3 ? 11.5px : 11px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
                 if !Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px ? 0 : 1; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
-                if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
+                if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
             }
             // The name on its own line(s) when it didn't fit beside the code.
             if root.spill: Rectangle { height: root.cut-name ? max(2px, root.cut + 5px - (root.tier == 3 ? 30px : 22px)) : 2px; }
@@ -600,12 +602,12 @@ component ClassBlock inherits Rectangle {
                 HorizontalLayout {
                     spacing: 9px;
                     alignment: Theme.rtl ? end : start;
-                    if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
+                    if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
                     if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-alignment: right; vertical-alignment: center; }
                     if Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     if !Theme.rtl: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; vertical-alignment: center; }
-                    if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
+                    if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
                 }
                 if root.h > 58px && Words.course-meta(root.course) != "": Text {
                     text: Words.course-meta(root.course);
@@ -697,6 +699,10 @@ component ClassBlock inherits Rectangle {
             }
             if e.kind == PointerEventKind.cancel {
                 root.reset();
+            }
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up && root.mode == 0 {
+                root.tap-pending = false;
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
                 if root.mode != 0 {
@@ -793,6 +799,11 @@ component EventChip inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { App.edit-event(root.index); }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                ActionMenu.show-event(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
     }
 }
 
@@ -1078,6 +1089,7 @@ export component Timetable inherits Rectangle {
             focused: App.picked == b.course;
             clicked => { App.show-course(b.course, i, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
             double-clicked => { App.edit-class(b.course, b.meeting); }
+            menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(column, start, end) => { App.move-class(b.course, b.meeting, b.column, column, start, end); }
         }
 
@@ -1248,6 +1260,7 @@ export component DayTimetable inherits Rectangle {
             day-fade: root.fade;
             clicked => { App.show-course(self.b.course, i, self.absolute-position.x, self.absolute-position.y, self.width, self.height, false); }
             double-clicked => { App.edit-class(self.b.course, self.b.meeting); }
+            menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(column, start, end) => { App.move-class(self.b.course, self.b.meeting, self.b.column, self.b.column, start, end); }
         }
 

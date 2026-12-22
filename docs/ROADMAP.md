@@ -138,8 +138,8 @@ Split into two releases, so each part can be tried on its own.
 - [x] Messages whose border shows how long they stay; louder comments for very big courses
 - [x] Assignments and custom events (name, colour, emoji); events can be named and aren't planned in the past
 - [x] Dev options with a test mode that works on a copy (each new feature adds its own test there)
-- [ ] Class card with two buttons and "More options", the same menu on right-click (classes, course list, events)
-- [ ] Settings in foldable groups that remember what was left open
+- [x] Class card with two buttons and "More options", the same menu on right-click (classes, course list, events)
+- [x] Settings in foldable groups that remember what was left open
 
 ### v0.7.1: plans, checklist and online links
 - [ ] Plans: dashed blocks for things other than classes (study, gym, work, outings), weekly or once, with templates; they count like classes
