@@ -135,7 +135,7 @@ export component TopBar inherits HorizontalLayout {
     height: 58px;
     spacing: 14px;
 
-    if Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
+    if Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; overflow: elide; min-width: 0px; } }
     if Theme.rtl && root.countdown: Countdown { padding-bottom: 1px; }
     if Theme.rtl && App.look-only: ThisWeekButton { }
     if Theme.rtl: Rectangle { horizontal-stretch: 1; }
@@ -156,7 +156,7 @@ export component TopBar inherits HorizontalLayout {
     if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
     if !Theme.rtl && App.look-only: ThisWeekButton { }
     if !Theme.rtl && root.countdown: Countdown { padding-bottom: 1px; }
-    if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
+    if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; overflow: elide; min-width: 0px; } }
 }
 
 

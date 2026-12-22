@@ -49,6 +49,11 @@ shot done-for-today  en light sample "Sun 15:00"
 shot day-off-arabic  ar dark  sample "Fri 11:00"
 shot empty           en light empty  "Tue 11:20"
 shot day-light       en light sample "Tue 11:20" --day-view
+shot calendar        en light sample "Tue 11:20" --calendar
+shot calendar-arabic ar dark  sample "Tue 11:20" --calendar
+shot new-event       en light sample "Tue 11:20" --calendar --new-event
+shot next-week       en light sample "Tue 11:20" --week 1
+shot semester        ar light sample "Tue 11:20" --semester
 shot day-dark        en dark  sample "Tue 11:20" --day-view
 shot day-arabic      ar light sample "Mon 10:40" --day-view
 shot hidden-course   en light sample "Tue 11:20" --hide-course 6

@@ -159,6 +159,9 @@ pub struct Controller {
     month: Cell<jiff::civil::Date>,
     picked_date: Cell<jiff::civil::Date>,
     month_turns: Cell<i32>,
+    /// What the month page was last made from, so choosing a date doesn't rebuild it (a
+    /// double-click needs both clicks to land on the same day). Emptied by every edit.
+    month_key: RefCell<String>,
     event_draft: RefCell<Option<EventDraft>>,
     /// The date picker: what it's for (see `DatePicker.target`) and the month it shows.
     picker_target: Cell<i32>,
@@ -212,6 +215,7 @@ impl Controller {
             month: Cell::new(today.first_of_month()),
             picked_date: Cell::new(today),
             month_turns: Cell::new(0),
+            month_key: RefCell::default(),
             event_draft: RefCell::default(),
             picker_target: Cell::new(0),
             picker_month: Cell::new(today.first_of_month()),
@@ -1450,6 +1454,7 @@ impl Controller {
         // Something may have changed that the blocks don't show themselves: rebuild them.
         self.shown_blocks.borrow_mut().clear();
         self.days_key.borrow_mut().clear();
+        self.month_key.borrow_mut().clear();
         self.tick();
     }
 
@@ -2064,15 +2069,22 @@ impl Controller {
         let st = self.state.borrow();
         let schedule = st.schedule();
         let today = st.clock.now().date;
+        let key = format!("{month}|{today}");
+        let rebuild = *self.month_key.borrow() != key;
+        if rebuild {
+            *self.month_key.borrow_mut() = key;
+        }
         self.with_ui(|ui| {
             let app = ui.global::<App>();
             app.set_month(month.month().into());
             app.set_month_name(fmt.month(month.month() as u8).into());
             app.set_month_year(fmt.number(month.year().into()).into());
-            app.set_month_weekdays(view::model(
-                page.iter().take(7).map(|d| dili_core::weekday_of(*d).index() as i32).collect(),
-            ));
-            app.set_month_cells(view::model(view::month_cells(schedule, &page, month.month(), today, &fmt)));
+            if rebuild {
+                app.set_month_weekdays(view::model(
+                    page.iter().take(7).map(|d| dili_core::weekday_of(*d).index() as i32).collect(),
+                ));
+                app.set_month_cells(view::model(view::month_cells(schedule, &page, month.month(), today, &fmt)));
+            }
             app.set_month_picked(page.iter().position(|d| *d == picked).map_or(-1, |i| i as i32));
             app.set_picked_day(view::calendar_day(schedule, picked, today, &fmt));
         });

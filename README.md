@@ -35,7 +35,9 @@
 - 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
 - 🚫 **Cancel a class this week** when it isn't happening: it's marked "Cancelled", reminders and the Now card skip it, and next week it's back by itself.
 - 🎨 **Your colours and emoji.** Nine bright colours or any colour from the hue ring, plus an optional emoji per course.
-- 🗂️ **Semesters.** Keep each semester's schedule, and switch between them.
+- 🗓️ **A calendar for the big days.** Quizzes, midterms, finals and holidays on a month view, with their own reminders and a countdown to the next one. Double-click a date to open its week.
+- 🌙 **Classes past midnight.** 23:30 to 01:00 is fine: it stays one block, with a line and a small moon at midnight.
+- 🗂️ **Semesters.** Keep each semester's schedule, and switch between them. Add the first and last day, and the app leaves you alone in the break.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red, also while you drag one, and you're told when a change makes two classes overlap.
 - 🌍 **Three languages.** English, Arabic (full right-to-left layout) and Indonesian, switchable any time (with a silly two-second loading card).
 - 🌗 **Light, dark, or follow Windows,** with springy, lively animations throughout: classes tilt as you drag them and wobble into place (they calm down when Windows' "Animation effects" is off).
@@ -44,7 +46,11 @@
 - 🔒 **Private by design.** Works offline. No accounts, no tracking, no ads.
 
 <p align="center">
+  <img src="docs/screenshots/calendar.png" width="49%" alt="The calendar with quizzes, exams and a holiday">
   <img src="docs/screenshots/day-dark.png" width="49%" alt="Day view in dark mode">
+</p>
+<p align="center">
+  <img src="docs/screenshots/overnight.png" width="49%" alt="A class that runs past midnight">
   <img src="docs/screenshots/hidden-course.png" width="49%" alt="A hidden course in the course list">
 </p>
 <p align="center">
@@ -56,7 +62,7 @@
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
-Coming next: cancelling a class for the week, custom sounds, an exam calendar and checklist, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
+Coming next: plans for things other than classes, a checklist and links to online classes, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
 
 ## Download
 

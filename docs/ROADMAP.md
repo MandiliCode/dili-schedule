@@ -128,17 +128,21 @@ Split into two releases, so each part can be tried on its own.
 - [x] Class blocks: code and name on one line (the name spills onto the next line on taller blocks), teacher on its own line, "time · room"
 - [x] Interaction sounds (pick up, put down, switches, popups, save, delete, undo) with their own volume
 
-### v0.6.3: overnight classes
-
-- [ ] A class can end after midnight (shown as "+1"), drawn in two linked pieces
-
 ## M7 — v0.7: Calendar, plans and checklist
 
-- [ ] Semester start and end dates, date picker
-- [ ] Calendar (month and week): Quiz, Midterm, Final, Assignment, Holiday, Personal; several reminders per event; countdowns; holidays silence class reminders; `.ics` import/export
-- [ ] Plans: dashed blocks for things other than classes (study, gym, work, outings), weekly or on chosen dates, with templates
-- [ ] Checklist in the sidebar: deadlines, "before my next class", repeating items
-- [ ] Online class links (Blackboard, Moodle, Canvas, Teams, Zoom, Meet)
+### v0.7.0: calendar and dates
+- [x] Semester start and end dates (optional), date picker
+- [x] Calendar: a month view that opens any week or day in the timetable; Quiz, Midterm, Final and Holiday, with their own reminders
+- [x] Quizzes and exams in the timetable, countdown to the next one, days off without classes or reminders
+- [x] Classes that run past midnight
+- [x] Messages whose border shows how long they stay; louder comments for very big courses
+
+### v0.7.1: plans, checklist and online links
+- [ ] Plans: dashed blocks for things other than classes (study, gym, work, outings), weekly or once, with templates; they count like classes
+- [ ] Checklist in the sidebar and on its own page: deadlines, assignments (also on the calendar), "before my next class", repeating items
+- [ ] Online class links (Blackboard, Moodle, Canvas, Teams, Zoom, Meet), per course or per class time
+
+Later: `.ics` import and export
 
 ## M8 — v0.8: Attendance and "Can I skip?"
 
