@@ -101,6 +101,10 @@ pub struct Schedule {
     /// are kept; older ones are dropped by [`Schedule::prune_cancelled`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cancelled: Vec<Cancelled>,
+    /// Classes of in-person courses that are the other way round for one study week: online
+    /// instead of in a room, or back in the room. Kept and dropped like `cancelled`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub switched: Vec<Cancelled>,
     /// Quizzes, exams and holidays, in date order (see [`Schedule::sort_events`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Event>,
@@ -114,6 +118,7 @@ impl Default for Schedule {
             ends: None,
             courses: Vec::new(),
             cancelled: Vec::new(),
+            switched: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -189,6 +194,9 @@ pub struct Course {
     /// The link to its online classes (see [`crate::clean_link`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// An online course: every class of it is online.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub online: bool,
 }
 
 impl Course {
@@ -209,6 +217,9 @@ pub struct Meeting {
     /// This class time's own link, instead of the course's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// Online every week, in a course that isn't.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub online: bool,
 }
 
 /// A text in one language for everyone, or one text per language code.
@@ -373,26 +384,51 @@ impl Course {
 impl Schedule {
     /// Whether the class of `code` on `day` at `start` is called off in the week of `week_of`.
     pub fn is_cancelled(&self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
-        self.cancelled.iter().any(|c| c.code == code && c.day == day && c.start == start && c.week_of == week_of)
+        self.cancelled.iter().any(|c| c.is(code, day, start, week_of))
+    }
+
+    /// Whether this class is online in the week of `week_of`.
+    pub fn is_online(&self, block: &crate::Block, week_of: &str) -> bool {
+        let Some(course) = self.courses.get(block.course) else { return false };
+        let every_week = course.meetings.get(block.meeting).is_some_and(|m| m.online);
+        course.online || every_week != self.switched.iter().any(|c| c.is(&course.code, block.day, block.start, week_of))
+    }
+
+    /// Makes an in-person course's class online for that week, or puts it back in its room.
+    pub fn toggle_switched(&mut self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) {
+        toggle(&mut self.switched, code, day, start, week_of);
     }
 
     /// Calls a class off for that week, or brings it back. Returns whether it's cancelled now.
     pub fn toggle_cancelled(&mut self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
-        let before = self.cancelled.len();
-        self.cancelled.retain(|c| !(c.code == code && c.day == day && c.start == start && c.week_of == week_of));
-        if self.cancelled.len() < before {
-            return false;
-        }
-        self.cancelled.push(Cancelled { code: code.to_owned(), day, start, week_of: week_of.to_owned() });
-        true
+        toggle(&mut self.cancelled, code, day, start, week_of)
     }
 
-    /// Drops cancellations of weeks before `week_of`. Returns whether anything was dropped.
+    /// Drops cancellations (and online switches) of weeks before `week_of`. Returns whether
+    /// anything was dropped.
     pub fn prune_cancelled(&mut self, week_of: &str) -> bool {
-        let before = self.cancelled.len();
+        let before = self.cancelled.len() + self.switched.len();
         self.cancelled.retain(|c| c.week_of.as_str() >= week_of);
-        self.cancelled.len() < before
+        self.switched.retain(|c| c.week_of.as_str() >= week_of);
+        self.cancelled.len() + self.switched.len() < before
     }
+}
+
+impl Cancelled {
+    fn is(&self, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
+        self.code == code && self.day == day && self.start == start && self.week_of == week_of
+    }
+}
+
+/// Puts one class of one week on the list, or takes it off. Returns whether it's on it now.
+fn toggle(list: &mut Vec<Cancelled>, code: &str, day: Weekday, start: TimeOfDay, week_of: &str) -> bool {
+    let before = list.len();
+    list.retain(|c| !c.is(code, day, start, week_of));
+    if list.len() < before {
+        return false;
+    }
+    list.push(Cancelled { code: code.to_owned(), day, start, week_of: week_of.to_owned() });
+    true
 }
 
 #[cfg(test)]
@@ -494,6 +530,7 @@ mod tests {
             color: CourseColor::Yellow,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -521,6 +558,7 @@ mod tests {
             color: CourseColor::Gray,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -534,6 +572,7 @@ mod tests {
                 end: "10:00".parse().unwrap(),
                 room: None,
                 link: None,
+                online: false,
             }],
         });
         assert_eq!(s.validate().len(), 2);
@@ -549,6 +588,7 @@ mod tests {
             color,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -562,6 +602,7 @@ mod tests {
                 end: "09:50".parse().unwrap(),
                 room: None,
                 link: None,
+                online: false,
             }],
         }
     }

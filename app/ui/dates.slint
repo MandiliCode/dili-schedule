@@ -17,7 +17,7 @@ export struct DateCell {
 export global DatePicker {
     in-out property <bool> open;
     // What the date is for: 0 an event's day, 1 a holiday's last day, 2 and 3 the semester's
-    // first and last day.
+    // first and last day, 4 a plan's dates (tap as many as you like), 5 the checklist's.
     in-out property <int> target;
     in property <string> month;       // "December 2026"
     in property <[int]> weekdays;     // the columns' weekdays, first column first

@@ -23,12 +23,12 @@ pub use link::{Platform, clean_link};
 pub use model::{
     Cancelled, Course, CourseColor, LocalizedText, Meeting, SIMILAR_HUE, Schedule, Semester, Semesters, hue_distance,
 };
-pub use plan::{Agenda, DuePlan, Happening, Outlook, Plan, PlanClash, PlanProblem, What};
+pub use plan::{Agenda, DuePlan, Happening, Outlook, Plan, PlanClash, PlanProblem, What, move_plan};
 pub use reminders::{DueReminder, due_reminders};
 pub(crate) use schedule::LOOK_AHEAD;
 pub use schedule::{
     Block, Clash, DAY, DayOff, Status, clashes, days_after, days_between, hour_range, hour_range_of,
-    hour_range_of_spans, status, weekday_of,
+    hour_range_of_spans, lanes, status, weekday_of,
 };
 pub use time::{TimeOfDay, Weekday};
 pub use todo::{Deadline, Due, DueTodo, Entry, Group, Source, Todo};

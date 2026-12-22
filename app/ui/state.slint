@@ -2,14 +2,18 @@
 // Times and numbers arrive already formatted (12/24-hour, Arabic digits),
 // sentences are translated here with @tr(...).
 
-import { ThemeChoice } from "theme.slint";
+import { Theme, ThemeChoice } from "theme.slint";
 
 export struct MeetingView {
     days: [int],      // 0 = Sunday … 6 = Saturday
+    date: string,     // "25 December", for a plan on chosen dates
     time: string,     // "9:00 AM – 9:50 AM"
     room: string,
+    online: bool,     // every week
 }
 
+// A course, or one of the student's plans: they stand after the courses in App.courses, so a
+// block, the status card and the popup treat both alike. A plan has a name but no code.
 export struct CourseView {
     code: string,
     name: string,
@@ -24,12 +28,20 @@ export struct CourseView {
     hidden: bool,
     hidden-reason: string,  // "finished", "dropped", "break" (translated here), or the student's own words
     initials: string, // the code's first two letters ("CS"), for the Day view's tile when there's no emoji
+    plan: bool,
+    weekly: bool,     // a plan on the same days every week (not on chosen dates)
+    room: string,     // a plan's place
+    online: bool,     // an online course: every class is
+    some-online: bool,  // …or at least one of its class times
+    link: bool,       // it has a link to join
+    platform: string, // "Teams", "" when it isn't known
 }
 
 export struct BlockView {
     course: int,      // index into App.courses
     meeting: int,     // index into that course's meetings
-    column: int,      // index into App.week
+    column: int,      // index into App.week, -1 for a plan on a day that isn't on the week
+    offset: int,      // its day: days from today
     start: int,       // minutes since midnight
     end: int,         // past 24:00 (1440) when the class ends on the next day
     time: string,         // "11:00 AM – 12:15 PM" (Day view, popup)
@@ -40,6 +52,29 @@ export struct BlockView {
     hidden: bool,     // a hidden course, shown faded (tap only)
     cancelled: bool,  // called off this week: faded with a "Cancelled" badge (tap only)
     exam: int,        // a quiz or exam of this course during this class: 1 + its kind; 0 none
+    plan: bool,       // one of the student's plans: hollow, with a dashed line
+    weekly: bool,     // a class, or a plan that repeats
+    lane: int,        // overlapping blocks stand side by side: its place, of `lanes`
+    lanes: int,
+    online: bool,
+    link: bool,       // online, and there's a link to join
+    platform: string, // "Teams", "" when it isn't known
+}
+
+// A line of the checklist: something to do, or an assignment from the calendar.
+export struct TodoView {
+    text: string,
+    code: string,      // the course's, "" for none
+    color: int,        // the course's colour, -1 when it isn't in this semester
+    group: int,        // 0 overdue, 1 today, 2 this week, 3 later, 4 no date
+    first: bool,       // the first line of its group
+    ticked: bool,      // today: crossed out until midnight
+    repeat: int,       // 0 on a date, 1 before the next class, 2 every week, 3 no date
+    days: [int],       // every week: on these days
+    offset: int,       // its day: days from today
+    weekday: int,
+    date: string,      // "3 January"
+    time: string,      // "1:00 PM", "" for any time that day
 }
 
 // A quiz, an exam, an assignment, a holiday or the student's own event.
@@ -67,8 +102,10 @@ export struct CalendarCell {
     today: bool,
     past: bool,
     free: bool,        // not a study day (weekend)
-    dots: [int],       // colours of the day's classes
+    dots: [int],       // colours of the day's classes, then of its weekly plans
+    classes: int,      // how many of the dots are classes (the plans' are hollow)
     events: [int],     // quizzes and exams, indices into App.events
+    plans: [int],      // plans on chosen dates, indices into App.courses
     holiday: int,      // index into App.events, -1 for none
     holiday-start: bool,  // the holiday's first and last day (its bar is rounded there)
     holiday-end: bool,
@@ -99,7 +136,10 @@ export struct DayInfo {
     date: string,     // "15 December 2026"
     state: int,       // -1 already past, 0 today, 1 still to come
     offset: int,      // days from today
-    column: int,      // column in `week`, -1 for a day that isn't a study day
+    column: int,      // column in `week`, -1 for a day that isn't on it
+    weekend: bool,    // not a study day (it's on the week only when there's a plan)
+    classes: int,     // how many classes and plans are on
+    plans: int,
     blocks: [int],    // indices into App.blocks, by start time (hidden courses included)
     agenda: [int],    // the same without hidden courses
     events: [int],    // quizzes and exams, indices into App.events
@@ -132,6 +172,10 @@ export struct StatusView {
     room: string,         // of the running or next class
     progress: float,      // now: share of the class that has passed, 0–1
     percent: string,      // now: the same as "27%"
+    meeting: int,         // which of the course's class times, -1 for a plan
+    online: bool,
+    join: bool,           // now, or in at most 10 minutes: an online class with a link
+    platform: string,
     date: string,         // the next class's date ("3 January") when it's more than a week away
     off: int,             // on-break: why (see DayInfo)
     holiday: string,      // on-break: the holiday's name, may be empty
@@ -153,7 +197,7 @@ export struct SemesterView {
 // The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
 export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
 
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person }
 
 export struct LanguageView {
     code: string,
@@ -162,14 +206,16 @@ export struct LanguageView {
 
 export global App {
     // ----- Schedule -----
-    in property <[CourseView]> courses;
+    in property <[CourseView]> courses;    // then the plans
+    in property <int> course-count;        // how many of them are courses
     in property <[BlockView]> blocks;
-    in property <[int]> week: [0, 1, 2, 3, 4];
+    in property <[int]> week: [0, 1, 2, 3, 4];   // the timetable's columns
+    in property <int> study-columns: 5;          // the first ones are study days, then the weekend
     in property <int> first-hour: 8;
     in property <int> last-hour: 16;
     in property <[string]> hour-labels;
     in property <int> clash-count;
-    in property <[int]> week-display;    // `week` in reading order (reversed for right-to-left)
+    in property <[int]> week-display;    // the study days in reading order (reversed for right-to-left)
     in property <[SemesterView]> semesters;
     in property <int> active-semester;
 
@@ -177,9 +223,9 @@ export global App {
     in property <int> today-column: -1;  // -1 when today isn't a study day
     in property <int> today-weekday;     // 0 = Sunday
     in property <string> today-date;     // "15 December 2026"
-    in property <int> today-total;       // classes today
     in property <int> today-left;        // classes today not finished yet
-    in property <string> today-free;     // when today's last class ends
+    in property <int> today-plans;       // plans today not finished yet
+    in property <string> today-free;     // when the last of them ends
     in property <int> now-minutes;
     // Where the "now" line is: a column of the week on screen (-1: not on it) and minutes since
     // that day's midnight. While a class runs past midnight it stays in yesterday's column,
@@ -190,7 +236,7 @@ export global App {
     in property <string> now-short;     // "11:20", for the pill on the hour axis
     in property <StatusView> status;
     in property <[DayInfo]> days;        // one per column of `week`
-    in property <[DayInfo]> window;      // the Day view's 7 days (Sun–Thu week: Friday … Thursday)
+    in property <[DayInfo]> window;      // the Day view's days (Sun–Thu week: Friday … Thursday, and the weekend after when it has a plan)
     in property <int> today-slot;        // today's position in `window`, -1 in another week
     in property <int> default-slot;      // the day the Day view opens on (today, when it's there)
 
@@ -217,6 +263,18 @@ export global App {
     in property <[CalendarCell]> month-cells;
     in property <int> month-picked: -1;  // position in `month-cells`, -1 when it's on another page
     in property <CalendarDay> picked-day;
+
+    // ----- The checklist -----
+    in-out property <bool> checklist-open;
+    // What fills the window beside the nav bar: the timetable, unless one of the pages is open.
+    out property <bool> timetable-open: !calendar-open && !checklist-open;
+    in property <[TodoView]> todos;      // in order: by group, then by deadline
+    in property <int> todos-open;        // how many aren't ticked
+    in property <int> todos-late;        // how many of those are overdue
+    in property <int> todos-today;       // … or due today
+    in property <[int]> todos-next;      // the first three that aren't ticked
+    // Counting up gives the keyboard back to the window (after typing on the checklist page).
+    in-out property <int> focus-window;
 
     in property <bool> dates-tip;        // suggest adding the semester's dates (shown once)
     in property <string> total-units;   // sum of all courses' units, "" if none have units
@@ -293,6 +351,7 @@ export global App {
     // Back to the timetable on the current week.
     public function open-schedule() {
         calendar-open = false;
+        checklist-open = false;
         if week-shift != 0 {
             current-week();
         }
@@ -402,23 +461,43 @@ export global App {
 
     // Editing
     callback new-course();
-    callback new-course-at(int /* column */, int /* minutes */);
     callback edit-course(int);
     /// Double-clicked class: open the editor and highlight that class time (course, meeting).
     callback edit-class(int, int);
     callback delete-course(int);
     callback hide-course(int, string /* reason */);
     callback unhide-course(int);
-    /// One class moved or resized: course, meeting, column now, column after, new start, new end.
+    // Days are given as days from today. A course index past the courses is a plan.
+    /// One class or plan moved or resized: course, meeting, day now, day after, new start, new end.
     callback move-class(int, int, int, int, int, int);
-    /// Calls a class off for this week, or brings it back: course, column, start (minutes).
+    /// Calls a class (or a weekly plan) off for this week, or brings it back: course, day, start.
     callback toggle-cancel(int, int, int);
-    /// Adds a quiz to a class right away: course, column, start (minutes).
+    /// Adds a quiz to a class right away: course, day, start (minutes).
     callback quick-quiz(int, int, int);
+    /// This week's class goes online, or back to its room: course, day, start.
+    callback toggle-online(int, int, int);
+    /// Opens an online class's link: course, class time (-1: the course's own link).
+    callback join(int, int);
+
+    // Plans
+    callback new-plan();
+    callback new-plan-at(int /* day */, int /* minutes */);
+    callback edit-plan(int /* course index */);
+    callback delete-plan(int /* course index */);
+    /// A dashed line around a rounded box, as path commands: width, height, corner radius.
+    pure callback dashes(float, float, float) -> string;
+
+    // The checklist
+    callback open-checklist(bool /* ready to type a new one */);
+    callback tick-todo(int);             // ticks it, or unticks it
+    callback edit-todo(int);
+    callback delete-todo(int);
+    /// "Add to the checklist" on a class: before that course's next one.
+    callback todo-for-course(int);
     /// Edit, on that quiz's message.
     callback edit-added-event();
     /// While dragging: would this class overlap another one there?
-    /// course, meeting, column it comes from, column now, start, end.
+    /// course, meeting, day it comes from, day now, start, end.
     pure callback overlaps(int, int, int, int, int, int) -> bool;
     callback dismiss-toast();
     // "Keep both" on the clash toast: the overlap is on purpose (Undo then goes one step at a time).
@@ -505,6 +584,68 @@ export global Words {
     // Small uppercase labels: uppercase for Latin text only (Arabic has no case).
     public pure function caps(s: string) -> string {
         return s.to-uppercase();
+    }
+
+    // How a course or a plan is called for short: its code, or the plan's name.
+    public pure function tag(c: CourseView) -> string {
+        return c.plan ? c.name : c.code;
+    }
+    // "2 classes", "1 plan", "1 class and 1 plan".
+    public pure function count-of(classes: int, plans: int) -> string {
+        let c = @tr("{n} class" | "{n} classes" % classes);
+        let p = @tr("{n} plan" | "{n} plans" % plans);
+        return plans == 0 ? c : classes == 0 ? p : @tr("{} and {}", c, p);
+    }
+    public pure function left-today(classes: int, plans: int) -> string {
+        if plans == 0 { return @tr("{n} class left today" | "{n} classes left today" % classes); }
+        if classes == 0 { return @tr("{n} plan left today" | "{n} plans left today" % plans); }
+        return @tr("{} left today", count-of(classes, plans));
+    }
+    public pure function join-label(platform: string) -> string {
+        return platform == "" ? @tr("Join class") : @tr("Join on {}", platform);
+    }
+    // Where it is: online, or the room (may be empty).
+    public pure function place(online: bool, room: string) -> string {
+        return online ? @tr("Online") : room;
+    }
+
+    // ----- The checklist -----
+    public pure function todo-group(group: int) -> string {
+        if group == 0 { return @tr("Overdue"); }
+        if group == 1 { return @tr("Today"); }
+        if group == 2 { return @tr("This week"); }
+        if group == 3 { return @tr("Later"); }
+        return @tr("No date");
+    }
+    // Up to three of the days ("Sun, Tue, Thu").
+    pure function some-days(days: [int]) -> string {
+        let comma = Theme.rtl ? "، " : ", ";
+        return Days.short(days[0]) + (days.length > 1 ? comma + Days.short(days[1]) : "")
+            + (days.length > 2 ? comma + Days.short(days[2]) : "") + (days.length > 3 ? "…" : "");
+    }
+    // "Yesterday", "Today", "Tomorrow", "Wed", "3 January".
+    public pure function day-name(offset: int, weekday: int, date: string) -> string {
+        if offset == -1 { return @tr("Yesterday"); }
+        if offset == 0 { return @tr("Today"); }
+        if offset == 1 { return @tr("Tomorrow"); }
+        if offset > 1 && offset < 7 { return Days.short(weekday); }
+        return date;
+    }
+    // When it's due, short (the sidebar) or with the time and why (the page).
+    public pure function todo-short(t: TodoView) -> string {
+        return t.repeat == 3 || t.date == "" ? "" : day-name(t.offset, t.weekday, t.date);
+    }
+    public pure function todo-when(t: TodoView) -> string {
+        if t.repeat == 2 {
+            let every = t.days.length >= 7 ? @tr("Every day") : t.days.length == 1 ? @tr("Every {}", Days.long(t.days[0])) : @tr("Every week: {}", some-days(t.days));
+            return t.time == "" ? every : every + "  ·  " + t.time;
+        }
+        if t.repeat == 3 { return ""; }
+        if t.date == "" { return t.repeat == 1 ? @tr("Before class · none ahead") : ""; }
+        // Under "Today", the time says enough.
+        let day = t.offset == 0 && t.time != "" ? "" : day-name(t.offset, t.weekday, t.date);
+        let when = day == "" ? t.time : t.time == "" ? day : day + " " + t.time;
+        return t.repeat == 1 ? join(@tr("Before class"), when) : when;
     }
 
     // 0 quiz, 1 midterm, 2 final, 3 holiday.
@@ -630,6 +771,26 @@ export global Messages {
             @tr("Heads up: {} in {} min", code, minutes-text),
             @tr("{} in {} min. Time to get going!", code, minutes-text)
         ][Math.mod(variant, 3)];
+    }
+
+    /// The notification for something on the checklist: `days` is how far away its deadline is.
+    public pure function todo-title(what: string, days: int, variant: int) -> string {
+        if days <= 0 {
+            return [@tr("Today: {}", what), @tr("Don't forget: {}. It's for today!", what)][Math.mod(variant, 2)];
+        }
+        if days == 1 {
+            return [@tr("For tomorrow: {}", what), @tr("Tomorrow needs this: {}", what), @tr("Don't sleep on it: {} (tomorrow)", what)][Math.mod(variant, 3)];
+        }
+        return [@tr("In {} days: {}", App.format-number(days), what), @tr("No rush, but: {} (in {} days)", what, App.format-number(days))][Math.mod(variant, 2)];
+    }
+    public pure function done-label() -> string {
+        return @tr("Done");
+    }
+    public pure function join-label() -> string {
+        return @tr("Join");
+    }
+    public pure function online() -> string {
+        return @tr("Online");
     }
 
     /// Several reminders in one.

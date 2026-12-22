@@ -2,11 +2,12 @@
 
 import { Theme } from "theme.slint";
 import { App, Days, Words, ToastKind, LeadView } from "state.slint";
-import { TimePicker } from "picker.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
+import { TimePicker, TimeChip } from "picker.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, Toggle, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 import { Notice, Dialog, DialogHeader, SaveButton, FloatingCard, HueRing, EmojiPicker } from "dialog.slint";
 import { EventEditor } from "event.slint";
+import { PlanEditor } from "plan.slint";
 import { DateField, DatePicker } from "dates.slint";
 
 export struct MeetingDraft {
@@ -20,9 +21,12 @@ export struct MeetingDraft {
     next-day: bool,   // ends on the next day (the end is earlier than the start)
     start-min: int,   // the times in minutes since midnight, -1 if they can't be read
     end-min: int,
+    online: bool,     // every week, in a course that isn't an online one
+    link: string,     // its own link, "" to use the course's
+    link-ok: bool,
 }
 
-export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units, bad-reminders }
+export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units, bad-reminders, bad-link }
 
 export global Editor {
     in-out property <bool> open;
@@ -39,6 +43,13 @@ export global Editor {
     in-out property <string> section;
     in-out property <string> units;
     in-out property <string> instructor;
+    // Every class is online; and the link to join them (any course can have one ready).
+    in-out property <bool> online;
+    in-out property <string> link;
+    in property <bool> link-ok: true;       // empty, or a web address
+    in property <string> link-platform;     // "Teams", "" when it isn't known
+    in-out property <bool> own-links;       // class times show a box for their own link
+    in property <bool> some-online;         // the course or one of its class times is
     in-out property <int> color;
     in property <[MeetingDraft]> meetings;
     in-out property <int> reminder-mode;       // 0 = the app's default, 1 = custom, 2 = off
@@ -91,6 +102,8 @@ export global Editor {
     callback set-start(int, string);
     callback set-end(int, string);
     callback set-room(int, string);
+    callback set-row-online(int, bool);
+    callback set-row-link(int, string);
     callback add-meeting();
     callback toggle-reminder(int /* minutes */);
     callback remove-meeting(int);
@@ -195,6 +208,68 @@ export global HideDialog {
     }
 }
 
+// A class went online and the course has no link yet: paste it once, or skip it.
+export global LinkDialog {
+    in-out property <bool> open;
+    in-out property <string> code;     // the course's
+    in-out property <string> link;
+    in-out property <bool> bad;        // that wasn't a link
+    in-out property <int> v;
+    callback save();
+    public function show(course-code: string) {
+        code = course-code;
+        link = "";
+        bad = false;
+        v = App.phrase("ask-link");
+        open = true;
+    }
+}
+
+export component LinkDialogView inherits Dialog {
+    open: LinkDialog.open;
+    dialog-width: 460px;
+    dismissed => { LinkDialog.open = false; }
+    outside-clicked => { LinkDialog.open = false; }
+    save-key => { LinkDialog.save(); }
+    DialogHeader {
+        title: @tr("Where does {} meet?", LinkDialog.code);
+        close => { LinkDialog.open = false; }
+    }
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 4px;
+        spacing: 12px;
+        Label {
+            text: [@tr("Paste the link once and I'll keep it. Then joining is one click."),
+                @tr("Paste the class's link here, so you're not digging through emails at 7:59."),
+                @tr("Got the link? Paste it, and every online class gets a Join button.")][Math.mod(LinkDialog.v, 3)];
+            color: Theme.text-2;
+            font-size: 13.5px;
+            wrap: word-wrap;
+        }
+        TextField {
+            text <=> LinkDialog.link;
+            align: left;
+            autofocus: LinkDialog.open;
+            invalid: LinkDialog.bad;
+            placeholder: "https://";
+            edited => { LinkDialog.bad = false; }
+            accepted => { LinkDialog.save(); }
+        }
+        if LinkDialog.bad: Label { text: @tr("That doesn't look like a link. Copy the whole address and paste it."); color: Theme.danger; font-size: 12.5px; wrap: word-wrap; }
+    }
+    HorizontalLayout {
+        padding: 22px;
+        padding-top: 18px;
+        spacing: 10px;
+        alignment: Theme.rtl ? start : end;
+        if Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { LinkDialog.save(); } }
+        Button { text: @tr("Skip for now"); clicked => { LinkDialog.open = false; } }
+        if !Theme.rtl: Button { primary: true; text: @tr("Save"); clicked => { LinkDialog.save(); } }
+    }
+}
+
 component UndoButton inherits VerticalLayout {
     callback hovering(bool);
     property <bool> over: ta.has-hover;
@@ -263,54 +338,6 @@ component RemoveButton inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { if root.enabled { root.clicked(); } }
-    }
-}
-
-// A class time's start or end. Tap it to open the time picker.
-component TimeChip inherits Rectangle {
-    in property <int> meeting-row;
-    in property <int> which;     // 0 = start, 1 = end
-    in property <string> text;
-    in property <int> minutes;   // -1 if it can't be read (or is empty)
-    in property <bool> invalid;
-    in property <bool> next-day;   // the end is on the next day: a "+1" beside it
-    property <bool> active: TimePicker.open && TimePicker.mode == 0 && TimePicker.row == meeting-row && TimePicker.which == which;
-    height: 40px;
-    horizontal-stretch: 1;
-    border-radius: 9px;
-    background: active ? Theme.surface : ta.has-hover ? Theme.field.mix(Theme.text, 0.96) : Theme.field;
-    border-width: active || invalid ? 1.5px : 1px;
-    border-color: invalid ? Theme.danger : active ? Theme.accent : Theme.line-strong;
-    animate border-color, background { duration: Theme.fast; }
-    accessible-role: button;
-    accessible-label: (which == 0 ? @tr("Starts") : @tr("Ends")) + " " + text;
-    Text {
-        text: root.text == "" ? "– – : – –" : root.text;
-        color: root.text == "" ? Theme.faint : Theme.text;
-        font-family: Theme.mono;
-        font-size: 14px;
-        font-weight: 500;
-    }
-    if root.next-day: Rectangle {
-        x: Theme.rtl ? 10px : parent.width - self.width - 10px;
-        width: plus-one.preferred-width + 8px;
-        height: 18px;
-        border-radius: 5px;
-        background: Theme.accent;
-        accessible-role: AccessibleRole.text;
-        accessible-label: @tr("Ends the next day");
-        plus-one := Text { text: "+" + App.format-number(1); color: Theme.on-accent; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            // An empty or unreadable time starts the picker at 8:00 (start) or 8:50 (end).
-            let start-at = root.minutes >= 0 ? root.minutes : root.which == 0 ? 8 * 60 : 8 * 60 + 50;
-            TimePicker.show-time(root.meeting-row, root.which, start-at, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
-            if root.minutes < 0 {
-                TimePicker.set(start-at);
-            }
-        }
     }
 }
 
@@ -418,6 +445,23 @@ component MeetingRow inherits Rectangle {
             text: root.m.room;
             placeholder: @tr("Room (optional)");
             edited(t) => { Editor.set-room(root.index, t); }
+            accepted => { Editor.save(); }
+        }
+        // In a course that isn't an online one, this class time can be.
+        if !Editor.online: HorizontalLayout {
+            spacing: 9px;
+            padding-left: 2px;
+            padding-right: 2px;
+            if Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
+            Label { text: @tr("Online every week"); color: Theme.text-2; font-size: 12.5px; font-weight: 500; horizontal-stretch: 1; }
+            if !Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
+        }
+        if Editor.own-links && (Editor.online || root.m.online): TextField {
+            text: root.m.link;
+            align: left;
+            invalid: !root.m.link-ok;
+            placeholder: @tr("This class's own link (optional)");
+            edited(t) => { Editor.set-row-link(root.index, t); }
             accepted => { Editor.save(); }
         }
     }
@@ -565,7 +609,7 @@ component EmojiField inherits VerticalLayout {
         if Editor.emoji < 0: Icon { commands: "M12 6V18 M6 12H18"; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
         ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { EmojiPicker.show(false, btn.absolute-position.x, btn.absolute-position.y, btn.width, btn.height); }
+            clicked => { EmojiPicker.show(0, btn.absolute-position.x, btn.absolute-position.y, btn.width, btn.height); }
         }
     }
 }
@@ -760,7 +804,7 @@ export component CourseEditor inherits Dialog {
                             Editor.color = i;
                             Editor.field-changed();
                         }
-                        custom-clicked(x, y, w, h) => { HueRing.show(false, x, y, w, h); }
+                        custom-clicked(x, y, w, h) => { HueRing.show(0, x, y, w, h); }
                     }
                 }
                 if !Theme.rtl: EmojiField { }
@@ -788,6 +832,58 @@ export component CourseEditor inherits Dialog {
                         removable: Editor.meetings.length > 1;
                     }
                     AddMeetingButton { }
+                }
+            }
+
+            // Online classes: the course, its link, and a different link for each class time.
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 9px;
+                    if Theme.rtl: Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Label { text: @tr("Online course"); font-size: 13.5px; font-weight: 600; }
+                        Label {
+                            text: Editor.online ? @tr("Every class shows a Join button.") : @tr("Off: turn single classes online from their card.");
+                            color: Theme.text-2;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } } }
+                }
+                Rectangle {
+                    height: 40px;
+                    TextField {
+                        text <=> Editor.link;
+                        align: left;
+                        invalid: !Editor.link-ok;
+                        placeholder: @tr("Link to the class (Teams, Zoom, Blackboard…)");
+                        edited => { Editor.field-changed(); }
+                        accepted => { Editor.save(); }
+                    }
+                    // Which platform it is, once it's recognised.
+                    if Editor.link-platform != "": Rectangle {
+                        x: parent.width - self.width - 6px;
+                        width: platform-text.preferred-width + 18px;
+                        height: 28px;
+                        border-radius: 7px;
+                        background: Theme.surface-2;
+                        platform-text := Text { text: Editor.link-platform; color: Theme.text; font-size: 12.5px; font-weight: 700; }
+                    }
+                }
+                if Editor.some-online && Editor.meetings.length > 1 && !Editor.own-links: HorizontalLayout {
+                    alignment: Theme.rtl ? end : start;
+                    Rectangle {
+                        width: own-text.preferred-width;
+                        height: 24px;
+                        accessible-role: button;
+                        accessible-label: own-text.text;
+                        own-text := Text { text: @tr("A different link for each class time"); color: own-ta.has-hover ? Theme.text : Theme.text-2; font-size: 12.5px; font-weight: 600; }
+                        own-ta := TouchArea { mouse-cursor: pointer; clicked => { Editor.own-links = true; } }
+                    }
                 }
             }
 
@@ -887,6 +983,7 @@ export component CourseEditor inherits Dialog {
                 : Editor.problem == EditorProblem.no-days ? @tr("Pick at least one day for each class time.")
                 : Editor.problem == EditorProblem.bad-time ? @tr("Check the times. Write them like 8:00, 13:30 or 1:30 PM.")
                 : Editor.problem == EditorProblem.end-before-start ? @tr("This class ends the minute it starts. Give it some time.")
+                : Editor.problem == EditorProblem.bad-link ? @tr("That doesn't look like a link. Copy the whole address and paste it.")
                 : Editor.problem == EditorProblem.bad-reminders ? @tr("Write reminder times as minutes, like 30, 10.")
                 : @tr("Credit hours must be a whole number.");
         }
@@ -1070,9 +1167,9 @@ export component HueRingView inherits FloatingCard {
         }
     }
     // The hue the ring shows as picked (rounded to its 10° steps).
-    property <bool> own: HueRing.for-event;
-    property <int> hue: own ? EventEditor.hue : Editor.hue;
-    property <int> shown-color: hue >= 0 ? 9 : own ? EventEditor.color : Editor.color;
+    property <int> owner: HueRing.owner;
+    property <int> hue: owner == 2 ? PlanEditor.hue : owner == 1 ? EventEditor.hue : Editor.hue;
+    property <int> shown-color: hue >= 0 ? 9 : owner == 2 ? PlanEditor.color : owner == 1 ? EventEditor.color : Editor.color;
     property <int> picked: hue < 0 ? -1 : Math.mod(round(hue / 10), 36);
     property <length> radius: 104px;
     property <length> cx: 134px;
@@ -1102,7 +1199,9 @@ export component HueRingView inherits FloatingCard {
         TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                if root.own {
+                if root.owner == 2 {
+                    PlanEditor.pick-hue(k * 10);
+                } else if root.owner == 1 {
                     EventEditor.pick-hue(k * 10);
                 } else {
                     Editor.pick-hue(k * 10);
@@ -1124,7 +1223,7 @@ export component HueRingView inherits FloatingCard {
             spacing: 2px;
             alignment: start;
             Text {
-                text: root.own ? "" : Editor.code-letters == "" && Editor.code-digits == "" && Editor.code == "" ? "CS 201"
+                text: root.owner > 0 ? "" : Editor.code-letters == "" && Editor.code-digits == "" && Editor.code == "" ? "CS 201"
                     : Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits;
                 color: Theme.ink(root.shown-color);
                 font-family: Theme.mono;
@@ -1134,7 +1233,9 @@ export component HueRingView inherits FloatingCard {
                 horizontal-alignment: Theme.rtl ? right : left;
             }
             Text {
-                text: root.own ? (EventEditor.title == "" ? @tr("Event") : EventEditor.title) : Editor.name == "" ? @tr("Your course") : Editor.name;
+                text: root.owner == 2 ? (PlanEditor.name == "" ? @tr("Your plan") : PlanEditor.name)
+                    : root.owner == 1 ? (EventEditor.title == "" ? @tr("Event") : EventEditor.title)
+                    : Editor.name == "" ? @tr("Your course") : Editor.name;
                 color: Theme.ink(root.shown-color);
                 font-size: 12px;
                 font-weight: 600;
@@ -1165,7 +1266,7 @@ export component EmojiPickerView inherits FloatingCard {
     property <length> cell: 34px;
     property <int> per-row: 10;
     card-w: per-row * cell + 24px;
-    card-h: 10 * cell + 24px + 44px;
+    card-h: ceil(Emoji.all.length / per-row) * cell + 24px + 44px;
     close => { EmojiPicker.open = false; }
     property <bool> is-open: EmojiPicker.open;
     changed is-open => {
@@ -1176,9 +1277,11 @@ export component EmojiPickerView inherits FloatingCard {
         }
     }
 
-    property <int> chosen: EmojiPicker.for-event ? EventEditor.emoji : Editor.emoji;
+    property <int> chosen: EmojiPicker.owner == 2 ? PlanEditor.emoji : EmojiPicker.owner == 1 ? EventEditor.emoji : Editor.emoji;
     function choose(i: int) {
-        if EmojiPicker.for-event {
+        if EmojiPicker.owner == 2 {
+            PlanEditor.emoji = i;
+        } else if EmojiPicker.owner == 1 {
             EventEditor.emoji = i;
         } else {
             Editor.emoji = i;
@@ -1491,6 +1594,14 @@ export component Toast inherits Rectangle {
         ? [@tr("Saved {}", s), @tr("{} updated", s), @tr("All set, {} is saved", s)][Math.mod(v, 3)]
         : kind == ToastKind.event-deleted
         ? [@tr("Deleted {}", s), @tr("{} is off the calendar", s), @tr("Removed {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.past
+        ? [@tr("That day is already gone."), @tr("You can't plan the past. Trust me, I tried."), @tr("Too late for that one. Pick a day ahead.")][Math.mod(v, 3)]
+        : kind == ToastKind.ticked
+        ? [@tr("One less thing to worry about. Nice!"), @tr("Ticked! Feels good, doesn't it?"), @tr("Done and dusted."), @tr("Look at you, getting things done.")][Math.mod(v, 4)]
+        : kind == ToastKind.online
+        ? [@tr("{} is online this week. Pajamas allowed.", s), @tr("{} goes online this week", s), @tr("No walking to {} this week", s)][Math.mod(v, 3)]
+        : kind == ToastKind.in-person
+        ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash && App.toast-subject-2 == s

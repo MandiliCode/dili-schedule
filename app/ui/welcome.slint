@@ -145,10 +145,10 @@ component NextButton inherits VerticalLayout {
                 root.nudge();
             } else if root.step < root.last-step {
                 root.step += 1;
-            } else if root.start-choice == 1 && App.courses.length > 0 {
+            } else if root.start-choice == 1 && App.course-count > 0 {
                 // Replacing or clearing courses that are already there: ask first.
                 Confirm.ask(ConfirmKind.load-sample, "", -1);
-            } else if root.start-choice == 2 && App.courses.length > 0 {
+            } else if root.start-choice == 2 && App.course-count > 0 {
                 Confirm.ask(ConfirmKind.clear, "", -1);
             } else {
                 App.finish-welcome(root.start-choice);
@@ -160,7 +160,7 @@ component NextButton inherits VerticalLayout {
 export component Welcome inherits Rectangle {
     in-out property <int> step <=> App.welcome-step;
     // 0 = keep current schedule, 1 = sample, 2 = empty
-    in-out property <int> start-choice: App.courses.length > 0 ? 0 : 1;
+    in-out property <int> start-choice: App.course-count > 0 ? 0 : 1;
     property <int> last-step: 4;
 
     // Who's using this: 0 not picked yet, 1 male, 2 female. Only for the silly lines,
@@ -180,7 +180,7 @@ export component Welcome inherits Rectangle {
     changed active => {
         if active {
             step = 0;
-            start-choice = App.courses.length > 0 ? 0 : 1;
+            start-choice = App.course-count > 0 ? 0 : 1;
             gender = 0;
             reaction = 0;
         }
@@ -339,7 +339,7 @@ export component Welcome inherits Rectangle {
                 // 0 = keep current, 1 = sample, 2 = empty (mirrored for right-to-left)
                 HorizontalLayout {
                     spacing: 10px;
-                    for kind in App.courses.length > 0
+                    for kind in App.course-count > 0
                         ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2])
                         : (Theme.rtl ? [2, 1] : [1, 2]): ChoiceCard {
                         title: kind == 0 ? @tr("My schedule") : kind == 1 ? @tr("Sample schedule") : @tr("Empty schedule");

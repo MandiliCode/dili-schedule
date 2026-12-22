@@ -54,6 +54,7 @@ mod tests {
             color: CourseColor::Blue,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -61,7 +62,14 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: vec![Meeting { days: vec![Sun, Tue], start: t(start), end: t("23:00"), room: None, link: None }],
+            meetings: vec![Meeting {
+                days: vec![Sun, Tue],
+                start: t(start),
+                end: t("23:00"),
+                room: None,
+                link: None,
+                online: false,
+            }],
         }
     }
 

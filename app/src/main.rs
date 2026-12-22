@@ -8,9 +8,11 @@ mod editor;
 mod emoji_list;
 mod events;
 mod phrases;
+mod plans;
 mod reminders;
 mod sound;
 mod system;
+mod todos;
 mod undo;
 mod view;
 
@@ -59,6 +61,12 @@ struct Options {
     calendar: bool,
     /// Open the event editor: `Some(None)` for a new one, `Some(Some(i))` for event i.
     event: Option<Option<usize>>,
+    /// Add online classes, plans and a checklist, as the dev options' test schedule does.
+    extras: bool,
+    /// Open the checklist.
+    checklist: bool,
+    /// Open the plan window: `Some(None)` for a new one, `Some(Some(i))` for plan i.
+    plan: Option<Option<usize>>,
     /// Put another week on the timetable, e.g. `--week 1` for the next one.
     week: Option<i64>,
     /// Open the semester window.
@@ -87,6 +95,10 @@ fn parse_options() -> Result<Options, String> {
             "--calendar" => o.calendar = true,
             "--new-event" => o.event = Some(None),
             "--edit-event" => o.event = Some(Some(value()?.parse().map_err(|_| "bad --edit-event")?)),
+            "--extras" => o.extras = true,
+            "--checklist" => o.checklist = true,
+            "--new-plan" => o.plan = Some(None),
+            "--edit-plan" => o.plan = Some(Some(value()?.parse().map_err(|_| "bad --edit-plan")?)),
             "--week" => o.week = Some(value()?.parse().map_err(|_| "bad --week")?),
             "--semester" => o.semester = true,
             "--reduce-motion" => o.reduce_motion = true,
@@ -163,6 +175,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         controller.tick();
     }
     let app = ui.global::<App>();
+    if options.extras {
+        controller.add_extras();
+    }
     if options.open_settings {
         app.set_settings_open(true);
     }
@@ -209,6 +224,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if options.calendar {
         app.invoke_open_calendar();
+    }
+    if options.checklist {
+        app.invoke_open_checklist(false);
+    }
+    if let Some(plan) = options.plan {
+        controller.open_plan_for(plan);
     }
     if let Some(event) = options.event {
         controller.open_event_for(event);

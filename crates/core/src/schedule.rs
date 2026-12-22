@@ -187,6 +187,36 @@ pub fn clashes(schedule: &Schedule) -> Vec<Clash> {
     out
 }
 
+/// Places blocks that overlap side by side: for each (start, end) in minutes, its lane and how
+/// many lanes its group shares. Blocks that don't overlap anything get (0, 1).
+pub fn lanes(spans: &[(u16, u16)]) -> Vec<(usize, usize)> {
+    let mut order: Vec<usize> = (0..spans.len()).collect();
+    order.sort_by_key(|&i| (spans[i].0, std::cmp::Reverse(spans[i].1), i));
+    let mut out = vec![(0, 1); spans.len()];
+    // The group of blocks being placed, and when each of its lanes is free again.
+    let (mut group, mut free): (Vec<usize>, Vec<u16>) = (Vec::new(), Vec::new());
+    let close = |group: &mut Vec<usize>, free: &mut Vec<u16>, out: &mut Vec<(usize, usize)>| {
+        group.drain(..).for_each(|i| out[i].1 = free.len());
+        free.clear();
+    };
+    for i in order {
+        let (start, end) = spans[i];
+        if free.iter().all(|&f| f <= start) {
+            close(&mut group, &mut free, &mut out);
+        }
+        let lane = free.iter().position(|&f| f <= start).unwrap_or(free.len());
+        if lane == free.len() {
+            free.push(end);
+        } else {
+            free[lane] = end;
+        }
+        out[i].0 = lane;
+        group.push(i);
+    }
+    close(&mut group, &mut free, &mut out);
+    out
+}
+
 /// Whole hours the timetable should show: (first, last), e.g. (8, 17). More than 24 when a
 /// class runs past midnight. Falls back to 8–16 when there are no classes.
 pub fn hour_range(schedule: &Schedule) -> (u16, u16) {
@@ -220,6 +250,7 @@ mod tests {
             color: CourseColor::Blue,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -227,7 +258,14 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: vec![Meeting { days: days.to_vec(), start: t(start), end: t(end), room: None, link: None }],
+            meetings: vec![Meeting {
+                days: days.to_vec(),
+                start: t(start),
+                end: t(end),
+                room: None,
+                link: None,
+                online: false,
+            }],
         }
     }
 
@@ -297,6 +335,17 @@ mod tests {
         let found = clashes(&s);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].a.day, Sun);
+    }
+
+    #[test]
+    fn overlapping_blocks_stand_side_by_side() {
+        assert_eq!(lanes(&[]), []);
+        // Touching isn't overlapping.
+        assert_eq!(lanes(&[(60, 120), (120, 180)]), [(0, 1), (0, 1)]);
+        // The third fits under the first again; the last one is on its own.
+        assert_eq!(lanes(&[(60, 120), (90, 200), (130, 180), (300, 360)]), [(0, 2), (1, 2), (0, 2), (0, 1)]);
+        // Three at once, given in any order.
+        assert_eq!(lanes(&[(80, 100), (60, 120), (70, 110)]), [(2, 3), (0, 3), (1, 3)]);
     }
 
     #[test]

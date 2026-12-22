@@ -103,4 +103,14 @@ pub const EMOJI: &[&str] = &[
     "💀", // Skull
     "👻", // Ghost
     "🤓", // Nerd face
+    "🍔", // Hamburger
+    "🏋️", // Person lifting weights
+    "🕌", // Mosque
+    "🚗", // Automobile
+    "🛒", // Shopping cart
+    "🎂", // Birthday cake
+    "🛏️", // Bed
+    "🏖️", // Beach with umbrella
+    "🎉", // Party popper
+    "🍿", // Popcorn
 ];

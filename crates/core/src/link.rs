@@ -90,6 +90,7 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Block, Course, CourseColor, Meeting, Weekday};
 
     #[test]
     fn links_are_always_https() {
@@ -111,6 +112,60 @@ mod tests {
         ] {
             assert_eq!(clean_link(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn online_every_week_or_only_this_one() {
+        let start = "09:00".parse().unwrap();
+        let meeting = |day, online| Meeting {
+            days: vec![day],
+            start,
+            end: "10:00".parse().unwrap(),
+            room: None,
+            link: None,
+            online,
+        };
+        let mut s = Schedule {
+            courses: vec![Course {
+                code: "CS 1".into(),
+                name: "x".into(),
+                color: CourseColor::Blue,
+                crn: None,
+                link: Some("zoom.us/j/1".into()),
+                online: false,
+                section: None,
+                units: None,
+                instructor: None,
+                reminders: None,
+                hidden: None,
+                hue: None,
+                emoji: None,
+                meetings: vec![meeting(Weekday::Sun, false), meeting(Weekday::Tue, true)],
+            }],
+            ..Default::default()
+        };
+        let block = |meeting, day| Block { course: 0, meeting, day, start, end: start };
+        let (sun, tue) = (block(0, Weekday::Sun), block(1, Weekday::Tue));
+        let (this, next) = ("2026-12-13", "2026-12-20");
+        assert!(!s.is_online(&sun, this) && s.is_online(&tue, this));
+        // Sunday online and Tuesday in its room, this week only.
+        s.toggle_switched("CS 1", Weekday::Sun, start, this);
+        s.toggle_switched("CS 1", Weekday::Tue, start, this);
+        assert!(s.is_online(&sun, this) && !s.is_online(&tue, this));
+        assert!(!s.is_online(&sun, next) && s.is_online(&tue, next));
+        // Moving Sunday's class takes the switch along.
+        assert!(s.move_class(0, 0, Weekday::Sun, Weekday::Mon, start, "10:30".parse().unwrap()));
+        let mon = s.blocks().into_iter().find(|b| b.day == Weekday::Mon).unwrap();
+        assert!(s.is_online(&mon, this) && !s.is_online(&mon, next));
+        assert!(s.prune_cancelled(next) && s.switched.is_empty());
+        // An online course is online whatever its class times say.
+        s.courses[0].online = true;
+        assert!(s.blocks().iter().all(|b| s.is_online(b, this)));
+        // A class time's own link comes before the course's.
+        assert_eq!(s.link_for(0, 0).unwrap(), "https://zoom.us/j/1");
+        s.courses[0].meetings[0].link = Some("https://meet.google.com/a".into());
+        assert_eq!(s.link_for(0, 0).unwrap(), "https://meet.google.com/a");
+        assert_eq!(s.link_for(0, 9).unwrap(), "https://zoom.us/j/1");
     }
 
     #[test]

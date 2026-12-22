@@ -1,9 +1,9 @@
 // The narrow bar on the right edge (in every language): Schedule at the top,
-// the calendar below it, Undo and Settings at the bottom. New sections appear here when they ship.
+// the calendar and the checklist below it, Undo and Settings at the bottom. New sections appear here when they ship.
 
 import { Theme } from "theme.slint";
 import { App } from "state.slint";
-import { Icon, Icons } from "widgets.slint";
+import { Icon, Icons, Spring } from "widgets.slint";
 import { Dev, TestTag } from "devtools.slint";
 
 component NavButton inherits Rectangle {
@@ -80,7 +80,7 @@ export component NavBar inherits Rectangle {
             NavButton {
                 icon: Icons.schedule;
                 label: @tr("Schedule");
-                active: !App.settings-open && !App.calendar-open;
+                active: !App.settings-open && App.timetable-open;
                 clicked => {
                     App.settings-open = false;
                     App.sidebar-open = false;
@@ -100,6 +100,37 @@ export component NavBar inherits Rectangle {
                     if !App.calendar-open {
                         App.open-calendar();
                     }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                NavButton {
+                    icon: Icons.checklist;
+                    label: App.todos-late > 0 ? @tr("Checklist · something is overdue") : @tr("Checklist");
+                    active: !App.settings-open && App.checklist-open;
+                    clicked => {
+                        App.settings-open = false;
+                        App.sidebar-open = false;
+                        if !App.checklist-open {
+                            App.open-checklist(false);
+                        }
+                    }
+                }
+                // Something on it is overdue.
+                late := Spring { target: App.todos-late > 0 ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.002; }
+                if late.value > 0.01: Rectangle {
+                    x: 27px + (1 - late.value) * 5px;
+                    y: 5px + (1 - late.value) * 5px;
+                    width: 10px * late.value;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Theme.danger;
+                    border-width: 1.5px;
+                    border-color: App.checklist-open && !App.settings-open ? Theme.accent : Theme.bg;
                 }
             }
         }

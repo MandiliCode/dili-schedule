@@ -1,24 +1,28 @@
-// The menu of a class, a course or an event: right-click it, or "More options" on the
+// The menu of a class, a course, a plan, an event or a line of the checklist: right-click it, or "More options" on the
 // class card. Everything it needs is read when it opens, so it stays right if the
 // schedule changes meanwhile.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words, BlockView, CourseView, EventView } from "state.slint";
+import { App, Days, Words, BlockView, CourseView, EventView, TodoView } from "state.slint";
 import { Icon, Icons, Mono, Spring } from "widgets.slint";
 import { HideDialog, Confirm, ConfirmKind } from "editor.slint";
 
-export enum MenuKind { class, course, event }
+export enum MenuKind { class, course, event, plan, todo }
 
 export global ActionMenu {
     in-out property <bool> open;
     in-out property <MenuKind> kind;
-    in-out property <int> index;       // the course, or the event
-    in-out property <int> column;      // the class: its day and start
+    in-out property <int> index;       // the course, the plan, the event or the line
+    in-out property <int> day;         // the class: its day (from today) and start
     in-out property <int> start;
     in-out property <bool> hidden;
     in-out property <bool> cancelled;
     in-out property <bool> look-only;  // another week: classes there can't be cancelled
     in-out property <bool> can-quiz;   // the class is still ahead
+    in-out property <bool> online;     // the class, this week
+    in-out property <bool> can-switch; // it can be made online for a week (the course isn't online)
+    in-out property <bool> repeats;    // a class, or a weekly plan opened from its block
+    in-out property <bool> ticked;
     in-out property <int> color;
     in-out property <string> code;
     in-out property <string> name;     // the event's name
@@ -30,10 +34,13 @@ export global ActionMenu {
     // `block` is an index into App.blocks.
     public function show-class(block: int, at-x: length, at-y: length) {
         let b = App.blocks[block];
-        let since = App.now-minutes - App.days[b.column].offset * 24 * 60;
-        kind = MenuKind.class;
+        let since = App.now-minutes - b.offset * 24 * 60;
+        kind = b.plan ? MenuKind.plan : MenuKind.class;
         index = b.course;
-        column = b.column;
+        day = b.offset;
+        online = b.online;
+        can-switch = !App.courses[b.course].online && !b.cancelled;
+        repeats = b.weekly;
         start = b.start;
         hidden = b.hidden;
         cancelled = b.cancelled;
@@ -41,17 +48,28 @@ export global ActionMenu {
         can-quiz = !b.hidden && !b.cancelled && b.start > since;
         color = App.courses[b.course].color;
         code = App.courses[b.course].code;
-        name = "";
-        when = Days.short(App.week[b.column]) + " " + b.start-short;
+        name = b.plan ? App.courses[b.course].name : "";
+        when = (b.column >= 0 ? Days.short(App.week[b.column]) + " " : "") + b.start-short;
         place(at-x, at-y);
     }
     public function show-course(i: int, at-x: length, at-y: length) {
-        kind = MenuKind.course;
+        kind = App.courses[i].plan ? MenuKind.plan : MenuKind.course;
         index = i;
+        repeats = false;
         hidden = App.courses[i].hidden;
         color = App.courses[i].color;
         code = App.courses[i].code;
-        name = "";
+        name = App.courses[i].plan ? App.courses[i].name : "";
+        when = "";
+        place(at-x, at-y);
+    }
+    public function show-todo(i: int, at-x: length, at-y: length) {
+        kind = MenuKind.todo;
+        index = i;
+        color = App.todos[i].color;
+        code = "";
+        name = App.todos[i].text;
+        ticked = App.todos[i].ticked;
         when = "";
         place(at-x, at-y);
     }
@@ -108,24 +126,36 @@ component MenuRow inherits Rectangle {
 
 export component ActionMenuView inherits Rectangle {
     // 0 edit the course, 1 add a quiz, 2 cancel the class or bring it back, 3 hide the course
-    // or show it, 4 delete the course, 5 edit the event, 6 delete the event.
+    // or show it, 4 delete the course, 5 edit the event, 6 delete the event, 7 edit the plan,
+    // 8 delete the plan, 9 add to the checklist, 10 online this week or back in its room,
+    // 11 tick the line or untick it, 12 edit it, 13 delete it.
     property <[int]> items: ActionMenu.kind == MenuKind.event ? [5, 6]
-        : ActionMenu.kind == MenuKind.course || ActionMenu.hidden ? [0, 3, 4]
-        : ActionMenu.look-only ? [0, 1, 3, 4]
-        : [0, 1, 2, 3, 4];
+        : ActionMenu.kind == MenuKind.todo ? [11, 12, 13]
+        : ActionMenu.kind == MenuKind.plan ? (ActionMenu.repeats && !ActionMenu.look-only ? [7, 2, 8] : [7, 8])
+        : ActionMenu.kind == MenuKind.course || ActionMenu.hidden ? [0, 9, 3, 4]
+        : ActionMenu.look-only ? [0, 1, 9, 3, 4]
+        : ActionMenu.can-switch ? [0, 1, 9, 10, 2, 3, 4]
+        : [0, 1, 9, 2, 3, 4];
     property <int> cursor: -1;
 
     pure function label(id: int) -> string {
         return id == 0 ? @tr("Edit course")
             : id == 1 ? @tr("Add a quiz to this class")
+            : id == 2 && ActionMenu.kind == MenuKind.plan ? (ActionMenu.cancelled ? @tr("Bring this plan back") : @tr("Cancel this week"))
             : id == 2 ? (ActionMenu.cancelled ? @tr("Bring this class back") : @tr("Cancel this class"))
             : id == 3 ? (ActionMenu.hidden ? @tr("Show again") : @tr("Hide course for now"))
             : id == 4 ? @tr("Delete course")
-            : id == 5 ? @tr("Edit")
+            : id == 9 ? @tr("Add to the checklist")
+            : id == 10 ? (ActionMenu.online ? @tr("Back in its room this week") : @tr("Online this week"))
+            : id == 11 ? (ActionMenu.ticked ? @tr("Not done yet") : @tr("Done"))
+            : id == 5 || id == 7 || id == 12 ? @tr("Edit")
             : @tr("Delete");
     }
     pure function icon(id: int) -> string {
-        return id == 0 || id == 5 ? Icons.pencil
+        return id == 0 || id == 5 || id == 7 || id == 12 ? Icons.pencil
+            : id == 9 ? Icons.checklist
+            : id == 10 ? (ActionMenu.online ? Icons.pin : Icons.video)
+            : id == 11 ? (ActionMenu.ticked ? Icons.undo : Icons.check)
             : id == 1 ? Icons.file-plus
             : id == 2 ? (ActionMenu.cancelled ? Icons.undo : Icons.close)
             : id == 3 ? (ActionMenu.hidden ? Icons.eye : Icons.eye-off)
@@ -142,9 +172,9 @@ export component ActionMenuView inherits Rectangle {
         if id == 0 {
             App.edit-course(i);
         } else if id == 1 {
-            App.quick-quiz(i, ActionMenu.column, ActionMenu.start);
+            App.quick-quiz(i, ActionMenu.day, ActionMenu.start);
         } else if id == 2 {
-            App.toggle-cancel(i, ActionMenu.column, ActionMenu.start);
+            App.toggle-cancel(i, ActionMenu.day, ActionMenu.start);
         } else if id == 3 {
             if ActionMenu.hidden {
                 App.unhide-course(i);
@@ -155,6 +185,20 @@ export component ActionMenuView inherits Rectangle {
             Confirm.ask(ConfirmKind.delete-course, ActionMenu.code, i);
         } else if id == 5 {
             App.edit-event(i);
+        } else if id == 7 {
+            App.edit-plan(i);
+        } else if id == 8 {
+            App.delete-plan(i);
+        } else if id == 9 {
+            App.todo-for-course(i);
+        } else if id == 10 {
+            App.toggle-online(i, ActionMenu.day, ActionMenu.start);
+        } else if id == 11 {
+            App.tick-todo(i);
+        } else if id == 12 {
+            App.edit-todo(i);
+        } else if id == 13 {
+            App.delete-todo(i);
         } else {
             App.delete-event(i);
         }
@@ -243,7 +287,7 @@ export component ActionMenuView inherits Rectangle {
                     if Theme.rtl: Rectangle { horizontal-stretch: 1; }
                     if Theme.rtl && ActionMenu.name != "": Text { text: ActionMenu.name; color: Theme.text; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; max-width: 150px; }
                     if Theme.rtl && ActionMenu.code != "": Mono { text: ActionMenu.code; font-size: 12px; font-weight: 600; }
-                    VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 3px; background: Theme.dot(ActionMenu.color); } }
+                    if ActionMenu.color >= 0: VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 3px; background: Theme.dot(ActionMenu.color); } }
                     if !Theme.rtl && ActionMenu.code != "": Mono { text: ActionMenu.code; font-size: 12px; font-weight: 600; }
                     if !Theme.rtl && ActionMenu.name != "": Text { text: ActionMenu.name; color: Theme.text; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; max-width: 150px; }
                     if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
@@ -255,7 +299,7 @@ export component ActionMenuView inherits Rectangle {
             for id[n] in root.items: MenuRow {
                 text: root.label(id);
                 icon: root.icon(id);
-                danger: id == 4 || id == 6;
+                danger: id == 4 || id == 6 || id == 8 || id == 13;
                 enabled: id != 1 || ActionMenu.can-quiz;
                 current: root.cursor == n;
                 clicked => { root.run(id); }

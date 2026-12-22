@@ -3,6 +3,10 @@
 //! Every change to the schedule goes through [`Controller::commit`], which keeps
 //! an undo snapshot, saves the file and refreshes the screen.
 
+mod checklist;
+mod online;
+mod plans;
+
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -11,8 +15,7 @@ use std::{
 };
 
 use dili_core::{
-    DAY, EventKind, EventLead, Schedule, Semester, Semesters, TimeOfDay, Weekday, days_after, days_between, hour_range,
-    hour_range_of,
+    Agenda, DAY, EventKind, EventLead, Schedule, Semester, Semesters, TimeOfDay, Weekday, days_after, days_between,
 };
 use dili_i18n::Format;
 use dili_platform::{Action, Toast};
@@ -22,13 +25,16 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel
 use crate::editor::{Draft, DraftFields, DraftMeeting, Fun, FunSlot, unused_color};
 use crate::events::{EventDraft, month_page, step_month};
 use crate::phrases::Phrases;
-use crate::reminders::{Engine, Fire, Subject, moment};
+use crate::plans::PlanDraft;
+use crate::reminders::{About, Engine, Fire, Subject, moment};
 use crate::sound::{Effect, Play, Speaker};
+use crate::todos::{Built, TodoDraft, When};
 use crate::undo::UndoStack;
 use crate::{
     App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor, EditorProblem,
-    EventEditor, EventProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView, SoundEffect, StatusKind,
-    StatusView, Theme, ThemeChoice, TimePicker, ToastKind, Words, system, view,
+    EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, PlanDate, PlanEditor,
+    PlanProblem, SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind,
+    TodoEditor, TodoProblem, TodoView, Words, system, view,
 };
 
 /// The editor's reminder chips, labelled in the current language's digits.
@@ -156,15 +162,23 @@ impl State {
         if self.real.is_some() { Ok(()) } else { self.store.save_settings(&self.settings) }
     }
 
+    /// The current semester's classes and the plans, seen as one.
+    fn agenda(&self) -> Agenda<'_> {
+        Agenda { schedule: self.schedule(), plans: &self.semesters.plans }
+    }
+
     /// The dates on the timetable, `shift` weeks from the current week.
     fn shown(&self, shift: i64) -> view::Shown {
         let now = self.clock.now();
-        view::shown(self.schedule(), now.date, now.time, shift)
+        view::shown(self.agenda(), now.date, now.time, shift)
     }
 }
 
 /// `TimePicker.row` when it's choosing a quiz's or an exam's time (class times count from 0).
 const EVENT_ROW: i32 = -2;
+/// … a plan's start or end, or the time on the checklist's panel.
+const PLAN_ROW: i32 = -3;
+const TODO_ROW: i32 = -4;
 
 /// The groups of the Settings, in order, as saved in `settings_open`.
 const SETTINGS_GROUPS: [&str; 7] = ["look", "timetable", "reminders", "semesters", "app", "about", "dev"];
@@ -196,6 +210,12 @@ pub struct Controller {
     /// double-click needs both clicks to land on the same day). Emptied by every edit.
     month_key: RefCell<String>,
     event_draft: RefCell<Option<EventDraft>>,
+    plan_draft: RefCell<Option<PlanDraft>>,
+    todo_draft: RefCell<Option<TodoDraft>>,
+    /// What the checklist on screen was last made from.
+    todos_key: RefCell<String>,
+    /// The course whose link is being asked for.
+    link_course: Cell<usize>,
     /// The date picker: what it's for (see `DatePicker.target`) and the month it shows.
     picker_target: Cell<i32>,
     picker_month: Cell<jiff::civil::Date>,
@@ -254,6 +274,10 @@ impl Controller {
             month_turns: Cell::new(0),
             month_key: RefCell::default(),
             event_draft: RefCell::default(),
+            plan_draft: RefCell::default(),
+            todo_draft: RefCell::default(),
+            todos_key: RefCell::new("-".into()),
+            link_course: Cell::new(0),
             picker_target: Cell::new(0),
             picker_month: Cell::new(today.first_of_month()),
             semester_dates: Cell::new((None, None)),
@@ -301,6 +325,9 @@ impl Controller {
         let picker = ui.global::<TimePicker>();
         let events = ui.global::<EventEditor>();
         let dates = ui.global::<DatePicker>();
+        let plan = ui.global::<PlanEditor>();
+        let todo = ui.global::<TodoEditor>();
+        let link = ui.global::<LinkDialog>();
         macro_rules! on {
             ($global:ident . $setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
                 let $c = Rc::clone(self);
@@ -353,12 +380,13 @@ impl Controller {
                 weak.upgrade().map(|c| c.format().clock(minutes.clamp(0, 48 * 60) as u32).into()).unwrap_or_default()
             });
         }
-        on!(app.on_toggle_cancel, |c, course, column, start| c.toggle_cancel(course, column, start));
+        on!(app.on_toggle_cancel, |c, course, day, start| c.toggle_cancel(course, day, start));
         {
             let weak = Rc::downgrade(self);
-            app.on_overlaps(move |course, meeting, from, column, start, end| {
-                weak.upgrade().is_some_and(|c| c.overlaps(course, meeting, from, column, start, end))
+            app.on_overlaps(move |course, meeting, from, to, start, end| {
+                weak.upgrade().is_some_and(|c| c.overlaps(course, meeting, from, to, start, end))
             });
+            app.on_dashes(|w, h, radius| view::dashed_outline(w, h, radius).into());
         }
         on!(app.on_dismiss_toast, |c| c.hide_toast());
         on!(app.on_keep_both, |c| {
@@ -446,22 +474,95 @@ impl Controller {
         });
 
         // Editing the schedule
-        on!(app.on_new_course, |c| c.open_editor(None, None));
-        on!(app.on_new_course_at, |c, column, minutes| {
-            let day = c.state.borrow().schedule().week.get(column as usize).copied();
-            c.open_editor(None, day.map(|d| (d, TimeOfDay::from_minutes(minutes as u16))));
-        });
-        on!(app.on_edit_course, |c, i| c.open_editor(Some(i as usize), None));
+        on!(app.on_new_course, |c| c.open_editor(None));
+        on!(app.on_edit_course, |c, i| c.open_editor(Some(i as usize)));
         on!(app.on_edit_class, |c, course, meeting| {
-            c.open_editor(Some(course as usize), None);
+            c.open_editor(Some(course as usize));
             c.with_ui(|ui| ui.global::<Editor>().set_flash_row(meeting));
         });
         on!(app.on_delete_course, |c, i| c.delete_course(i as usize));
         on!(app.on_hide_course, |c, i, reason| c.set_hidden(i as usize, Some(reason.trim().to_owned())));
         on!(app.on_unhide_course, |c, i| c.set_hidden(i as usize, None));
         on!(app.on_move_class, |c, course, meeting, from, to, start, end| {
-            c.move_class(course as usize, meeting as usize, from as usize, to as usize, start, end)
+            c.move_block(course, meeting as usize, from, to, start, end)
         });
+
+        // Plans
+        on!(app.on_new_plan, |c| c.new_plan(None));
+        on!(app.on_new_plan_at, |c, day, minutes| c.new_plan(Some((day, minutes))));
+        on!(app.on_edit_plan, |c, i| if let Some(plan) = c.plan_at(i) {
+            c.edit_plan(plan)
+        });
+        on!(app.on_delete_plan, |c, i| if let Some(plan) = c.plan_at(i) {
+            c.delete_plan(plan)
+        });
+        on!(plan.on_pick_kind, |c, kind, name| c.pick_plan_kind(kind, &name));
+        on!(plan.on_set_weekly, |c, weekly| c.edit_plan_draft(|d| d.set_weekly(weekly)));
+        on!(plan.on_set_day, |c, day, on| c.edit_plan_draft(|d| d.days[(day.max(0) as usize).min(6)] = on));
+        on!(plan.on_remove_date, |c, i| c.edit_plan_draft(|d| {
+            if (i as usize) < d.dates.len() {
+                d.dates.remove(i as usize);
+            }
+        }));
+        on!(plan.on_toggle_lead, |c, minutes| c.edit_plan_draft(|d| d.toggle_lead(minutes.clamp(1, 1440) as u16)));
+        on!(plan.on_pick_color, |c, i| {
+            c.draft_hue.set(None);
+            c.edit_plan_draft(|d| {
+                d.hue = None;
+                d.color = dili_core::CourseColor::ALL.get(i as usize).copied().unwrap_or_default();
+            });
+        });
+        on!(plan.on_pick_hue, |c, hue| {
+            let hue = hue.rem_euclid(360) as u16;
+            c.draft_hue.set(Some(hue));
+            c.set_custom_colors();
+            c.edit_plan_draft(|d| d.hue = Some(hue));
+        });
+        on!(plan.on_save, |c| c.save_plan());
+        on!(plan.on_delete, |c| {
+            let index = c.plan_draft.borrow().as_ref().and_then(|d| d.index);
+            c.close_plan_editor();
+            if let Some(i) = index {
+                c.delete_plan(i);
+            }
+        });
+        on!(plan.on_cancel, |c| c.close_plan_editor());
+
+        // The checklist
+        on!(app.on_open_checklist, |c, write| c.open_checklist(write));
+        on!(app.on_tick_todo, |c, i| c.tick_todo(i));
+        on!(app.on_edit_todo, |c, i| c.edit_todo(i));
+        on!(app.on_delete_todo, |c, i| if let Some(entry) = c.entry(i) {
+            c.delete_todo(entry.source)
+        });
+        on!(app.on_todo_for_course, |c, course| c.todo_for_course(course));
+        on!(todo.on_pick_course, |c, i| c.edit_todo_draft(|d| d.pick_course(usize::try_from(i).ok())));
+        on!(todo.on_pick_when, |c, i| {
+            c.edit_todo_draft(|d| d.pick_when(When::ALL[(i.max(0) as usize).min(5)]));
+        });
+        on!(todo.on_set_day, |c, day, on| c.edit_todo_draft(|d| d.days[(day.max(0) as usize).min(6)] = on));
+        on!(todo.on_set_time_known, |c, known| c.edit_todo_draft(|d| {
+            d.time = if known { TimeOfDay::new(23, 59) } else { None };
+        }));
+        on!(todo.on_toggle_lead, |c, i| {
+            if let Some(lead) = EventLead::CHOICES.get(i as usize) {
+                c.edit_todo_draft(|d| d.toggle_lead(*lead));
+            }
+        });
+        on!(todo.on_set_assignment, |c, on| c.edit_todo_draft(|d| d.assignment = on));
+        on!(todo.on_save, |c| c.save_todo());
+        on!(todo.on_cancel, |c| c.clear_todo_draft());
+        on!(todo.on_delete, |c| {
+            let source = c.todo_draft.borrow().as_ref().and_then(|d| d.source);
+            if let Some(source) = source {
+                c.delete_todo(source);
+            }
+        });
+
+        // Online classes
+        on!(app.on_toggle_online, |c, course, day, start| c.toggle_online(course.max(0) as usize, day, start));
+        on!(app.on_join, |c, course, meeting| c.join(course.max(0) as usize, usize::try_from(meeting).ok()));
+        on!(link.on_save, |c| c.save_link());
         on!(app.on_undo, |c| c.undo());
         on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 48 * 60) as u32).into());
         on!(app.on_format_number, |c, n| c.format().number(n.into()).into());
@@ -519,12 +620,7 @@ impl Controller {
         on!(dev.on_send, |c, what| c.test_send(what));
         on!(dev.on_replay, |c, what| c.test_replay(what));
         on!(dev.on_load_schedule, |c| {
-            let today = c.state.borrow().clock.now().date;
-            c.commit(|s| {
-                let semester = s.current_mut();
-                semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, today);
-                true
-            });
+            c.load_test_schedule();
         });
 
         // The calendar
@@ -535,6 +631,7 @@ impl Controller {
             c.with_ui(|ui| {
                 let app = ui.global::<App>();
                 app.set_picked(-1);
+                app.set_checklist_open(false);
                 app.set_calendar_open(true);
             });
             c.refresh_calendar();
@@ -564,7 +661,7 @@ impl Controller {
         });
         on!(app.on_edit_event, |c, i| c.edit_event(i as usize));
         on!(app.on_delete_event, |c, i| c.delete_event(i as usize));
-        on!(app.on_quick_quiz, |c, course, column, start| c.quick_quiz(course as usize, column as usize, start));
+        on!(app.on_quick_quiz, |c, course, day, start| c.quick_quiz(course as usize, day, start));
         on!(app.on_edit_added_event, |c| {
             c.hide_toast();
             let index = {
@@ -647,10 +744,13 @@ impl Controller {
         on!(editor.on_set_start, |c, row, text| c.edit_row(row, |m| m.start = text.to_string()));
         on!(editor.on_set_end, |c, row, text| c.edit_row(row, |m| m.end = text.to_string()));
         on!(editor.on_set_room, |c, row, text| c.edit_row(row, |m| m.room = text.to_string()));
+        on!(editor.on_set_row_link, |c, row, text| c.edit_row(row, |m| m.link = text.to_string()));
+        on!(editor.on_set_row_online, |c, row, on| c.edit_row(row, |m| m.online = on));
         on!(editor.on_add_meeting, |c| {
             // Start the new row with the same days and times as the last one; usually only the day changes.
             let copy = c.draft.borrow().as_ref().and_then(|d| d.meetings.last().cloned());
-            let row = DraftMeeting { days: [false; 7], room: String::new(), link: None, ..copy.unwrap_or_default() };
+            let row =
+                DraftMeeting { days: [false; 7], room: String::new(), link: String::new(), ..copy.unwrap_or_default() };
             if let Some(d) = c.draft.borrow_mut().as_mut() {
                 d.meetings.push(row.clone());
             }
@@ -710,6 +810,12 @@ impl Controller {
                 });
                 return;
             }
+            if row == PLAN_ROW {
+                return c.edit_plan_draft(|d| d.set_time(which == 1, minutes as u16));
+            }
+            if row == TODO_ROW {
+                return c.edit_todo_draft(|d| d.time = TimeOfDay::from_minutes(minutes as u16));
+            }
             let text = c.format().time(minutes as u32);
             c.edit_row(row, |m| if which == 0 { m.start = text } else { m.end = text });
         });
@@ -745,20 +851,26 @@ impl Controller {
         changed
     }
 
-    /// Events that are new or moved don't remind about moments that had already passed: a quiz
-    /// added for tomorrow doesn't announce itself right away.
+    /// Events and lines of the checklist that are new or moved don't remind about moments that
+    /// had already passed: a quiz added for tomorrow doesn't announce itself right away.
     fn settle_event_reminders(&self, before: &Semesters) {
         let mut st = self.state.borrow_mut();
         let now = st.clock.now();
         let known: Vec<String> = before.semesters.iter().flat_map(|s| &s.schedule.events).map(|e| e.key()).collect();
-        let passed: Vec<String> = st
+        let at = moment(now.date, now.time);
+        let mut passed: Vec<String> = st
             .semesters
             .semesters
             .iter()
             .flat_map(|s| &s.schedule.events)
             .filter(|e| e.kind.is_timed() && !known.contains(&e.key()))
-            .flat_map(|e| e.passed_keys(moment(now.date, now.time)))
+            .flat_map(|e| e.passed_keys(at))
             .collect();
+        let schedule = &before.current().schedule;
+        let known: Vec<String> = before.todos.iter().filter_map(|t| t.key(schedule, at)).collect();
+        let schedule = st.schedule();
+        let new = st.semesters.todos.iter().filter(|t| t.key(schedule, at).is_some_and(|k| !known.contains(&k)));
+        passed.extend(new.flat_map(|t| t.passed_keys(schedule, at)));
         if !passed.is_empty() {
             st.settings.event_reminders_sent.extend(passed);
             let _ = st.save_settings();
@@ -807,8 +919,13 @@ impl Controller {
                     return false;
                 }
                 let gone = schedule.courses.remove(index);
-                // Its quizzes and exams go with it (Undo brings everything back).
+                // Its quizzes and exams go with it, and what's about it on the checklist (Undo
+                // brings everything back). Unless another semester has it too.
                 schedule.events.retain(|e| e.course.as_ref() != Some(&gone.code));
+                let elsewhere = s.semesters.iter().any(|s| s.schedule.courses.iter().any(|c| c.code == gone.code));
+                if !elsewhere {
+                    s.todos.retain(|t| t.course.as_ref() != Some(&gone.code));
+                }
                 true
             },
             ToastKind::Deleted,
@@ -836,18 +953,21 @@ impl Controller {
         );
     }
 
-    fn move_class(&self, course: usize, meeting: usize, from: usize, to: usize, start: i32, end: i32) {
-        let (week, code) = {
-            let st = self.state.borrow();
-            (st.schedule().week.clone(), st.schedule().courses.get(course).map(|c| c.code.clone()).unwrap_or_default())
-        };
-        let (Some(&from), Some(&to)) = (week.get(from), week.get(to)) else { return };
+    /// A block was dragged (or its end was). Days are counted from today; an index past the
+    /// courses is a plan.
+    fn move_block(&self, course: i32, meeting: usize, from: i32, to: i32, start: i32, end: i32) {
         // An end past midnight is a time on the next day.
         let (Some(start), Some(end)) =
             (TimeOfDay::from_minutes(start as u16), TimeOfDay::from_minutes(end as u16 % DAY))
         else {
             return;
         };
+        if let Some(plan) = self.plan_at(course) {
+            return self.move_plan(plan, from, to, start, end);
+        }
+        let course = course.max(0) as usize;
+        let code = self.state.borrow().schedule().courses.get(course).map(|c| c.code.clone()).unwrap_or_default();
+        let (from, to) = (dili_core::weekday_of(self.date_at(from)), dili_core::weekday_of(self.date_at(to)));
         let before = self.clash_partners(course);
         let changed = self.commit_with_toast(
             |s| s.current_mut().schedule.move_class(course, meeting, from, to, start, end),
@@ -868,9 +988,10 @@ impl Controller {
         }
     }
 
-    /// Codes of the courses `course` overlaps now. Its own code when two of its own class
-    /// times overlap.
+    /// What `course` overlaps now: courses (its own code when two of its own class times
+    /// overlap) and plans.
     fn clash_partners(&self, course: usize) -> Vec<String> {
+        let plans = self.course_plans(course);
         let st = self.state.borrow();
         let schedule = st.schedule();
         dili_core::clashes(schedule)
@@ -882,13 +1003,17 @@ impl Controller {
                 (false, false) => None,
             })
             .filter_map(|i| schedule.courses.get(i).map(|c| c.code.clone()))
+            .chain(plans)
             .collect()
     }
 
-    /// After a move or save: if `course` now overlaps a course it didn't before, the toast
+    /// After a move or save: if `course` now overlaps something it didn't before, the toast
     /// says so, with "Keep both" and Undo. True when it did.
     fn warn_new_clash(&self, course: usize, code: &str, before: &[String]) -> bool {
-        let after = self.clash_partners(course);
+        self.warn_clash(code, before, &self.clash_partners(course))
+    }
+
+    fn warn_clash(&self, code: &str, before: &[String], after: &[String]) -> bool {
         if let Some(other) = after.iter().find(|o| !before.contains(o)) {
             self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
             self.show_toast(ToastKind::Clash, code, true);
@@ -905,40 +1030,57 @@ impl Controller {
         false
     }
 
-    /// While dragging: would class `meeting` of `course`, moved from column `from` to `column`
-    /// at `start`–`end` (minutes), overlap another class there? Hidden courses don't count.
-    fn overlaps(&self, course: i32, meeting: i32, from: i32, column: i32, start: i32, end: i32) -> bool {
+    /// While dragging: would this block, moved from day `from` to day `to` (from today) at
+    /// `start`–`end` (minutes), overlap something there? Hidden courses don't count.
+    fn overlaps(&self, course: i32, meeting: i32, from: i32, to: i32, start: i32, end: i32) -> bool {
+        let plan = self.plan_at(course);
         let st = self.state.borrow();
-        let schedule = st.schedule();
-        let (Some(&day), Some(&from_day)) = (schedule.week.get(column as usize), schedule.week.get(from as usize))
-        else {
-            return false;
-        };
+        let agenda = st.agenda();
+        let schedule = agenda.schedule;
+        let today = st.clock.now().date;
+        let (from, to) = (days_after(today, from.into()), days_after(today, to.into()));
         let (Some(start), Some(end)) =
             (TimeOfDay::from_minutes(start as u16), TimeOfDay::from_minutes(end as u16 % DAY))
         else {
             return false;
         };
+        let day = dili_core::weekday_of(to);
         let moved = dili_core::Block { course: course as usize, meeting: meeting as usize, day, start, end };
-        schedule.blocks().iter().any(|b| {
-            let itself = b.course == moved.course && b.meeting == moved.meeting && b.day == from_day;
+        // Classes against classes: the week as such, like the clash check.
+        let from_day = dili_core::weekday_of(from);
+        let on_class = |b: &dili_core::Block| {
+            let itself = plan.is_none() && b.course == moved.course && b.meeting == moved.meeting && b.day == from_day;
             !itself && b.overlaps(&moved)
+        };
+        if plan.is_none() && schedule.blocks().iter().any(on_class) {
+            return true;
+        }
+        // Anything with a plan in it: what's really on around that day.
+        let here = dili_core::Happening {
+            what: plan.map_or(dili_core::What::Class(moved), dili_core::What::Plan),
+            date: to,
+            start,
+            end_minutes: moved.end_minutes(),
+        };
+        (-1..=1).flat_map(|n| agenda.on(days_after(to, n))).any(|h| {
+            let itself = plan.is_some_and(|p| h.what == dili_core::What::Plan(p)) && h.date == from;
+            !itself && (plan.is_some() || h.is_plan()) && h.overlaps(&here)
         })
     }
 
-    /// Calls a class off for the shown week, or brings it back.
-    fn toggle_cancel(&self, course: i32, column: i32, start: i32) {
-        let (week_of, code, day) = {
+    /// Calls a class (or a weekly plan) off on that day, or brings it back.
+    fn toggle_cancel(&self, course: i32, offset: i32, start: i32) {
+        if let Some(plan) = self.plan_at(course) {
+            return self.toggle_plan(plan, offset);
+        }
+        let date = self.date_at(offset);
+        let day = dili_core::weekday_of(date);
+        let (week_of, code) = {
             let st = self.state.borrow();
             let schedule = st.schedule();
-            let Some(date) = st.shown(self.week_shift.get()).week.get(column as usize).copied() else { return };
-            (
-                schedule.week_start(date).to_string(),
-                schedule.courses.get(course as usize).map(|c| c.code.clone()),
-                schedule.week.get(column as usize).copied(),
-            )
+            (schedule.week_start(date).to_string(), schedule.courses.get(course as usize).map(|c| c.code.clone()))
         };
-        let (Some(code), Some(day), Some(start)) = (code, day, TimeOfDay::from_minutes(start as u16)) else { return };
+        let (Some(code), Some(start)) = (code, TimeOfDay::from_minutes(start as u16)) else { return };
         let mut now_cancelled = false;
         let changed = self.commit(|s| {
             now_cancelled = s.current_mut().schedule.toggle_cancelled(&code, day, start, &week_of);
@@ -1058,8 +1200,8 @@ impl Controller {
 
     // ----- The course editor -----
 
-    /// Opens the editor for course `index`, or for a new course (optionally at a day and time).
-    fn open_editor(&self, index: Option<usize>, at: Option<(Weekday, Option<TimeOfDay>)>) {
+    /// Opens the editor for course `index`, or for a new course.
+    fn open_editor(&self, index: Option<usize>) {
         let fmt = self.format();
         let lang = self.language();
         let (draft, fields, own_name_missing) = {
@@ -1078,14 +1220,14 @@ impl Controller {
                     (draft, fields, !course.name.has_own(lang))
                 }
                 None => {
-                    let (day, start) = at.map_or((None, None), |(d, t)| (Some(d), t));
                     let fields =
                         DraftFields { color: unused_color(schedule), units: fmt.number(0), ..Default::default() };
-                    (Draft::new_course(day, start, &fmt), fields, false)
+                    (Draft::new_course(), fields, false)
                 }
             }
         };
         let is_new = draft.index.is_none();
+        let own_links = draft.meetings.iter().any(|m| !m.link.is_empty());
         self.fun_slot.borrow_mut().clear();
         self.twin_slot.borrow_mut().clear();
         self.draft_hue.set(fields.hue);
@@ -1119,6 +1261,9 @@ impl Controller {
             e.set_section(fields.section.into());
             e.set_units(fields.units.into());
             e.set_instructor(fields.instructor.into());
+            e.set_online(fields.online);
+            e.set_link(fields.link.into());
+            e.set_own_links(own_links);
             e.set_reminder_mode(fields.reminder_mode);
             e.set_reminder_custom(fields.reminder_custom.as_str().into());
             self.reminder_chips.set_vec(reminder_chips_view(&fields.reminder_custom, &fmt));
@@ -1187,6 +1332,8 @@ impl Controller {
             section: e.get_section().into(),
             units: e.get_units().into(),
             instructor: e.get_instructor().into(),
+            online: e.get_online(),
+            link: e.get_link().into(),
             reminder_mode: e.get_reminder_mode(),
             reminder_custom: e.get_reminder_custom().into(),
             other_names: vec![
@@ -1262,6 +1409,11 @@ impl Controller {
             e.set_twin(twin.into());
             e.set_twin_v(phrasing);
             e.set_dirty(dirty);
+            let link = crate::editor::typed_link(&fields.link);
+            e.set_link_ok(link.is_ok());
+            let platform = link.ok().flatten().and_then(|l| dili_core::Platform::of(&l).name());
+            e.set_link_platform(platform.unwrap_or("").into());
+            e.set_some_online(fields.online || draft.meetings.iter().any(|m| m.online));
             match clash {
                 Some((other, day, start, count)) => {
                     e.set_clash_count(count as i32);
@@ -1321,13 +1473,19 @@ impl Controller {
                             Some(i) if i < schedule.courses.len() => {
                                 // A new code keeps this week's cancelled classes.
                                 let old_code = schedule.courses[i].code.clone();
-                                for c in schedule.cancelled.iter_mut().filter(|c| c.code == old_code) {
+                                let weekly = schedule.cancelled.iter_mut().chain(&mut schedule.switched);
+                                for c in weekly.filter(|c| c.code == old_code) {
                                     c.code = course.code.clone();
                                 }
                                 // …and its quizzes and exams.
                                 for e in schedule.events.iter_mut().filter(|e| e.course.as_ref() == Some(&old_code)) {
                                     e.course = Some(course.code.clone());
                                 }
+                                // …and what's about it on the checklist.
+                                for t in s.todos.iter_mut().filter(|t| t.course.as_ref() == Some(&old_code)) {
+                                    t.course = Some(course.code.clone());
+                                }
+                                let schedule = &mut s.current_mut().schedule;
                                 let hidden = schedule.courses[i].hidden.take();
                                 schedule.courses[i] = dili_core::Course { hidden, ..course };
                                 saved_at = i;
@@ -1534,9 +1692,6 @@ impl Controller {
         let rtl = fmt.language.right_to_left;
         let st = self.state.borrow();
         let schedule = st.schedule();
-        let faded = st.settings.hidden_faded;
-        // Hidden courses shown faded still need their hours.
-        let (first, last) = if faded { hour_range_of(&schedule.all_blocks()) } else { hour_range(schedule) };
         let clash_count = dili_core::clashes(schedule).len();
         let undo_available = !self.undo.borrow().is_empty();
         drop(st);
@@ -1545,19 +1700,16 @@ impl Controller {
         let schedule = st.schedule();
         self.with_ui(|ui| {
             let app = ui.global::<App>();
-            app.set_courses(view::model(view::courses(schedule, lang, &fmt, rtl)));
-            let week: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
-            let mut display = week.clone();
+            let today = st.clock.now().date;
+            app.set_course_count(schedule.courses.len() as i32);
+            app.set_courses(view::model(view::courses(st.agenda(), lang, &fmt, rtl, today)));
+            let mut display: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
             if rtl {
                 display.reverse();
             }
-            app.set_week(view::model(week));
             app.set_week_display(view::model(display));
             app.set_total_units(view::total_units(schedule).map(|u| fmt.number(u.into())).unwrap_or_default().into());
             app.set_week_preset(view::week_preset(&schedule.week));
-            app.set_first_hour(first.into());
-            app.set_last_hour(last.into());
-            app.set_hour_labels(view::model(view::hour_labels(first, last, &fmt)));
             app.set_clash_count(clash_count as i32);
             app.set_semesters(view::model(
                 st.semesters
@@ -1596,7 +1748,7 @@ impl Controller {
     fn set_custom_colors(&self) {
         let hues: Vec<u16> = {
             let st = self.state.borrow();
-            std::iter::once(self.draft_hue.get().unwrap_or(0)).chain(view::custom_hues(st.schedule())).collect()
+            std::iter::once(self.draft_hue.get().unwrap_or(0)).chain(view::custom_hues(st.agenda())).collect()
         };
         let colors: Vec<crate::colors::HueColors> = hues.into_iter().map(crate::colors::HueColors::for_hue).collect();
         let list = |pick: fn(&crate::colors::HueColors) -> crate::colors::Rgb| {
@@ -1612,12 +1764,13 @@ impl Controller {
         });
     }
 
-    /// Cancelled classes only count for one week: drop those of other weeks (saved quietly,
-    /// without an undo step).
-    fn prune_cancelled(&self) {
+    /// Cancelled classes only count for one week, and ticked lines of the checklist for one
+    /// day: drop the older ones (saved quietly, without an undo step).
+    fn prune_old(&self) {
         let mut st = self.state.borrow_mut();
         let now = st.clock.now();
-        let mut changed = false;
+        // The checklist first: it looks at what's cancelled.
+        let mut changed = st.semesters.tidy_checklist(moment(now.date, now.time));
         for semester in &mut st.semesters.semesters {
             // Yesterday's week: its last class may still be running after midnight.
             let week_of = semester.schedule.week_start(days_after(now.date, -1)).to_string();
@@ -1638,13 +1791,17 @@ impl Controller {
     /// Updates everything that depends on the current time. Runs every 20 seconds.
     pub fn tick(&self) {
         let fmt = self.format();
-        self.prune_cancelled();
+        self.prune_old();
         let st = self.state.borrow();
         let schedule = st.schedule();
+        let agenda = st.agenda();
         let now = st.clock.now();
         let shift = self.week_shift.get();
         let shown = st.shown(shift);
-        let blocks = view::blocks(schedule, &fmt, st.settings.hidden_faded, &shown.week);
+        let faded = st.settings.hidden_faded;
+        let blocks = view::blocks(agenda, &fmt, faded, &shown, now.date);
+        // Hidden courses shown faded still need their hours.
+        let (first, last) = view::hours(agenda, faded, &shown);
         let days = view::days(schedule, &shown.week, &shown.week, &blocks, now.date, &fmt);
         let window = view::days(schedule, &shown.window, &shown.week, &blocks, now.date, &fmt);
         let events = view::events(schedule, self.language(), moment(now.date, now.time), &fmt);
@@ -1664,9 +1821,10 @@ impl Controller {
                 .collect::<Vec<_>>()
         };
         let days_key = format!(
-            "{}|{}|{today_column}|{}|{shift}|{:?}|{:?}",
+            "{}|{}|{}|{first}-{last}|{today_column}|{}|{shift}|{:?}|{:?}",
             fmt.language.code,
             fmt.arabic_digits,
+            fmt.h24,
             now.date,
             key(&days),
             key(&window)
@@ -1679,8 +1837,8 @@ impl Controller {
         if blocks_changed {
             self.shown_blocks.borrow_mut().clone_from(&blocks);
         }
-        let status = view::status(schedule, now.date, now.time, &fmt, now.date.day_of_year() as u32);
-        let today = view::today(schedule, now.date, now.time);
+        let status = view::status(agenda, now.date, now.time, &fmt, now.date.day_of_year() as u32);
+        let today = view::today(agenda, now.date, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         let date_text = date.clone();
         let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
@@ -1689,8 +1847,8 @@ impl Controller {
             let app = ui.global::<App>();
             app.set_today_weekday(now.day.index() as i32);
             app.set_today_date(date.into());
-            app.set_today_total(today.total as i32);
-            app.set_today_left(today.left as i32);
+            app.set_today_left(today.classes_left as i32);
+            app.set_today_plans(today.plans_left as i32);
             app.set_today_free(today.last_end.map(|t| fmt.time(t.into())).unwrap_or_default().into());
             app.set_today_column(today_column);
             app.set_now_column(now_column);
@@ -1713,7 +1871,8 @@ impl Controller {
             if days_changed {
                 app.set_events(view::model(events));
                 app.set_week_events(days.iter().any(|d| d.events.row_count() > 0));
-                let all_off = !days.is_empty() && days.iter().all(|d| d.off > 0);
+                // With a plan somewhere, every column says for itself why it has no classes.
+                let all_off = !days.is_empty() && days.iter().all(|d| d.off > 0 && d.blocks.row_count() == 0);
                 app.set_week_off(if all_off { days[0].off } else { 0 });
                 app.set_week_holiday(if all_off { days[0].holiday.clone() } else { SharedString::default() });
                 app.set_week_shift(shift as i32);
@@ -1721,6 +1880,11 @@ impl Controller {
                     let md = |d: &jiff::civil::Date| (d.month() as u8, d.day() as u8);
                     app.set_week_range(fmt.day_range(md(first), md(last)).into());
                 }
+                app.set_week(view::model(days.iter().map(|d| d.weekday).collect()));
+                app.set_study_columns(days.iter().filter(|d| !d.weekend).count() as i32);
+                app.set_first_hour(first.into());
+                app.set_last_hour(last.into());
+                app.set_hour_labels(view::model(view::hour_labels(first, last, &fmt)));
                 app.set_today_slot(today_slot);
                 app.set_default_slot(default_slot);
                 app.set_window(view::model(window));
@@ -1728,12 +1892,16 @@ impl Controller {
             }
             app.set_status(status.clone());
         });
-        let code = schedule.courses.get(status.course as usize).map(|c| c.code.clone()).unwrap_or_default();
+        // The course's code, or the plan's name.
+        let at = usize::try_from(status.course).unwrap_or(usize::MAX);
+        let plan = || agenda.plans.get(at.checked_sub(schedule.courses.len())?).map(|p| p.name.clone());
+        let code = schedule.courses.get(at).map(|c| c.code.clone()).or_else(plan).unwrap_or_default();
         let paused = self.paused_today(&st.settings, now.date);
         let class_moment = self.class_moment(schedule, &now);
         let moments_on = st.settings.class_moments && motion;
         drop(st);
         self.refresh_tray(&status, &code, paused);
+        self.refresh_todos();
         self.check_reminders(&now);
         if days_changed {
             self.refresh_calendar();
@@ -1828,7 +1996,7 @@ impl Controller {
             if !r.enabled || self.paused_today(&st.settings, now.date) {
                 return;
             }
-            self.reminders.borrow_mut().check(now.date, now.time, st.schedule(), &r.before)
+            self.reminders.borrow_mut().check(now.date, now.time, st.agenda(), &r.before)
         };
         for fire in fires {
             self.send_reminder(&fire, None);
@@ -1836,31 +2004,45 @@ impl Controller {
         self.check_event_reminders(now);
     }
 
-    /// Reminders for quizzes and exams. The ones sent are saved, so restarting the app doesn't
-    /// repeat them; one missed while the app was closed comes when it opens.
+    /// Reminders for quizzes, exams and the checklist. The ones sent are saved, so restarting
+    /// the app doesn't repeat them; one missed while the app was closed comes when it opens.
     fn check_event_reminders(&self, now: &Now) {
         let at = moment(now.date, now.time);
-        let (due, snoozed) = {
+        let (events, todos, keys) = {
             let st = self.state.borrow();
-            let sent = &st.settings.event_reminders_sent;
-            let due = dili_core::due_events(st.schedule(), at, |key| sent.iter().any(|s| s == key));
-            let snoozed = self.reminders.borrow_mut().snoozed_events(at);
-            let find = |key: &String| st.schedule().events.iter().position(|e| e.key() == *key && e.moment() > at);
-            (due, snoozed.iter().filter_map(find).collect::<Vec<_>>())
+            let schedule = st.schedule();
+            let sent = |key: &str| st.settings.event_reminders_sent.iter().any(|s| s == key);
+            let due_events = dili_core::due_events(schedule, at, sent);
+            let due_todos = st.semesters.due_todos(at, sent);
+            let mut engine = self.reminders.borrow_mut();
+            let snoozed = engine.snoozed_events(at);
+            let find = |key: &String| schedule.events.iter().position(|e| e.key() == *key && e.moment() > at);
+            let mut events: Vec<usize> =
+                due_events.iter().map(|d| d.event).chain(snoozed.iter().filter_map(find)).collect();
+            events.dedup();
+            let snoozed = engine.snoozed_todos(at);
+            let find = |key: &String| {
+                let is = |t: &dili_core::Todo| t.ticked.is_none() && t.key(schedule, at).as_ref() == Some(key);
+                st.semesters.todos.iter().position(is)
+            };
+            let mut todos: Vec<usize> =
+                due_todos.iter().map(|d| d.todo).chain(snoozed.iter().filter_map(find)).collect();
+            todos.dedup();
+            let keys: Vec<String> =
+                due_events.into_iter().flat_map(|d| d.keys).chain(due_todos.into_iter().flat_map(|d| d.keys)).collect();
+            let events: Vec<_> = events.iter().filter_map(|i| schedule.events.get(*i).cloned()).collect();
+            let todos: Vec<_> = todos.iter().filter_map(|i| st.semesters.todos.get(*i).cloned()).collect();
+            (events, todos, keys)
         };
-        if !due.is_empty() {
+        if !keys.is_empty() {
             let mut st = self.state.borrow_mut();
-            // Forget the ones about events that are over or gone.
-            let ahead: Vec<String> = st
-                .semesters
-                .semesters
-                .iter()
-                .flat_map(|s| &s.schedule.events)
-                .filter(|e| e.moment() > at)
-                .map(|e| e.key())
-                .collect();
+            // Forget the ones about what's over or gone.
+            let events = st.semesters.semesters.iter().flat_map(|s| &s.schedule.events);
+            let mut ahead: Vec<String> = events.filter(|e| e.moment() > at).map(|e| e.key()).collect();
+            let schedule = st.schedule();
+            ahead.extend(st.semesters.todos.iter().filter_map(|t| t.key(schedule, at)));
             let sent = &mut st.settings.event_reminders_sent;
-            sent.extend(due.iter().flat_map(|d| d.keys.clone()));
+            sent.extend(keys);
             sent.retain(|k| ahead.iter().any(|key| k.starts_with(key.as_str())));
             sent.sort();
             sent.dedup();
@@ -1868,36 +2050,37 @@ impl Controller {
             drop(st);
             self.report(error.map(|e| format!("Settings could not be saved: {e}")));
         }
-        let mut events: Vec<usize> = due.iter().map(|d| d.event).chain(snoozed).collect();
-        events.dedup();
-        let events: Vec<dili_core::Event> = {
-            let st = self.state.borrow();
-            events.iter().filter_map(|i| st.schedule().events.get(*i).cloned()).collect()
-        };
-        self.announce_events(&events, now);
+        self.announce(&events, &todos, now);
     }
 
     /// One notification each, or a single one when there are many (the app was closed for a while).
-    fn announce_events(&self, events: &[dili_core::Event], now: &Now) {
-        if events.len() <= 2 {
-            for event in events {
-                self.send_event_reminder(event, now);
-            }
+    fn announce(&self, events: &[dili_core::Event], todos: &[dili_core::Todo], now: &Now) {
+        let count = events.len() + todos.len();
+        if count <= 2 {
+            events.iter().for_each(|e| self.send_event_reminder(e, now));
+            todos.iter().for_each(|t| self.send_todo_reminder(t));
             return;
         }
         let Some(ui) = self.ui.upgrade() else { return };
         let fmt = self.format();
         let messages = ui.global::<Messages>();
-        let lines: Vec<String> = events
-            .iter()
-            .map(|e| format!("{} ({})", self.event_subject(e), fmt.day_month(e.date.month() as u8, e.date.day() as u8)))
-            .collect();
-        let r = self.state.borrow().settings.reminders.clone();
+        let day = |d: jiff::civil::Date| fmt.day_month(d.month() as u8, d.day() as u8);
+        let mut lines: Vec<String> =
+            events.iter().map(|e| format!("{} ({})", self.event_subject(e), day(e.date))).collect();
+        let r = {
+            let st = self.state.borrow();
+            let at = moment(now.date, now.time);
+            lines.extend(todos.iter().map(|t| match t.deadline(st.schedule(), at) {
+                Some((date, _)) => format!("{} ({})", t.text, day(date)),
+                None => t.text.clone(),
+            }));
+            st.settings.reminders.clone()
+        };
         let toast = Toast {
             tag: "events".into(),
-            title: messages.invoke_events_title(fmt.number(events.len() as i64).into()).into(),
+            title: messages.invoke_events_title(fmt.number(count as i64).into()).into(),
             body: lines.join(if fmt.language.right_to_left { "، " } else { ", " }),
-            launch: "open".into(),
+            launch: if events.is_empty() { "open-checklist" } else { "open" }.into(),
             alarm: false,
             sound: self.ring(&dili_storage::ReminderSettings { style: ReminderStyle::Notification, ..r }),
             actions: Vec::new(),
@@ -1937,6 +2120,13 @@ impl Controller {
             label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
             argument: Some(format!("snooze-event|{key}")),
         }];
+        // Assignments are on the checklist: tick them from here.
+        if event.kind == EventKind::Assignment {
+            actions.insert(
+                0,
+                Action { label: messages.invoke_done_label().into(), argument: Some(format!("done|{key}")) },
+            );
+        }
         let alarm = r.style == ReminderStyle::Alarm;
         if alarm {
             actions.push(Action { label: String::new(), argument: None });
@@ -1959,33 +2149,58 @@ impl Controller {
         let fmt = self.format();
         let lang = self.language();
         let st = self.state.borrow();
-        let Some(course) = st.schedule().courses.get(fire.course) else { return };
-        let room = course.meetings.get(fire.meeting).and_then(|m| m.room.clone()).unwrap_or_default();
+        let schedule = st.schedule();
         let messages = ui.global::<Messages>();
+        // What it's called, what stands under that, and what its Snooze and Join mean.
+        let class = format!("{}|{}", fire.date, fire.start.minutes());
+        let (subject, name, place, snooze, join) = match fire.about {
+            About::Class { course, meeting } => {
+                let Some(c) = schedule.courses.get(course) else { return };
+                let day = dili_core::weekday_of(fire.date);
+                let block = dili_core::Block { course, meeting, day, start: fire.start, end: fire.start };
+                let online = schedule.is_online(&block, &schedule.week_start(fire.date).to_string());
+                let room = c.meetings.get(meeting).and_then(|m| m.room.clone());
+                let place = if online { Some(messages.invoke_online().into()) } else { room };
+                let join = online && schedule.link_for(course, meeting).is_some();
+                (
+                    c.code.clone(),
+                    Some(c.name.get(lang).to_owned()),
+                    place,
+                    format!("snooze|{class}|{}", c.code),
+                    join.then(|| format!("join|{class}|{}", c.code)),
+                )
+            }
+            About::Plan(plan) => {
+                let Some(p) = st.semesters.plans.get(plan) else { return };
+                (p.name.clone(), None, p.place.clone(), format!("snooze-plan|{class}|{}", p.name), None)
+            }
+        };
         let variant =
             self.phrases.borrow_mut().next(if fire.minutes_to_start == 0 { "reminder-now" } else { "reminder" });
 
         let title = messages.invoke_reminder_title(
-            course.code.as_str().into(),
+            subject.as_str().into(),
             fire.minutes_to_start,
             fmt.number(fire.minutes_to_start.into()).into(),
             variant,
         );
-        let mut body = vec![course.name.get(lang).to_owned(), fmt.time(fire.start.minutes().into())];
-        if !room.is_empty() {
-            body.push(room);
-        }
+        let mut body: Vec<String> = name.into_iter().collect();
+        body.push(fmt.time(fire.start.minutes().into()));
+        body.extend(place);
         let mut r = st.settings.reminders.clone();
         r.style = style.unwrap_or(r.style);
         let mut actions = vec![Action {
             label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
-            argument: Some(format!("snooze|{}|{}|{}", fire.date, fire.start.minutes(), course.code)),
+            argument: Some(snooze),
         }];
+        if join.is_some() {
+            actions.insert(0, Action { label: messages.invoke_join_label().into(), argument: join });
+        }
         if r.style == ReminderStyle::Alarm {
             actions.push(Action { label: String::new(), argument: None });
         }
         let reminders = r;
-        let tag = format!("{}-{}", fire.start.minutes(), course.code).chars().take(60).collect();
+        let tag = format!("{}-{subject}", fire.start.minutes()).chars().take(60).collect();
         let title = title.to_string();
         drop(st);
         let toast = Toast {
@@ -2159,6 +2374,17 @@ impl Controller {
         let subject = match (parts.next(), parts.next()) {
             (Some("snooze"), Some(class)) => snoozed_class(class),
             (Some("snooze-event"), Some(key)) => Some(Subject::Event(key.to_owned())),
+            (Some("snooze-todo"), Some(key)) => Some(Subject::Todo(key.to_owned())),
+            (Some("snooze-plan"), Some(plan)) => snoozed_class(plan).and_then(|s| match s {
+                Subject::Class { code, date, start } => Some(Subject::Plan { name: code, date, start }),
+                _ => None,
+            }),
+            (Some("join"), Some(class)) => return self.join_from_notification(class),
+            (Some("done"), Some(key)) => return self.done_from_notification(key),
+            (Some("open-checklist"), None) => {
+                self.show_window();
+                return self.open_checklist(false);
+            }
             _ => return self.show_window(),
         };
         if let Some(subject) = subject {
@@ -2185,9 +2411,14 @@ impl Controller {
 
     /// Opens the timetable on a date's week (and on the date itself in the Day view).
     fn open_date(&self, date: jiff::civil::Date) {
-        let window = self.state.borrow().shown(0).window;
-        let Some(first) = window.first() else { return };
-        self.show_week(days_between(*first, date).div_euclid(7));
+        let shift = {
+            let st = self.state.borrow();
+            let Some(first) = st.shown(0).window.first().copied() else { return };
+            let shift = days_between(first, date).div_euclid(7);
+            // A weekend with a plan stands after its week, not before the next one.
+            if st.shown(shift - 1).week.contains(&date) { shift - 1 } else { shift }
+        };
+        self.show_week(shift);
         let shown = self.state.borrow().shown(self.week_shift.get());
         self.with_ui(|ui| {
             let app = ui.global::<App>();
@@ -2235,7 +2466,6 @@ impl Controller {
         let fmt = self.format();
         let (page, month, picked) = (self.month_page(), self.month.get(), self.picked_date.get());
         let st = self.state.borrow();
-        let schedule = st.schedule();
         let today = st.clock.now().date;
         let key = format!("{month}|{today}");
         let rebuild = *self.month_key.borrow() != key;
@@ -2251,14 +2481,19 @@ impl Controller {
                 app.set_month_weekdays(view::model(
                     page.iter().take(7).map(|d| dili_core::weekday_of(*d).index() as i32).collect(),
                 ));
-                app.set_month_cells(view::model(view::month_cells(schedule, &page, month.month(), today, &fmt)));
+                app.set_month_cells(view::model(view::month_cells(st.agenda(), &page, month.month(), today, &fmt)));
             }
             app.set_month_picked(page.iter().position(|d| *d == picked).map_or(-1, |i| i as i32));
-            app.set_picked_day(view::calendar_day(schedule, picked, today, &fmt));
+            app.set_picked_day(view::calendar_day(st.agenda(), picked, today, &fmt));
         });
     }
 
     // ----- Quizzes, exams and holidays -----
+
+    fn moment_now(&self) -> jiff::civil::DateTime {
+        let now = self.state.borrow().clock.now();
+        moment(now.date, now.time)
+    }
 
     /// A new event on `date`, or today if that's gone.
     fn new_event_draft(&self, date: jiff::civil::Date) -> EventDraft {
@@ -2381,11 +2616,11 @@ impl Controller {
 
     /// "Add a quiz to this class": the course, date and time are known, so it's added right
     /// away (with the usual reminders), and its message offers Edit and Undo.
-    fn quick_quiz(&self, course: usize, column: usize, start: i32) {
+    fn quick_quiz(&self, course: usize, offset: i32, start: i32) {
+        let date = self.date_at(offset);
         let quiz = {
             let st = self.state.borrow();
-            let date = st.shown(self.week_shift.get()).week.get(column).copied();
-            let (Some(date), Ok(start)) = (date, u16::try_from(start)) else { return };
+            let Ok(start) = u16::try_from(start) else { return };
             let now = st.clock.now();
             let mut draft = EventDraft::new(date, st.schedule(), moment(now.date, now.time));
             draft.course = Some(course);
@@ -2447,7 +2682,8 @@ impl Controller {
         });
     }
 
-    // ----- The date picker: 0 and 1 an event's first and last day, 2 and 3 the semester's -----
+    // ----- The date picker: 0 and 1 an event's first and last day, 2 and 3 the semester's,
+    // 4 a plan's dates, 5 the checklist's -----
 
     fn picker_date(&self) -> Option<jiff::civil::Date> {
         let (start, end) = self.semester_dates.get();
@@ -2456,12 +2692,14 @@ impl Controller {
             0 => event(false),
             1 => event(true),
             2 => start,
-            _ => end.or(start),
+            3 => end.or(start),
+            4 => self.plan_draft.borrow().as_ref().and_then(|d| d.dates.last().copied()),
+            _ => self.todo_draft.borrow().as_ref().map(|d| d.date),
         }
     }
 
     fn can_pick(&self, date: jiff::civil::Date) -> bool {
-        self.picker_target.get() > 1 || date >= self.state.borrow().clock.now().date
+        matches!(self.picker_target.get(), 2 | 3) || date >= self.state.borrow().clock.now().date
     }
 
     fn set_picker_date(&self, date: jiff::civil::Date) {
@@ -2473,6 +2711,12 @@ impl Controller {
             }),
             // The semester never ends before it starts.
             2 => self.semester_dates.set((Some(date), end.filter(|e| *e >= date))),
+            4 => {
+                // As many as you like: the picker stays open.
+                self.edit_plan_draft(|d| d.toggle_date(date));
+                return self.refresh_date_picker();
+            }
+            5 => self.edit_todo_draft(|d| d.date = date),
             _ => self.semester_dates.set((start.filter(|s| *s <= date), Some(date))),
         }
         self.show_semester_dates();
@@ -2483,7 +2727,10 @@ impl Controller {
         let fmt = self.format();
         let month = self.picker_month.get();
         let page = self.page_of(month);
-        let picked = self.picker_date();
+        let picked: Vec<jiff::civil::Date> = match self.picker_target.get() {
+            4 => self.plan_draft.borrow().as_ref().map(|d| d.dates.clone()).unwrap_or_default(),
+            _ => self.picker_date().into_iter().collect(),
+        };
         let today = self.state.borrow().clock.now().date;
         self.with_ui(|ui| {
             let p = ui.global::<DatePicker>();
@@ -2497,7 +2744,7 @@ impl Controller {
                         number: fmt.number(d.day().into()).into(),
                         outside: d.month() != month.month(),
                         today: *d == today,
-                        picked: Some(*d) == picked,
+                        picked: picked.contains(d),
                         gone: !self.can_pick(*d),
                     })
                     .collect(),
@@ -2565,6 +2812,26 @@ impl Controller {
         self.refresh_all();
     }
 
+    fn load_test_schedule(&self) {
+        let now = self.test_now();
+        self.commit(|s| {
+            let semester = s.current_mut();
+            semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, now.date());
+            true
+        });
+        self.add_extras();
+    }
+
+    /// Online classes, plans and a checklist on top of what's there (`--extras`, and part of
+    /// the test schedule).
+    pub fn add_extras(&self) {
+        let (now, arabic) = (self.test_now(), self.format().language.right_to_left);
+        self.commit(|s| {
+            crate::devtools::add_extras(s, now, arabic);
+            true
+        });
+    }
+
     /// So a reminder comes again when the pretended time goes back.
     fn forget_sent_reminders(&self) {
         self.stop_reminder_sound();
@@ -2573,8 +2840,7 @@ impl Controller {
     }
 
     fn test_now(&self) -> jiff::civil::DateTime {
-        let now = self.state.borrow().clock.now();
-        moment(now.date, now.time)
+        self.moment_now()
     }
 
     fn test_running(&self) -> bool {
@@ -2598,7 +2864,8 @@ impl Controller {
     }
 
     /// 0 ten minutes before the next class, 1 a class starts (a minute before, then on), 2 just
-    /// past midnight, 3 the evening before the next event, 4 a holiday, 5 after the semester.
+    /// past midnight, 3 the evening before the next event, 4 a holiday, 5 after the semester,
+    /// 6 and 7 ten minutes before an online class and before a plan.
     fn test_jump(&self, to: i32) {
         let now = self.test_now();
         let target = {
@@ -2632,7 +2899,16 @@ impl Controller {
                     .iter()
                     .find(|e| !e.kind.is_timed() && e.date > now.date())
                     .map(|e| e.date.at(9, 0, 0, 0)),
-                _ => schedule.ends.map(|d| days_after(d, 1).at(9, 0, 0, 0)),
+                5 => schedule.ends.map(|d| days_after(d, 1).at(9, 0, 0, 0)),
+                _ => (0..60).find_map(|n| {
+                    let date = days_after(now.date(), n);
+                    let week_of = schedule.week_start(date).to_string();
+                    let on = st.agenda().on(date).into_iter().filter(|h| match h.what {
+                        dili_core::What::Class(b) => to == 6 && schedule.is_online(&b, &week_of),
+                        dili_core::What::Plan(_) => to == 7,
+                    });
+                    on.filter_map(|h| before(moment(date, h.start), 10)).find(|m| *m > now)
+                }),
             }
         };
         match target {
@@ -2659,10 +2935,13 @@ impl Controller {
     }
 
     /// 0 a class, 1 an alarm, 2 a quiz tomorrow, 3 a quiz in an hour, 4 several events at once,
-    /// 5 a class again after Snooze.
+    /// 5 a class again after Snooze, 6 a plan, 7 an online class, 8 something on the checklist.
     fn test_send(&self, what: i32) {
         let now = self.state.borrow().clock.now();
         let at = self.test_now();
+        if what >= 6 {
+            return self.test_send_new(what);
+        }
         let class = self.state.borrow().schedule().blocks().first().copied();
         let Some(class) = class else {
             self.with_ui(|ui| ui.global::<Dev>().set_nothing(true));
@@ -2671,8 +2950,7 @@ impl Controller {
         if what <= 1 || what == 5 {
             let snooze = if what == 5 { self.state.borrow().settings.reminders.snooze.into() } else { 0 };
             let fire = Fire {
-                course: class.course,
-                meeting: class.meeting,
+                about: About::Class { course: class.course, meeting: class.meeting },
                 date: now.date,
                 start: class.start,
                 minutes_to_start: (10 - snooze).max(1),
@@ -2711,13 +2989,51 @@ impl Controller {
                 event(2, EventKind::Assignment, day(7)),
             ],
         };
-        self.announce_events(&events, &now);
+        self.announce(&events, &[], &now);
+    }
+
+    /// What `test_send` can only take from the schedule itself.
+    fn test_send_new(&self, what: i32) {
+        let now = self.state.borrow().clock.now();
+        let (about, start, todo) = {
+            let st = self.state.borrow();
+            let schedule = st.schedule();
+            let online = schedule.blocks().into_iter().find(|b| schedule.courses[b.course].online);
+            let plan = st.semesters.plans.iter().position(|p| p.place.is_some()).unwrap_or(0);
+            let open =
+                st.semesters.checklist(self.test_now()).into_iter().filter(|e| !e.ticked && e.deadline.is_some());
+            let todo = open.filter(|e| e.group > dili_core::Group::Overdue).find_map(|e| match e.source {
+                dili_core::Source::Todo(i) => st.semesters.todos.get(i).cloned(),
+                dili_core::Source::Assignment(_) => None,
+            });
+            match what {
+                6 => (
+                    st.semesters.plans.get(plan).map(|_| About::Plan(plan)),
+                    st.semesters.plans.get(plan).map(|p| p.start),
+                    None,
+                ),
+                7 => (
+                    online.map(|b| About::Class { course: b.course, meeting: b.meeting }),
+                    online.map(|b| b.start),
+                    None,
+                ),
+                _ => (None, None, todo),
+            }
+        };
+        if let Some(todo) = todo {
+            self.send_todo_reminder(&todo);
+        } else if let (Some(about), Some(start)) = (about, start) {
+            self.send_reminder(&Fire { about, date: now.date, start, minutes_to_start: 10 }, None);
+        } else {
+            self.with_ui(|ui| ui.global::<Dev>().set_nothing(true));
+        }
     }
 
     /// 0 the next message, 1–3 a class starts, ends, the last one ends, 4 the card about
-    /// dates, 5 the language card, 6 the welcome tour.
+    /// dates, 5 the language card, 6 the welcome tour, 7 the checklist's last tick, 8 the box
+    /// that asks for a link.
     fn test_replay(&self, what: i32) {
-        const TOASTS: [ToastKind; 16] = [
+        const TOASTS: [ToastKind; 20] = [
             ToastKind::Added,
             ToastKind::Saved,
             ToastKind::Moved,
@@ -2734,6 +3050,10 @@ impl Controller {
             ToastKind::SemesterDeleted,
             ToastKind::SampleLoaded,
             ToastKind::Cleared,
+            ToastKind::Past,
+            ToastKind::Ticked,
+            ToastKind::Online,
+            ToastKind::InPerson,
         ];
         let code = self.state.borrow().schedule().courses.first().map_or("CS 201".to_owned(), |c| c.code.clone());
         // Out of the way, so the message or card can be seen.
@@ -2753,6 +3073,11 @@ impl Controller {
             1..=3 => self.show_moment(what, &code),
             4 => self.with_ui(|ui| ui.global::<App>().set_dates_tip(true)),
             5 => self.with_ui(|ui| ui.global::<App>().invoke_play_language_card()),
+            7 => self.show_moment(4, ""),
+            8 => {
+                self.link_course.set(0);
+                self.with_ui(|ui| ui.global::<LinkDialog>().invoke_show(code.into()));
+            }
             _ => self.with_ui(|ui| {
                 ui.global::<App>().set_welcome_step(0);
                 ui.global::<App>().set_show_welcome(true);
@@ -2849,6 +3174,14 @@ impl Controller {
         }
     }
 
+    /// For screenshots and demos: the window for a plan, a new one or one that's there.
+    pub fn open_plan_for(&self, plan: Option<usize>) {
+        match plan {
+            Some(i) => self.edit_plan(i),
+            None => self.new_plan(None),
+        }
+    }
+
     /// For screenshots and demos: put another week on the timetable.
     pub fn show_week_now(&self, shift: i64) {
         self.show_week(shift);
@@ -2856,7 +3189,7 @@ impl Controller {
 
     /// For screenshots and demos: open the editor straight away.
     pub fn open_editor_for(&self, course: Option<usize>) {
-        self.open_editor(course, None);
+        self.open_editor(course);
     }
 }
 

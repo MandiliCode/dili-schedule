@@ -46,10 +46,9 @@ impl Course {
         let order = |d: &Weekday| week.iter().position(|w| w == d).unwrap_or(7 + d.index());
         let mut merged: Vec<Meeting> = Vec::new();
         for m in self.meetings.drain(..) {
-            match merged
-                .iter_mut()
-                .find(|o| o.start == m.start && o.end == m.end && o.room == m.room && o.link == m.link)
-            {
+            match merged.iter_mut().find(|o| {
+                o.start == m.start && o.end == m.end && o.room == m.room && o.link == m.link && o.online == m.online
+            }) {
                 Some(o) => o.days.extend(m.days),
                 None => merged.push(m),
             }
@@ -86,9 +85,14 @@ impl Schedule {
         let Some(pos) = m.days.iter().position(|d| *d == from) else { return false };
 
         m.days.remove(pos);
-        let (room, link) = (m.room.clone(), m.link.clone());
-        c.meetings.push(Meeting { days: vec![to], start, end, room, link });
+        let moved = Meeting { days: vec![to], start, end, ..m.clone() };
+        let (code, old_start) = (c.code.clone(), m.start);
+        c.meetings.push(moved);
         c.tidy(&week);
+        // This week's online class stays online at its new time.
+        for s in self.switched.iter_mut().filter(|s| s.code == code && s.day == from && s.start == old_start) {
+            (s.day, s.start) = (to, start);
+        }
         true
     }
 }
@@ -110,6 +114,7 @@ mod tests {
             color: CourseColor::Blue,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -123,6 +128,7 @@ mod tests {
                 end: t("08:50"),
                 room: None,
                 link: None,
+                online: false,
             }],
         }
     }
@@ -180,9 +186,16 @@ mod tests {
     fn tidy_sorts_and_drops_empty_meetings() {
         let mut c = course();
         c.meetings = vec![
-            Meeting { days: vec![Thu, Sun, Sun], start: t("10:00"), end: t("11:00"), room: None, link: None },
-            Meeting { days: vec![], start: t("12:00"), end: t("13:00"), room: None, link: None },
-            Meeting { days: vec![Mon], start: t("10:00"), end: t("11:00"), room: None, link: None },
+            Meeting {
+                days: vec![Thu, Sun, Sun],
+                start: t("10:00"),
+                end: t("11:00"),
+                room: None,
+                link: None,
+                online: false,
+            },
+            Meeting { days: vec![], start: t("12:00"), end: t("13:00"), room: None, link: None, online: false },
+            Meeting { days: vec![Mon], start: t("10:00"), end: t("11:00"), room: None, link: None, online: false },
         ];
         c.tidy(&[Sun, Mon, Tue, Wed, Thu]);
         assert_eq!(c.meetings.len(), 1);

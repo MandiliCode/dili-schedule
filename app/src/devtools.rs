@@ -2,10 +2,10 @@
 //! a button in ui/devtools.slint) whenever a new feature needs trying out.
 
 use dili_core::{
-    Course, CourseColor, Event, EventKind, EventLead, LocalizedText, Meeting, Schedule, TimeOfDay, Weekday, days_after,
-    weekday_of,
+    Course, CourseColor, Due, Event, EventKind, EventLead, LocalizedText, Meeting, Plan, Schedule, Semesters,
+    TimeOfDay, Todo, Weekday, days_after, weekday_of,
 };
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 
 fn at(hour: u16, minute: u16) -> TimeOfDay {
     TimeOfDay::new(hour, minute).unwrap_or(TimeOfDay::MIDNIGHT)
@@ -18,11 +18,12 @@ fn course(code: &str, name: &str, color: CourseColor, days: Vec<Weekday>, start:
         color,
         crn: None,
         link: None,
+        online: false,
         section: None,
         units: Some(3),
         instructor: None,
         reminders: None,
-        meetings: vec![Meeting { days, start, end, room: Some("Lab 4".into()), link: None }],
+        meetings: vec![Meeting { days, start, end, room: Some("Lab 4".into()), link: None, online: false }],
         hidden: None,
         hue: None,
         emoji: None,
@@ -105,10 +106,106 @@ pub fn test_schedule(week: &[Weekday], today: Date) -> Schedule {
     s
 }
 
+fn plan(name: &str, emoji: &str, color: CourseColor, start: TimeOfDay, end: TimeOfDay) -> Plan {
+    Plan {
+        name: name.into(),
+        emoji: Some(emoji.into()),
+        color,
+        hue: None,
+        days: Vec::new(),
+        dates: Vec::new(),
+        start,
+        end,
+        place: None,
+        reminders: None,
+        skipped: Vec::new(),
+    }
+}
+
+fn todo(text: &str, course: Option<&str>, due: Due) -> Todo {
+    Todo { text: text.into(), course: course.map(Into::into), due, reminders: None, ticked: None, ticked_for: None }
+}
+
+/// Adds online classes, plans and a checklist to the current semester: weekly and one-time
+/// plans (one on the weekend, one over a class), and something in every part of the checklist.
+pub fn add_extras(s: &mut Semesters, now: DateTime, arabic: bool) {
+    let say = |en: &'static str, ar: &'static str| if arabic { ar } else { en };
+    let today = now.date();
+    let schedule = &mut s.current_mut().schedule;
+
+    // The second course is online, with a link; the first can switch to online, without one.
+    if let Some(c) = schedule.courses.get_mut(1) {
+        c.online = true;
+        c.link = Some("https://teams.microsoft.com/l/meetup-join/dili-test".into());
+    }
+    let week = schedule.week.clone();
+    let start = schedule.week_start(today);
+    let weekend: Vec<Date> = (0..7).map(|n| days_after(start, n)).filter(|d| !week.contains(&weekday_of(*d))).collect();
+    let codes: Vec<String> = schedule.courses.iter().map(|c| c.code.clone()).collect();
+    let code = |i: usize| codes.get(i).map(String::as_str);
+    // Right over one of the week's last classes.
+    let over = schedule.blocks().into_iter().rev().find(|b| b.start < at(18, 0));
+    let (over_day, over) = over.map_or((week[0], at(12, 0)), |b| (b.day, b.start));
+
+    let mut gym = plan(say("Gym", "نادي"), "🏋️", CourseColor::Red, at(17, 0), at(18, 15));
+    gym.days = vec![week[0], week[week.len() / 2]];
+    let mut study = plan(say("Study", "مذاكرة"), "📚", CourseColor::Aqua, over, at(18, 30));
+    study.end = TimeOfDay::from_minutes(study.start.minutes() + 90).unwrap_or(at(18, 30));
+    study.days = vec![over_day];
+    study.place = Some(say("Library", "المكتبة").into());
+    s.plans = vec![gym, study];
+    if let Some(date) = weekend.iter().find(|d| **d >= today) {
+        let mut outing =
+            plan(say("Dinner with the guys", "عشاء مع الشباب"), "🍔", CourseColor::Orange, at(16, 30), at(18, 30));
+        outing.dates = vec![*date];
+        outing.place = Some(say("The usual place", "المكان المعتاد").into());
+        s.plans.push(outing);
+    }
+    // Tonight, past midnight.
+    let mut late = plan(say("Movie night", "سهرة فيلم"), "🍿", CourseColor::Magenta, at(22, 30), at(0, 45));
+    late.dates = vec![days_after(today, 1)];
+    s.plans.push(late);
+
+    let on = |n: i64, time: Option<TimeOfDay>| Due::Date { date: days_after(today, n), time };
+    s.todos = vec![
+        todo(say("Print the lab report", "اطبع تقرير المعمل"), code(1), on(-1, None)),
+        todo(say("Return the library book", "رجّع كتاب المكتبة"), None, on(0, at(22, 0).into())),
+        todo(say("Read chapter 4", "اقرأ الفصل الرابع"), code(0), Due::BeforeClass { since: now }),
+        todo(
+            say("Review the week", "راجع الأسبوع"),
+            None,
+            Due::Weekly { days: vec![weekday_of(days_after(today, 2))], time: at(20, 0).into() },
+        ),
+        todo(say("Pay for the trip", "ادفع حق الرحلة"), None, on(12, None)),
+        todo(say("Find a better backpack", "دوّر شنطة أحسن"), None, Due::Someday),
+    ];
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use dili_core::clashes;
+
+    #[test]
+    fn the_extras_have_everything() {
+        for week in crate::view::WEEK_PRESETS {
+            for n in 0..7 {
+                let now = jiff::civil::date(2026, 12, 13 + n).at(11, 20, 0, 0);
+                let mut s = Semesters::default();
+                s.current_mut().schedule = test_schedule(week, now.date());
+                add_extras(&mut s, now, n % 2 == 0);
+                assert!(s.plans.iter().all(|p| p.problems().is_empty()));
+                assert!(s.plans.iter().all(|p| crate::view::emoji_index(p.emoji.as_deref()) >= 0));
+                let agenda = dili_core::Agenda { schedule: &s.current().schedule, plans: &s.plans };
+                assert!(!agenda.plan_clashes(now.date()).is_empty());
+                let list = s.checklist(now);
+                for group in [0, 1, 4] {
+                    assert!(list.iter().any(|e| e.group as i32 == group), "group {group} on day {n}");
+                }
+                assert!(s.current().schedule.courses.iter().any(|c| c.online && c.link.is_some()));
+            }
+        }
+    }
 
     #[test]
     fn the_test_schedule_has_everything() {

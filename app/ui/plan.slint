@@ -1,0 +1,345 @@
+// The window for a plan: something other than a class, every week or on chosen dates.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, LeadView } from "state.slint";
+import { TimePicker, TimeChip } from "picker.slint";
+import { Icon, Icons, Button, TextField, Field, Chip, ColorPicker, DayToggle, Segmented, DashedBox, Spring } from "widgets.slint";
+import { Dialog, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
+import { Emoji } from "emoji.slint";
+import { DatePicker } from "dates.slint";
+
+export enum PlanProblem { none, no-name, no-days, no-dates, no-length, past }
+
+// One of a plan's chosen dates.
+export struct PlanDate {
+    weekday: int,
+    date: string,    // "25 December"
+    past: bool,
+}
+
+export global PlanEditor {
+    in-out property <bool> open;
+    in property <bool> is-new;
+    in property <int> kind: -1;        // the template: 0 outing, 1 study, 2 gym, 3 work, -1 none
+    in-out property <string> name;
+    in-out property <string> place;
+    in-out property <int> emoji: -1;
+    in property <int> color;           // 0–8 a preset, 9 its own hue
+    in property <int> hue: -1;
+    in property <bool> weekly;
+    in property <[int]> day-order;     // the weekdays in reading order
+    in property <[bool]> days;         // indexed by weekday, 0 = Sunday
+    in property <[PlanDate]> dates;
+    in property <string> start;
+    in property <string> end;
+    in property <int> start-min;
+    in property <int> end-min;
+    in property <bool> next-day;       // it ends on the next day
+    in property <[LeadView]> leads;    // how early to remind, in reading order
+    // What it overlaps as it is now, "" for nothing.
+    in property <string> clash;
+    in property <int> clash-more;
+    in property <PlanProblem> problem;
+    in property <int> problem-v;
+
+    callback pick-kind(int, string /* its name */);
+    callback set-weekly(bool);
+    callback set-day(int, bool);
+    callback remove-date(int);
+    callback toggle-lead(int);
+    callback pick-color(int);
+    callback pick-hue(int);
+    callback save();
+    callback delete();
+    callback cancel();
+
+    public pure function kind-name(kind: int) -> string {
+        if kind == 0 { return @tr("Outing"); }
+        if kind == 1 { return @tr("Study"); }
+        if kind == 2 { return @tr("Gym"); }
+        return @tr("Work");
+    }
+}
+
+// A template to start from: its emoji and name.
+component KindTile inherits Rectangle {
+    in property <int> kind;
+    in property <int> emoji;
+    property <bool> on: PlanEditor.kind == kind;
+    height: 76px;
+    border-radius: 11px;
+    background: on ? Theme.surface : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.95) : Theme.surface-2;
+    border-width: on ? 2px : 0px;
+    border-color: Theme.accent;
+    animate background { duration: Theme.fast; }
+    accessible-role: radio-button;
+    accessible-label: PlanEditor.kind-name(kind);
+    accessible-checked: on;
+    accessible-action-default => { PlanEditor.pick-kind(root.kind, PlanEditor.kind-name(root.kind)); }
+    hop := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 5; precision: 0.05; }
+    changed on => {
+        if on {
+            hop.kick(-190);
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                Image { y: hop.value * 1px; source: Emoji.all[root.emoji]; width: 26px; height: 26px; }
+            }
+        }
+        Text { text: PlanEditor.kind-name(root.kind); color: Theme.text; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { PlanEditor.pick-kind(root.kind, PlanEditor.kind-name(root.kind)); }
+    }
+}
+
+component PlanEmoji inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    border-width: PlanEditor.emoji >= 0 ? 0px : 1px;
+    border-color: Theme.line-strong;
+    accessible-role: button;
+    accessible-label: @tr("Emoji");
+    if PlanEditor.emoji >= 0: Image { source: Emoji.all[PlanEditor.emoji]; width: 24px; height: 24px; }
+    if PlanEditor.emoji < 0: Icon { commands: Icons.plus; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { EmojiPicker.show(2, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+    }
+}
+
+// A chosen date; tap it to take it off.
+component DateChip inherits Rectangle {
+    in property <PlanDate> d;
+    callback removed();
+    height: 34px;
+    border-radius: 8px;
+    background: d.past ? Theme.surface-2 : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.9) : Theme.accent;
+    accessible-role: button;
+    accessible-label: Days.short(d.weekday) + " " + d.date;
+    property <color> ink: d.past ? Theme.muted : Theme.on-accent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.close; color: root.ink; width: 11px; height: 11px; stroke-width: 2.4px; } }
+        Text { text: Days.short(root.d.weekday) + " " + root.d.date; color: root.ink; font-size: 12.5px; font-weight: 600; overflow: elide; horizontal-stretch: 1; horizontal-alignment: center; vertical-alignment: center; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.close; color: root.ink; width: 11px; height: 11px; stroke-width: 2.4px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.removed(); }
+    }
+}
+
+// Opens the date picker, which stays open so you can tap several days.
+component AddDate inherits Rectangle {
+    property <bool> active: DatePicker.open && DatePicker.target == 4;
+    height: 34px;
+    border-radius: 8px;
+    background: ta.has-hover || active ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: label.text;
+    DashedBox { line-color: Theme.faint; radius: 8px; }
+    label := Text { text: PlanEditor.dates.length == 0 ? @tr("Pick a day") : @tr("Another day"); color: Theme.text; font-size: 12.5px; font-weight: 600; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { DatePicker.show(4, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+    }
+}
+
+export component PlanEditorView inherits Dialog {
+    open: PlanEditor.open;
+    dialog-width: 520px;
+    steady-height: 690px;
+    dismissed => {
+        if TimePicker.open {
+            TimePicker.open = false;
+        } else if DatePicker.open {
+            DatePicker.open = false;
+        } else if HueRing.open {
+            HueRing.open = false;
+        } else if EmojiPicker.open {
+            EmojiPicker.open = false;
+        } else {
+            PlanEditor.cancel();
+        }
+    }
+    save-key => { PlanEditor.save(); }
+    outside-clicked => { PlanEditor.cancel(); }
+    property <bool> is-open: PlanEditor.open;
+    changed is-open => {
+        if is-open {
+            root.focus-keys();
+        }
+    }
+
+    DialogHeader {
+        title: PlanEditor.is-new ? @tr("New plan") : @tr("Edit plan");
+        close => { PlanEditor.cancel(); }
+    }
+
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 10px;
+        padding-bottom: 4px;
+        spacing: 16px;
+
+        // Emoji 100 and 101 are the burger and the weights, 0 the books, 74 the briefcase
+        // (a test in plans.rs keeps these numbers right).
+        if PlanEditor.is-new: HorizontalLayout {
+            spacing: 8px;
+            for k in Theme.rtl ? [3, 2, 1, 0] : [0, 1, 2, 3]: KindTile { kind: k; emoji: [100, 0, 101, 74][k]; horizontal-stretch: 1; }
+        }
+
+        Field {
+            label: @tr("Name");
+            TextField {
+                text <=> PlanEditor.name;
+                placeholder: @tr("e.g. Coffee with Omar");
+                invalid: PlanEditor.problem == PlanProblem.no-name;
+                accepted => { PlanEditor.save(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            if Theme.rtl: Field { label: @tr("Emoji"); width: 37px; HorizontalLayout { alignment: end; PlanEmoji { } } }
+            Field {
+                label: @tr("Color");
+                horizontal-stretch: 1;
+                ColorPicker {
+                    selected: PlanEditor.color;
+                    custom-on: PlanEditor.hue >= 0;
+                    picked(i) => { PlanEditor.pick-color(i); }
+                    custom-clicked(x, y, w, h) => { HueRing.show(2, x, y, w, h); }
+                }
+            }
+            if !Theme.rtl: Field { label: @tr("Emoji"); width: 37px; HorizontalLayout { alignment: start; PlanEmoji { } } }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            Segmented {
+                options: [@tr("Every week"), @tr("Just once")];
+                selected: PlanEditor.weekly ? 0 : 1;
+                picked(i) => { PlanEditor.set-weekly(i == 0); }
+            }
+            if PlanEditor.weekly: HorizontalLayout {
+                spacing: 6px;
+                // (Setting the toggle's own width here crashes Slint 1.19's compiler.)
+                for d in PlanEditor.day-order: Rectangle {
+                    height: 34px;
+                    horizontal-stretch: 1;
+                    DayToggle {
+                        width: parent.width;
+                        height: parent.height;
+                        text: Days.short(d);
+                        on: PlanEditor.days[d];
+                        toggled(on) => { PlanEditor.set-day(d, on); }
+                    }
+                }
+            }
+            // The dates, three to a row, and a dashed block to pick more.
+            if !PlanEditor.weekly: grid := Rectangle {
+                property <length> gap: 6px;
+                property <length> chip-w: (self.width - 2 * gap) / 3;
+                height: ceil((PlanEditor.dates.length + 1) / 3) * 40px - 6px;
+                pure function at-x(i: int) -> length {
+                    return (Theme.rtl ? 2 - Math.mod(i, 3) : Math.mod(i, 3)) * (chip-w + gap);
+                }
+                for d[i] in PlanEditor.dates: DateChip {
+                    d: d;
+                    x: grid.at-x(i);
+                    y: floor(i / 3) * 40px;
+                    width: grid.chip-w;
+                    removed => { PlanEditor.remove-date(i); }
+                }
+                AddDate {
+                    x: grid.at-x(PlanEditor.dates.length);
+                    y: floor(PlanEditor.dates.length / 3) * 40px;
+                    width: grid.chip-w;
+                }
+            }
+        }
+
+        // Start → end, and the place.
+        HorizontalLayout {
+            spacing: 8px;
+            for k in Theme.rtl ? [2, 1, 0] : [0, 1, 2]: VerticalLayout {
+                horizontal-stretch: k == 1 ? 0 : 1;
+                alignment: center;
+                if k == 1: Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; font-size: 15px; }
+                if k != 1: TimeChip {
+                    meeting-row: -3;
+                    which: k == 0 ? 0 : 1;
+                    text: k == 0 ? PlanEditor.start : PlanEditor.end;
+                    minutes: k == 0 ? PlanEditor.start-min : PlanEditor.end-min;
+                    invalid: PlanEditor.problem == PlanProblem.no-length;
+                    next-day: k == 2 && PlanEditor.next-day;
+                }
+            }
+        }
+        Field {
+            label: @tr("Place");
+            TextField { text <=> PlanEditor.place; placeholder: @tr("Optional"); accepted => { PlanEditor.save(); } }
+        }
+
+        Field {
+            label: @tr("Remind me before it starts");
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: Theme.rtl ? end : start;
+                for lead in PlanEditor.leads: Chip {
+                    text: lead.minutes == 60 ? @tr("1 hour") : @tr("{} min", lead.label);
+                    on: lead.on;
+                    clicked => { PlanEditor.toggle-lead(lead.minutes); }
+                }
+            }
+        }
+
+        if PlanEditor.clash != "": Notice {
+            warning: true;
+            text: @tr("Overlaps with {}", PlanEditor.clash) + (PlanEditor.clash-more > 0 ? "  " + @tr("(and {} more)", App.format-number(PlanEditor.clash-more)) : "");
+        }
+        if PlanEditor.problem != PlanProblem.none: Notice {
+            text: PlanEditor.problem == PlanProblem.no-name ? [@tr("What's the plan? Give it a name."), @tr("A plan without a name is just a rumour."), @tr("It needs a name, even \"nap\" counts.")][Math.mod(PlanEditor.problem-v, 3)]
+                : PlanEditor.problem == PlanProblem.no-days ? @tr("Pick at least one day of the week.")
+                : PlanEditor.problem == PlanProblem.no-dates ? @tr("Pick the day first.")
+                : PlanEditor.problem == PlanProblem.no-length ? @tr("It ends the minute it starts. Give it some time.")
+                : [@tr("That moment is already gone. My time machine is at the workshop."),
+                    @tr("You can't plan the past. Trust me, I tried."),
+                    @tr("That already happened. Pick a time that's still ahead.")][Math.mod(PlanEditor.problem-v, 3)];
+        }
+    }
+
+    VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 14px;
+        padding-bottom: 20px;
+        spacing: 14px;
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: 8px;
+            if Theme.rtl: SaveButton { clicked => { PlanEditor.save(); } }
+            if Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { PlanEditor.cancel(); } }
+            if !Theme.rtl && !PlanEditor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { PlanEditor.delete(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl && !PlanEditor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { PlanEditor.delete(); } }
+            if !Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { PlanEditor.cancel(); } }
+            if !Theme.rtl: SaveButton { clicked => { PlanEditor.save(); } }
+        }
+    }
+}

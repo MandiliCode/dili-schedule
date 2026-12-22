@@ -1,10 +1,11 @@
 //! Turns the schedule into the ready-to-show data the UI expects
 //! (formatted times, column numbers, clash flags). No UI calls happen here.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt::Write};
 
 use dili_core::{
-    DAY, DayOff, EventLead, Schedule, Status, TimeOfDay, Weekday, clashes, days_after, days_between, weekday_of,
+    Agenda, DAY, DayOff, EventLead, Happening, Outlook, Platform, Schedule, TimeOfDay, Weekday, What, clashes,
+    days_after, days_between, lanes, weekday_of,
 };
 use dili_i18n::Format;
 use jiff::civil::{Date, DateTime};
@@ -55,10 +56,27 @@ pub fn color_indices(schedule: &Schedule) -> Vec<i32> {
 }
 
 /// The custom hues in Theme's slot order after the draft (slot 10, 11, …).
-/// The courses' come first, then the custom events'.
-pub fn custom_hues(schedule: &Schedule) -> Vec<u16> {
-    let courses = schedule.courses.iter().filter_map(|c| c.hue);
-    courses.chain(schedule.events.iter().filter_map(|e| e.hue)).collect()
+/// The courses' come first, then the custom events', then the plans'.
+pub fn custom_hues(agenda: Agenda) -> Vec<u16> {
+    let courses = agenda.schedule.courses.iter().filter_map(|c| c.hue);
+    let events = agenda.schedule.events.iter().filter_map(|e| e.hue);
+    courses.chain(events).chain(agenda.plans.iter().filter_map(|p| p.hue)).collect()
+}
+
+/// Theme's colour index for each plan (see [`custom_hues`]).
+pub fn plan_colors(agenda: Agenda) -> Vec<i32> {
+    let schedule = agenda.schedule;
+    let before = schedule.courses.iter().filter(|c| c.hue.is_some()).count()
+        + schedule.events.iter().filter(|e| e.hue.is_some()).count();
+    let mut next = 10 + before as i32;
+    let slot = |p: &dili_core::Plan| match p.hue {
+        Some(_) => {
+            next += 1;
+            next - 1
+        }
+        None => p.color.index() as i32,
+    };
+    agenda.plans.iter().map(slot).collect()
 }
 
 /// Position of an emoji in [`crate::emoji_list::EMOJI`], or -1 (none, or one the app doesn't have).
@@ -69,24 +87,35 @@ pub fn emoji_index(emoji: Option<&str>) -> i32 {
 /// The dates on the timetable.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
-    /// One per column of the study week.
+    /// One per column: the study week, and any other day of that week with a plan.
     pub week: Vec<Date>,
-    /// The Day view's seven days: from the day after the previous week's last study day to
-    /// this week's last one (Sun–Thu: Friday … Thursday).
+    /// The Day view's days: from the day after the previous week's last study day to this
+    /// week's last column (Sun–Thu: Friday … Thursday, or Friday … Friday with a plan then).
     pub window: Vec<Date>,
     /// The day the "now" line is on: today, or yesterday while its class runs past midnight.
     pub now_day: Date,
 }
 
-/// The week on screen: the current one, moved by `shift` weeks. Once this week's study days
-/// are over, the current week is the next one (but not while a class that started yesterday
+/// The week on screen: the current one, moved by `shift` weeks. Once this week's columns are
+/// over, the current week is the next one (but not while something that started yesterday
 /// is still running).
-pub fn shown(schedule: &Schedule, today: Date, now: TimeOfDay, shift: i64) -> Shown {
-    let now_day = schedule.running(today, now).map_or(today, |(_, started)| started);
-    let offsets = week_offsets(&schedule.week, weekday_of(now_day));
-    let last = offsets.iter().copied().max().unwrap_or(6);
-    let at = |offset: i64| days_after(now_day, offset + shift * 7);
-    Shown { week: offsets.iter().copied().map(at).collect(), window: (last - 6..=last).map(at).collect(), now_day }
+pub fn shown(agenda: Agenda, today: Date, now: TimeOfDay, shift: i64) -> Shown {
+    let now_day = agenda.running(today, now).map_or(today, |h| h.date);
+    let columns = |start: Date| -> Vec<Date> {
+        let days = agenda.columns(start);
+        (0..7).map(|n| days_after(start, n)).filter(|d| days.contains(&weekday_of(*d))).collect()
+    };
+    let mut start = agenda.schedule.week_start(now_day);
+    if columns(start).last().is_some_and(|last| *last < now_day) {
+        start = days_after(start, 7);
+    }
+    let week = columns(days_after(start, shift * 7));
+    let study = week.iter().rev().find(|d| agenda.schedule.week.contains(&weekday_of(**d)));
+    let window = match (study.or(week.last()), week.last()) {
+        (Some(&study), Some(&last)) => (-6..=days_between(study, last)).map(|n| days_after(study, n)).collect(),
+        _ => Vec::new(),
+    };
+    Shown { week, window, now_day }
 }
 
 /// `off` for the UI: 0 a normal day, 1 a holiday, 2 before the semester, 3 after it; and
@@ -145,22 +174,32 @@ fn exams_on(schedule: &Schedule, date: Date) -> Vec<i32> {
 }
 
 /// The calendar's page for these dates (see `events::month_page`).
-pub fn month_cells(schedule: &Schedule, page: &[Date], month: i8, today: Date, fmt: &Format) -> Vec<CalendarCell> {
+pub fn month_cells(agenda: Agenda, page: &[Date], month: i8, today: Date, fmt: &Format) -> Vec<CalendarCell> {
+    let schedule = agenda.schedule;
     let colors = color_indices(schedule);
+    let plan_colors = plan_colors(agenda);
     page.iter()
         .map(|&date| {
             let holiday = match schedule.day_off(date) {
                 Some(DayOff::Holiday(i)) => Some(i),
                 _ => None,
             };
+            // Classes and weekly plans as squares, plans on chosen dates by name.
+            let mut dots: Vec<i32> = schedule.classes_on(date).iter().map(|b| colors[b.course]).collect();
+            let classes = dots.len() as i32;
+            let on_day = || agenda.plans.iter().enumerate().filter(|(_, p)| p.occurs_on(date));
+            dots.extend(on_day().filter(|(_, p)| p.is_weekly()).map(|(i, _)| plan_colors[i]));
+            let once = on_day().filter(|(_, p)| !p.is_weekly()).map(|(i, _)| plan_index(schedule, i)).collect();
             CalendarCell {
                 number: fmt.number(date.day().into()).into(),
                 outside: date.month() != month,
                 today: date == today,
                 past: date < today,
                 free: !schedule.week.contains(&weekday_of(date)),
-                dots: model(schedule.classes_on(date).iter().map(|b| colors[b.course]).collect()),
+                dots: model(dots),
+                classes,
                 events: model(exams_on(schedule, date)),
+                plans: model(once),
                 holiday: holiday.map_or(-1, |i| i as i32),
                 holiday_start: holiday.is_some_and(|i| schedule.events[i].date == date),
                 holiday_end: holiday.is_some_and(|i| schedule.events[i].last_day() == date),
@@ -169,13 +208,27 @@ pub fn month_cells(schedule: &Schedule, page: &[Date], month: i8, today: Date, f
         .collect()
 }
 
-/// The chosen date for the calendar's side panel. Cancelled classes are listed too, crossed out.
-pub fn calendar_day(schedule: &Schedule, date: Date, today: Date, fmt: &Format) -> CalendarDay {
+/// Plans stand after the courses in the UI's list: plan `i` has this index there.
+pub fn plan_index(schedule: &Schedule, i: usize) -> i32 {
+    (schedule.courses.len() + i) as i32
+}
+
+/// The chosen date for the calendar's side panel. What's called off is listed too, crossed out.
+pub fn calendar_day(agenda: Agenda, date: Date, today: Date, fmt: &Format) -> CalendarDay {
+    let schedule = agenda.schedule;
     let (off, _) = off(schedule, date);
     let day = weekday_of(date);
     let week_of = schedule.week_start(date).to_string();
     let classes = if off == 0 && schedule.week.contains(&day) { schedule.blocks() } else { Vec::new() };
     let on_day = schedule.events.iter().enumerate().filter(|(_, e)| e.covers(date));
+    let classes = classes.iter().filter(|b| b.day == day).map(|b| {
+        let cancelled = schedule.is_cancelled(&schedule.courses[b.course].code, day, b.start, &week_of);
+        (b.start, b.course as i32, cancelled)
+    });
+    let plans = agenda.plans.iter().enumerate().filter(|(_, p)| p.falls_on(date));
+    let plans = plans.map(|(i, p)| (p.start, plan_index(schedule, i), !p.occurs_on(date)));
+    let mut rows: Vec<(TimeOfDay, i32, bool)> = classes.chain(plans).collect();
+    rows.sort();
     CalendarDay {
         weekday: day.index() as i32,
         title: fmt.day_month(date.month() as u8, date.day() as u8).into(),
@@ -183,57 +236,101 @@ pub fn calendar_day(schedule: &Schedule, date: Date, today: Date, fmt: &Format) 
         off,
         events: model(on_day.map(|(i, _)| i as i32).collect()),
         classes: model(
-            classes
-                .iter()
-                .filter(|b| b.day == day)
-                .map(|b| AgendaItem {
-                    course: b.course as i32,
-                    time: fmt.time(b.start.minutes().into()).into(),
-                    cancelled: schedule.is_cancelled(&schedule.courses[b.course].code, day, b.start, &week_of),
+            rows.into_iter()
+                .map(|(start, course, cancelled)| AgendaItem {
+                    course,
+                    time: fmt.time(start.minutes().into()).into(),
+                    cancelled,
                 })
                 .collect(),
         ),
     }
 }
 
+/// What the platform of a course's or a class's link is called ("" for one we don't know).
+fn platform(link: Option<&str>) -> SharedString {
+    link.and_then(|l| Platform::of(l).name()).unwrap_or("").into()
+}
+
+/// The courses, then the plans (see [`plan_index`]).
 /// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
-pub fn courses(schedule: &Schedule, lang: &str, fmt: &Format, rtl: bool) -> Vec<CourseView> {
+pub fn courses(agenda: Agenda, lang: &str, fmt: &Format, rtl: bool, today: Date) -> Vec<CourseView> {
+    let schedule = agenda.schedule;
     let colors = color_indices(schedule);
-    schedule
-        .courses
-        .iter()
-        .enumerate()
-        .map(|(i, c)| CourseView {
-            code: c.code.as_str().into(),
-            name: c.name.get(lang).into(),
-            color: colors[i],
-            emoji: emoji_index(c.emoji.as_deref()),
-            classes: c.meetings.iter().flat_map(|m| &m.days).filter(|d| schedule.week.contains(d)).count() as i32,
-            crn: fmt.digits(c.crn.as_deref().unwrap_or("")).into(),
-            section: c.section.as_deref().unwrap_or("").into(),
-            units: c.units.map(|u| fmt.number(u.into())).unwrap_or_default().into(),
-            instructor: c.instructor.as_deref().unwrap_or("").into(),
-            meetings: model(
-                c.meetings
-                    .iter()
-                    .map(|m| MeetingView {
-                        days: model({
-                            let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
-                            if rtl {
-                                days.reverse();
-                            }
-                            days
-                        }),
-                        time: range(fmt, m.start, m.end).into(),
-                        room: m.room.as_deref().unwrap_or("").into(),
-                    })
-                    .collect(),
-            ),
-            hidden: c.is_hidden(),
-            hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
-            initials: initials(&c.code).into(),
-        })
-        .collect()
+    let plan_colors = plan_colors(agenda);
+    let plans = agenda.plans.iter().enumerate().map(|(i, p)| CourseView {
+        name: p.name.as_str().into(),
+        color: plan_colors[i],
+        emoji: emoji_index(p.emoji.as_deref()),
+        meetings: model(plan_times(p, fmt, rtl, today)),
+        plan: true,
+        weekly: p.is_weekly(),
+        initials: p.name.chars().take(1).collect::<String>().into(),
+        room: p.place.as_deref().unwrap_or("").into(),
+        ..Default::default()
+    });
+    let courses = schedule.courses.iter().enumerate().map(|(i, c)| CourseView {
+        code: c.code.as_str().into(),
+        name: c.name.get(lang).into(),
+        color: colors[i],
+        emoji: emoji_index(c.emoji.as_deref()),
+        classes: c.meetings.iter().flat_map(|m| &m.days).filter(|d| schedule.week.contains(d)).count() as i32,
+        crn: fmt.digits(c.crn.as_deref().unwrap_or("")).into(),
+        section: c.section.as_deref().unwrap_or("").into(),
+        units: c.units.map(|u| fmt.number(u.into())).unwrap_or_default().into(),
+        instructor: c.instructor.as_deref().unwrap_or("").into(),
+        meetings: model(
+            c.meetings
+                .iter()
+                .map(|m| MeetingView {
+                    days: model({
+                        let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
+                        if rtl {
+                            days.reverse();
+                        }
+                        days
+                    }),
+                    date: SharedString::default(),
+                    time: range(fmt, m.start, m.end).into(),
+                    room: m.room.as_deref().unwrap_or("").into(),
+                    online: c.online || m.online,
+                })
+                .collect(),
+        ),
+        hidden: c.is_hidden(),
+        hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
+        initials: initials(&c.code).into(),
+        plan: false,
+        weekly: true,
+        room: SharedString::default(),
+        online: c.online,
+        some_online: c.online || c.meetings.iter().any(|m| m.online),
+        link: c.link.as_deref().and_then(dili_core::clean_link).is_some(),
+        platform: platform(c.link.as_deref().and_then(dili_core::clean_link).as_deref()),
+    });
+    courses.chain(plans).collect()
+}
+
+/// A plan's days or dates, as the card shows them: its weekdays in one line, or its next dates.
+fn plan_times(p: &dili_core::Plan, fmt: &Format, rtl: bool, today: Date) -> Vec<MeetingView> {
+    let time: SharedString = range(fmt, p.start, p.end).into();
+    if p.is_weekly() {
+        let mut days: Vec<i32> = p.days.iter().map(|d| d.index() as i32).collect();
+        if rtl {
+            days.reverse();
+        }
+        return vec![MeetingView { days: model(days), time, ..Default::default() }];
+    }
+    // The next few; when they're all over, the last ones.
+    let ahead = p.dates.iter().filter(|d| **d >= today).count().max(1);
+    let from = p.dates.len().saturating_sub(ahead);
+    let dates = p.dates[from..].iter().take(4).map(|d| MeetingView {
+        days: model(vec![weekday_of(*d).index() as i32]),
+        date: fmt.day_month(d.month() as u8, d.day() as u8).into(),
+        time: time.clone(),
+        ..Default::default()
+    });
+    dates.collect()
 }
 
 /// The first two letters of a course code ("CS 201" → "CS"), for the Day view's tile.
@@ -247,19 +344,8 @@ pub fn total_units(schedule: &Schedule) -> Option<u32> {
     (!units.is_empty()).then(|| units.iter().sum())
 }
 
-/// Where each column of the week falls: days from today (negative = already past).
-/// Shows the current study week; once all of its study days are over, the next one.
-pub fn week_offsets(week: &[Weekday], today: Weekday) -> Vec<i64> {
-    let Some(first) = week.first() else { return Vec::new() };
-    let pos = |d: Weekday| ((d.index() + 7 - first.index()) % 7) as i64;
-    let today_pos = pos(today);
-    let last = week.iter().map(|d| pos(*d)).max().unwrap_or(0);
-    let shift = if today_pos > last { 7 } else { 0 };
-    week.iter().map(|d| pos(*d) - today_pos + shift).collect()
-}
-
-/// Days as the UI sees them: their dates, whether they're past, and their classes and exams.
-/// `blocks` is the list given to the UI (see [`blocks`]); `week` its columns' dates.
+/// Days as the UI sees them: their dates, whether they're past, and what's on. `blocks` is the
+/// list given to the UI (see [`blocks`]); `week` its columns' dates.
 pub fn days(
     schedule: &Schedule,
     dates: &[Date],
@@ -271,16 +357,18 @@ pub fn days(
     dates
         .iter()
         .map(|&date| {
-            // No column for a day without classes (e.g. Friday).
+            // No column for a day with nothing on (e.g. Friday).
             let column = week.iter().position(|d| *d == date).map_or(-1, |c| c as i32);
-            let mut on_day: Vec<i32> =
-                (0..blocks.len()).filter(|&i| blocks[i].column == column).map(|i| i as i32).collect();
-            on_day.sort_by_key(|&i| blocks[i as usize].start);
-            let agenda: Vec<i32> = on_day.iter().copied().filter(|&i| !blocks[i as usize].hidden).collect();
+            let study = schedule.week.contains(&weekday_of(date));
             let offset = days_between(today, date) as i32;
+            let mut on_day: Vec<i32> =
+                (0..blocks.len()).filter(|&i| blocks[i].offset == offset).map(|i| i as i32).collect();
+            on_day.sort_by_key(|&i| (blocks[i as usize].start, blocks[i as usize].lane));
+            let agenda: Vec<i32> = on_day.iter().copied().filter(|&i| !blocks[i as usize].hidden).collect();
+            let plans = agenda.iter().filter(|&&i| blocks[i as usize].plan).count() as i32;
             // Friday isn't a study day anyway: no need to call it a holiday there, unless it is one.
             let (off, holiday) = match off(schedule, date) {
-                (reason, _) if column < 0 && reason != 1 => (0, SharedString::default()),
+                (reason, _) if !study && reason != 1 => (0, SharedString::default()),
                 other => other,
             };
             DayInfo {
@@ -290,6 +378,9 @@ pub fn days(
                 state: offset.signum(),
                 offset,
                 column,
+                weekend: !study,
+                classes: agenda.len() as i32 - plans,
+                plans,
                 blocks: model(on_day),
                 agenda: model(agenda),
                 events: model(exams_on(schedule, date)),
@@ -300,131 +391,277 @@ pub fn days(
         .collect()
 }
 
-/// Class blocks on days that are part of the week, with overlapping ones flagged.
-/// `with_hidden`: include hidden courses (shown faded). `week`: the dates on screen (see
-/// [`shown`]): days off have no classes, and cancelled ones are marked.
-pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool, week: &[Date]) -> Vec<BlockView> {
-    let off: Vec<bool> = week.iter().map(|d| schedule.day_off(*d).is_some()).collect();
-    let week_of = week.first().map(|d| schedule.week_start(*d).to_string()).unwrap_or_default();
+/// Everything on the timetable: the classes on its columns, and the plans on its columns and the
+/// Day view's days, with overlapping ones flagged and side by side.
+/// `with_hidden`: include hidden courses (shown faded). Days off have no classes, and what's
+/// called off is marked.
+pub fn blocks(agenda: Agenda, fmt: &Format, with_hidden: bool, shown: &Shown, today: Date) -> Vec<BlockView> {
+    let schedule = agenda.schedule;
+    let week = &shown.week;
     let clashing: HashSet<(usize, usize, Weekday)> =
         clashes(schedule).iter().flat_map(|c| [c.a, c.b]).map(|b| (b.course, b.meeting, b.day)).collect();
+    let times = |start: TimeOfDay, end: TimeOfDay| BlockView {
+        start: start.minutes().into(),
+        end: i32::from(end.minutes()) + if end < start { i32::from(DAY) } else { 0 },
+        time: fmt.range(start.minutes().into(), end.minutes().into()).into(),
+        time_short: fmt.clock_range(start.minutes().into(), end.minutes().into()).into(),
+        start_short: fmt.clock(start.minutes().into()).into(),
+        lanes: 1,
+        ..Default::default()
+    };
 
     let all = if with_hidden { schedule.all_blocks() } else { schedule.blocks() };
-    all.into_iter()
-        .filter_map(|b| {
-            let column = schedule.week.iter().position(|d| *d == b.day)?;
-            if off.get(column).copied().unwrap_or(false) {
-                return None;
-            }
-            let course = &schedule.courses[b.course];
-            let meeting = &course.meetings[b.meeting];
-            // A quiz or exam of this course that starts during this class.
-            let exam = schedule.events.iter().find(|e| {
-                e.kind.is_timed()
-                    && Some(&e.date) == week.get(column)
-                    && e.course.as_ref() == Some(&course.code)
-                    && e.time.is_some_and(|t| b.start <= t && t.minutes() < b.end_minutes())
-            });
-            Some(BlockView {
-                course: b.course as i32,
-                meeting: b.meeting as i32,
-                column: column as i32,
-                start: b.start.minutes().into(),
-                end: b.end_minutes().into(),
-                time: fmt.range(b.start.minutes().into(), b.end.minutes().into()).into(),
-                time_short: fmt.clock_range(b.start.minutes().into(), b.end.minutes().into()).into(),
-                start_short: fmt.clock(b.start.minutes().into()).into(),
-                room: meeting.room.as_deref().unwrap_or("").into(),
-                clash: clashing.contains(&(b.course, b.meeting, b.day)),
-                hidden: course.is_hidden(),
-                cancelled: schedule.is_cancelled(&course.code, b.day, b.start, &week_of),
-                exam: exam.map_or(0, |e| e.kind as i32 + 1),
-            })
+    let classes = all.into_iter().filter_map(|b| {
+        let column = week.iter().position(|d| weekday_of(*d) == b.day && schedule.week.contains(&b.day))?;
+        let date = week[column];
+        if schedule.day_off(date).is_some() {
+            return None;
+        }
+        let week_of = schedule.week_start(date).to_string();
+        let course = &schedule.courses[b.course];
+        // A quiz or exam of this course that starts during this class.
+        let exam = schedule.events.iter().find(|e| {
+            e.kind.is_timed()
+                && e.date == date
+                && e.course.as_ref() == Some(&course.code)
+                && e.time.is_some_and(|t| b.start <= t && t.minutes() < b.end_minutes())
+        });
+        let online = schedule.is_online(&b, &week_of);
+        let link = schedule.link_for(b.course, b.meeting).filter(|_| online);
+        Some(BlockView {
+            course: b.course as i32,
+            meeting: b.meeting as i32,
+            column: column as i32,
+            offset: days_between(today, date) as i32,
+            room: course.meetings[b.meeting].room.as_deref().unwrap_or("").into(),
+            clash: clashing.contains(&(b.course, b.meeting, b.day)),
+            hidden: course.is_hidden(),
+            cancelled: schedule.is_cancelled(&course.code, b.day, b.start, &week_of),
+            exam: exam.map_or(0, |e| e.kind as i32 + 1),
+            online,
+            link: link.is_some(),
+            platform: platform(link.as_deref()),
+            ..times(b.start, b.end)
         })
-        .collect()
+    });
+    let mut out: Vec<BlockView> = classes.collect();
+
+    let mut dates: Vec<Date> = week.iter().chain(&shown.window).copied().collect();
+    dates.sort();
+    dates.dedup();
+    for date in dates {
+        for (i, p) in agenda.plans.iter().enumerate().filter(|(_, p)| p.falls_on(date)) {
+            out.push(BlockView {
+                course: plan_index(schedule, i),
+                column: week.iter().position(|d| *d == date).map_or(-1, |c| c as i32),
+                offset: days_between(today, date) as i32,
+                room: p.place.as_deref().unwrap_or("").into(),
+                plan: true,
+                weekly: p.is_weekly(),
+                cancelled: !p.occurs_on(date),
+                ..times(p.start, p.end)
+            });
+        }
+    }
+    place(&mut out);
+    out
+}
+
+/// Gives overlapping blocks of a day their lanes, and flags the plans that overlap something
+/// (and what they overlap, on the evening before too).
+fn place(blocks: &mut [BlockView]) {
+    let mut offsets: Vec<i32> = blocks.iter().map(|b| b.offset).collect();
+    offsets.sort_unstable();
+    offsets.dedup();
+    for offset in offsets {
+        let on_day: Vec<usize> = (0..blocks.len()).filter(|&i| blocks[i].offset == offset).collect();
+        let spans: Vec<(u16, u16)> = on_day.iter().map(|&i| (blocks[i].start as u16, blocks[i].end as u16)).collect();
+        for (&i, (lane, count)) in on_day.iter().zip(lanes(&spans)) {
+            (blocks[i].lane, blocks[i].lanes) = (lane as i32, count as i32);
+        }
+    }
+    let span = |b: &BlockView| (b.offset * i32::from(DAY) + b.start, b.offset * i32::from(DAY) + b.end);
+    let counts = |b: &BlockView| !b.hidden && !b.cancelled;
+    for i in 0..blocks.len() {
+        for j in 0..blocks.len() {
+            let (a, b) = (&blocks[i], &blocks[j]);
+            let (x, y) = (span(a), span(b));
+            if i != j && a.plan && counts(a) && counts(b) && x.0 < y.1 && y.0 < x.1 {
+                blocks[i].clash = true;
+                blocks[j].clash = true;
+            }
+        }
+    }
+}
+
+/// The hours the timetable needs: the whole week's classes, and the plans on screen.
+pub fn hours(agenda: Agenda, with_hidden: bool, shown: &Shown) -> (u16, u16) {
+    let schedule = agenda.schedule;
+    let classes = if with_hidden { schedule.all_blocks() } else { schedule.blocks() };
+    let on_screen = agenda.plans.iter().filter(|p| shown.week.iter().chain(&shown.window).any(|d| p.falls_on(*d)));
+    dili_core::hour_range_of_spans(
+        classes
+            .iter()
+            .map(|b| (b.start.minutes(), b.end_minutes()))
+            .chain(on_screen.map(|p| (p.start.minutes(), p.end_minutes()))),
+    )
+}
+
+/// A dashed line around a rounded box, as SVG path commands: `w`×`h`, corner radius `r`.
+/// The dashes are stretched a little so that a whole number of them fits.
+pub fn dashed_outline(w: f32, h: f32, r: f32) -> String {
+    const DASH: f32 = 5.0;
+    const GAP: f32 = 4.0;
+    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+    let (across, down, corner) = (w - 2.0 * r, h - 2.0 * r, r * std::f32::consts::FRAC_PI_2);
+    let total = 2.0 * (across + down) + 4.0 * corner;
+    if !total.is_finite() || total <= 0.0 {
+        return String::new();
+    }
+    // Clockwise from the top left corner's end: side, corner, side, …
+    let sides = [
+        (across, (r, 0.0), (1.0, 0.0), (w - r, r)),
+        (down, (w, r), (0.0, 1.0), (w - r, h - r)),
+        (across, (w - r, h), (-1.0, 0.0), (r, h - r)),
+        (down, (0.0, h - r), (0.0, -1.0), (r, r)),
+    ];
+    let point = |mut d: f32| {
+        for (k, (len, from, dir, centre)) in sides.iter().enumerate() {
+            if d <= *len {
+                return (from.0 + dir.0 * d, from.1 + dir.1 * d);
+            }
+            d -= len;
+            if d <= corner {
+                let a = (k as f32 - 1.0) * std::f32::consts::FRAC_PI_2 + d / r;
+                return (centre.0 + r * a.cos(), centre.1 + r * a.sin());
+            }
+            d -= corner;
+        }
+        (r, 0.0)
+    };
+    let count = (total / (DASH + GAP)).round().max(1.0);
+    let step = total / count;
+    let dash = step * DASH / (DASH + GAP);
+    let mut path = String::new();
+    for n in 0..count as usize {
+        // Three pieces each, so the ones on a corner bend.
+        for k in 0..=3u8 {
+            let (x, y) = point(n as f32 * step + dash * f32::from(k) / 3.0);
+            let _ = write!(path, "{} {x:.2} {y:.2} ", if k == 0 { 'M' } else { 'L' });
+        }
+    }
+    path
 }
 
 pub fn hour_labels(first: u16, last: u16, fmt: &Format) -> Vec<SharedString> {
     (first..=last).map(|h| fmt.hour(h.into()).into()).collect()
 }
 
+/// How long before an online class its Join button shows up on the status card.
+const JOIN_EARLY: u16 = 10;
+
 /// The status card's content. `variant` picks the day's phrasing (e.g. the day of the year).
-pub fn status(schedule: &Schedule, today: Date, now: TimeOfDay, fmt: &Format, variant: u32) -> StatusView {
-    let time = |t: TimeOfDay| SharedString::from(fmt.time(t.minutes().into()));
-    let todays = schedule.classes_on(today);
+pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant: u32) -> StatusView {
+    let schedule = agenda.schedule;
+    let time = |minutes: u16| SharedString::from(fmt.time(minutes.into()));
+    let todays = agenda.on(today);
     let (off, holiday) = off(schedule, today);
-    let base = StatusView { variant: variant as i32, then_course: -1, course: -1, off, holiday, ..Default::default() };
-    match dili_core::status(schedule, today, now) {
-        Status::Empty => StatusView { kind: StatusKind::Empty, course: 0, ..base },
-        Status::Over => StatusView { kind: StatusKind::OnBreak, off: if off == 0 { 3 } else { off }, ..base },
-        Status::Now { block, started, minutes_left } => {
-            // The next class today that starts once this one is over.
-            let end = if started < today { block.end.minutes() } else { block.end_minutes() };
-            let then = todays.iter().filter(|b| b.start.minutes() >= end).min_by_key(|b| b.start);
-            let length = (block.end_minutes() - block.start.minutes()).max(1);
+    let base = StatusView {
+        variant: variant as i32,
+        then_course: -1,
+        course: -1,
+        meeting: -1,
+        off,
+        holiday,
+        ..Default::default()
+    };
+    let index = |h: &Happening| match h.what {
+        What::Class(b) => b.course as i32,
+        What::Plan(i) => plan_index(schedule, i),
+    };
+    // What's the same for something running and something coming up.
+    let about = |h: &Happening| {
+        let (room, online, link, meeting) = match h.what {
+            What::Class(b) => {
+                let online = schedule.is_online(&b, &schedule.week_start(h.date).to_string());
+                let link = schedule.link_for(b.course, b.meeting).filter(|_| online);
+                (schedule.courses[b.course].meetings[b.meeting].room.as_deref(), online, link, b.meeting as i32)
+            }
+            What::Plan(i) => (agenda.plans[i].place.as_deref(), false, None, -1),
+        };
+        StatusView {
+            room: room.unwrap_or("").into(),
+            online,
+            platform: platform(link.as_deref()),
+            join: link.is_some(),
+            course: index(h),
+            meeting,
+            start: time(h.start.minutes()),
+            end: time(h.end_minutes),
+            ..base.clone()
+        }
+    };
+    match agenda.outlook(today, now) {
+        Outlook::Empty => StatusView { kind: StatusKind::Empty, course: 0, ..base },
+        Outlook::Over => StatusView { kind: StatusKind::OnBreak, off: if off == 0 { 3 } else { off }, ..base },
+        Outlook::Now { what, minutes_left } => {
+            // The next one today that starts once this one is over.
+            let end = if what.date < today { what.end_minutes.saturating_sub(DAY) } else { what.end_minutes };
+            let then = todays.iter().find(|h| h.start.minutes() >= end);
+            let length = (what.end_minutes - what.start.minutes()).max(1);
             let progress = (f32::from(length.saturating_sub(minutes_left)) / f32::from(length)).clamp(0.0, 1.0);
             StatusView {
-                room: room(schedule, &block),
                 progress,
                 percent: format!("{}%", fmt.number((progress * 100.0).round() as i64)).into(),
                 kind: StatusKind::Now,
-                course: block.course as i32,
                 minutes_left: fmt.number(minutes_left.into()).into(),
-                start: time(block.start),
-                end: time(block.end),
                 weekday: weekday_of(today).index() as i32,
-                then_course: then.map_or(-1, |b| b.course as i32),
-                then_start: then.map(|b| time(b.start)).unwrap_or_default(),
-                ..base
+                then_course: then.map_or(-1, index),
+                then_start: then.map(|h| time(h.start.minutes())).unwrap_or_default(),
+                ..about(&what)
             }
         }
-        Status::Next { block, days_ahead } => {
-            let date = days_after(today, days_ahead.into());
+        Outlook::Next { what, days_ahead } => {
             let kind = match days_ahead {
                 0 => StatusKind::NextToday,
-                _ if off > 0 => StatusKind::OnBreak,
+                _ if off > 0 && todays.is_empty() => StatusKind::OnBreak,
                 _ if !todays.is_empty() => StatusKind::DoneToday,
                 _ => StatusKind::DayOff,
             };
-            let until = if days_ahead == 0 { block.start.minutes() - now.minutes() } else { 0 };
+            let until = if days_ahead == 0 { what.start.minutes() - now.minutes() } else { 0 };
+            let next = about(&what);
             StatusView {
                 kind,
-                room: room(schedule, &block),
-                course: block.course as i32,
-                start: time(block.start),
-                end: time(block.end),
                 days_ahead: days_ahead.into(),
-                date: if days_ahead > 6 { fmt.day_month(date.month() as u8, date.day() as u8) } else { String::new() }
-                    .into(),
-                weekday: weekday_of(date).index() as i32,
+                date: if days_ahead > 6 {
+                    fmt.day_month(what.date.month() as u8, what.date.day() as u8)
+                } else {
+                    String::new()
+                }
+                .into(),
+                weekday: weekday_of(what.date).index() as i32,
                 until_total: until.into(),
                 until_hours: fmt.number((until / 60).into()).into(),
                 until_minutes: fmt.number(if until >= 60 { until % 60 } else { until }.into()).into(),
-                ..base
+                join: next.join && days_ahead == 0 && until <= JOIN_EARLY,
+                ..next
             }
         }
     }
 }
 
-fn room(schedule: &Schedule, block: &dili_core::Block) -> SharedString {
-    schedule.courses[block.course].meetings[block.meeting].room.as_deref().unwrap_or("").into()
-}
-
-/// Today's classes: how many in total, how many aren't over yet, and when the last one ends
-/// (minutes since midnight; past 24:00 for one that ends tomorrow).
+/// Today: how many classes and plans aren't over yet, and when the last one ends (minutes
+/// since midnight; past 24:00 for one that ends tomorrow).
 pub struct Today {
-    pub total: usize,
-    pub left: usize,
+    pub classes_left: usize,
+    pub plans_left: usize,
     pub last_end: Option<u16>,
 }
 
-pub fn today(schedule: &Schedule, date: Date, now: TimeOfDay) -> Today {
-    let blocks = schedule.classes_on(date);
-    Today {
-        total: blocks.len(),
-        left: blocks.iter().filter(|b| b.end_minutes() > now.minutes()).count(),
-        last_end: blocks.iter().map(|b| b.end_minutes()).max(),
-    }
+pub fn today(agenda: Agenda, date: Date, now: TimeOfDay) -> Today {
+    let all = agenda.on(date);
+    let left = |plan: bool| all.iter().filter(|h| h.is_plan() == plan && h.end_minutes > now.minutes()).count();
+    Today { classes_left: left(false), plans_left: left(true), last_end: all.iter().map(|h| h.end_minutes).max() }
 }
 
 /// Minutes since the midnight of `day` (past 24:00 once that day is over).
@@ -492,16 +729,36 @@ mod tests {
         s.parse().unwrap()
     }
 
+    fn only(schedule: &Schedule) -> Agenda<'_> {
+        Agenda { schedule, plans: &[] }
+    }
+
+    fn plan(name: &str, days: &[Weekday], dates: &[Date], start: &str, end: &str) -> dili_core::Plan {
+        dili_core::Plan {
+            name: name.into(),
+            emoji: None,
+            color: Default::default(),
+            hue: None,
+            days: days.to_vec(),
+            dates: dates.to_vec(),
+            start: t(start),
+            end: t(end),
+            place: None,
+            reminders: None,
+            skipped: Vec::new(),
+        }
+    }
+
     /// The week's columns and blocks as shown at noon on `today`.
     fn week(s: &Schedule, today: Date, with_hidden: bool) -> (Shown, Vec<BlockView>) {
-        let shown = shown(s, today, t("12:00"), 0);
-        let blocks = blocks(s, &Format::new("en", None, false), with_hidden, &shown.week);
+        let shown = shown(only(s), today, t("12:00"), 0);
+        let blocks = blocks(only(s), &Format::new("en", None, false), with_hidden, &shown, today);
         (shown, blocks)
     }
 
     fn kind_at(day: Weekday, time: &str) -> StatusView {
         let s = sample_for_week(WEEK_PRESETS[0]);
-        status(&s, on(day), time.parse().unwrap(), &Format::new("en", None, false), 0)
+        status(only(&s), on(day), time.parse().unwrap(), &Format::new("en", None, false), 0)
     }
 
     #[test]
@@ -530,25 +787,111 @@ mod tests {
     #[test]
     fn counts_todays_classes() {
         let s = sample_for_week(WEEK_PRESETS[0]);
-        let t = today(&s, on(Weekday::Sun), "10:00".parse().unwrap());
-        assert_eq!((t.total, t.left), (4, 2));
-        assert_eq!(t.last_end, Some(13 * 60 + 50));
-        assert_eq!(today(&s, on(Weekday::Fri), "10:00".parse().unwrap()).total, 0);
+        let seen = today(only(&s), on(Weekday::Sun), t("10:00"));
+        assert_eq!((seen.classes_left, seen.plans_left), (2, 0));
+        assert_eq!(seen.last_end, Some(13 * 60 + 50));
+        // A plan in the evening moves the end of the day.
+        let plans = [plan("Gym", &[Weekday::Sun], &[], "17:00", "18:30")];
+        let seen = today(Agenda { schedule: &s, plans: &plans }, on(Weekday::Sun), t("14:00"));
+        assert_eq!((seen.classes_left, seen.plans_left, seen.last_end), (0, 1, Some(18 * 60 + 30)));
     }
 
     #[test]
-    fn week_shows_this_week_until_its_study_days_are_over() {
+    fn week_shows_this_week_until_its_days_are_over() {
         use Weekday::*;
-        let sun_thu = WEEK_PRESETS[0];
-        // Tuesday: Sunday was two days ago, Thursday is in two days.
-        assert_eq!(week_offsets(sun_thu, Tue), vec![-2, -1, 0, 1, 2]);
-        assert_eq!(week_offsets(sun_thu, Sun), vec![0, 1, 2, 3, 4]);
+        let first = |preset: usize, today: Weekday| {
+            let s = sample_for_week(WEEK_PRESETS[preset]);
+            days_between(on(today), shown(only(&s), on(today), t("12:00"), 0).week[0])
+        };
+        // Tuesday: Sunday was two days ago.
+        assert_eq!((first(0, Tue), first(0, Sun)), (-2, 0));
         // Friday and Saturday: the week is over, so show the next one.
-        assert_eq!(week_offsets(sun_thu, Fri), vec![2, 3, 4, 5, 6]);
-        assert_eq!(week_offsets(sun_thu, Sat), vec![1, 2, 3, 4, 5]);
+        assert_eq!((first(0, Fri), first(0, Sat)), (2, 1));
         // A Monday week on a Sunday: tomorrow starts the week.
-        assert_eq!(week_offsets(WEEK_PRESETS[1], Sun), vec![1, 2, 3, 4, 5]);
-        assert_eq!(week_offsets(WEEK_PRESETS[1], Wed), vec![-2, -1, 0, 1, 2]);
+        assert_eq!((first(1, Sun), first(1, Wed)), (1, -2));
+    }
+
+    #[test]
+    fn a_plan_on_the_weekend_keeps_the_week_open() {
+        use Weekday::*;
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let plans = [plan("Outing", &[], &[on(Fri)], "20:00", "23:00")];
+        let a = Agenda { schedule: &s, plans: &plans };
+        let fmt = Format::new("en", None, false);
+        for today in [Tue, Fri] {
+            let shown = shown(a, on(today), t("12:00"), 0);
+            assert_eq!((shown.week.len(), shown.week[5]), (6, on(Fri)), "{today:?}");
+            assert_eq!((shown.window.len(), shown.window.last()), (8, Some(&on(Fri))));
+            let blocks = blocks(a, &fmt, false, &shown, on(today));
+            let info = days(&s, &shown.window, &shown.week, &blocks, on(today), &fmt);
+            assert_eq!((info[7].column, info[7].weekend, info[7].plans, info[7].classes), (5, true, 1, 0));
+            assert!(!info[6].weekend && info[0].weekend && info[0].column < 0);
+        }
+        // On Saturday it's over: next week, whose Day view still reaches back to Friday's outing.
+        let shown = shown(a, on(Sat), t("12:00"), 0);
+        assert_eq!((shown.week.len(), shown.week[0]), (5, days_after(on(Sat), 1)));
+        let blocks = blocks(a, &fmt, false, &shown, on(Sat));
+        let outing = blocks.iter().find(|b| b.plan).unwrap();
+        assert_eq!((outing.column, outing.offset), (-1, -1));
+        assert_eq!(hours(a, false, &shown).1, 23);
+        // A normal week needs no evening.
+        assert!(hours(a, false, &super::shown(a, on(Sat), t("12:00"), 1)).1 < 20);
+    }
+
+    #[test]
+    fn overlapping_plans_and_classes_stand_side_by_side() {
+        use Weekday::*;
+        let s = sample_for_week(WEEK_PRESETS[0]); // Sunday: CS 201 8:00–8:50, MATH 202 9:00–9:50
+        let mut plans = [plan("Study", &[Sun], &[], "08:30", "09:00"), plan("Work", &[Mon], &[], "20:00", "23:00")];
+        let seen = |plans: &[dili_core::Plan]| {
+            let a = Agenda { schedule: &s, plans };
+            let shown = shown(a, on(Sun), t("07:00"), 0);
+            blocks(a, &Format::new("en", None, false), false, &shown, on(Sun))
+        };
+        let all = seen(&plans);
+        let find =
+            |all: &[BlockView], course: i32| all.iter().find(|b| b.course == course && b.offset <= 1).cloned().unwrap();
+        let (class, study, work) = (find(&all, 0), find(&all, 7), find(&all, 8));
+        assert_eq!((class.lane, class.lanes, class.clash), (0, 2, true));
+        assert_eq!((study.lane, study.lanes, study.clash), (1, 2, true));
+        assert_eq!((work.lane, work.lanes, work.clash, work.column), (0, 1, false, 1));
+        assert_eq!((find(&all, 1).lanes, find(&all, 1).clash), (1, false));
+        // Called off this Sunday, it no longer clashes, but both stay readable.
+        plans[0].skipped = vec![on(Sun)];
+        let all = seen(&plans);
+        assert!(find(&all, 7).cancelled && !find(&all, 0).clash && find(&all, 0).lanes == 2);
+    }
+
+    #[test]
+    fn join_shows_ten_minutes_before_an_online_class() {
+        use Weekday::*;
+        let mut s = sample_for_week(WEEK_PRESETS[0]);
+        s.courses[0].online = true;
+        let fmt = Format::new("en", None, false);
+        let at = |s: &Schedule, time: &str| status(only(s), on(Sun), t(time), &fmt, 0);
+        // Online, but no link yet.
+        assert_eq!((at(&s, "07:55").online, at(&s, "07:55").join), (true, false));
+        s.courses[0].link = Some("https://zoom.us/j/1".into());
+        assert!(!at(&s, "07:49").join);
+        let soon = at(&s, "07:50");
+        assert_eq!((soon.join, soon.platform.as_str(), soon.meeting), (true, "Zoom", 0));
+        assert!(at(&s, "08:40").join && !at(&s, "08:55").join);
+        // Only this week's class of an in-person course.
+        s.courses[0].online = false;
+        s.toggle_switched("CS 201", Sun, t("08:00"), "2026-12-13");
+        assert!(at(&s, "08:00").join);
+        let (_, all) = week(&s, on(Sun), false);
+        let online: Vec<_> = all.iter().filter(|b| b.online).map(|b| (b.course, b.column, b.link)).collect();
+        assert_eq!(online, [(0, 0, true)]);
+    }
+
+    #[test]
+    fn dashes_go_around_the_box() {
+        let path = dashed_outline(100.0, 50.0, 7.0);
+        let numbers: Vec<f32> = path.split_whitespace().filter_map(|p| p.parse().ok()).collect();
+        assert!(numbers.chunks(2).all(|p| (-0.01..=100.01).contains(&p[0]) && (-0.01..=50.01).contains(&p[1])));
+        assert!(path.starts_with("M 7.00 0.00 "));
+        assert_eq!(dashed_outline(0.0, 0.0, 7.0), "");
     }
 
     #[test]
@@ -577,10 +920,10 @@ mod tests {
         assert_eq!((info[0].state, info[0].column, info[1].column, info[2].column), (0, -1, -1, 0));
         assert!(info[0].blocks.row_count() == 0 && info[2].blocks.row_count() > 0);
         // Tuesday 15 Dec: Fri 11 … Thu 17, today in the middle.
-        let shown = super::shown(&s, on(Weekday::Tue), t("12:00"), 0);
+        let shown = super::shown(only(&s), on(Weekday::Tue), t("12:00"), 0);
         assert_eq!((shown.window[0], shown.window[4]), (jiff::civil::date(2026, 12, 11), on(Weekday::Tue)));
         // Two weeks later, the same days of the week.
-        let later = super::shown(&s, on(Weekday::Tue), t("12:00"), 2);
+        let later = super::shown(only(&s), on(Weekday::Tue), t("12:00"), 2);
         assert_eq!(later.week[0], days_after(shown.week[0], 14));
     }
 
@@ -591,12 +934,12 @@ mod tests {
         (m.days, m.start, m.end) = (vec![Weekday::Thu], t("23:30"), t("01:00"));
         // Friday 00:20: still this week, with the line in Thursday's column at 24:20.
         let friday = on(Weekday::Fri);
-        let now = shown(&s, friday, t("00:20"), 0);
+        let now = shown(only(&s), friday, t("00:20"), 0);
         assert_eq!((now.now_day, now.week[4]), (on(Weekday::Thu), on(Weekday::Thu)));
         assert_eq!(minutes_since(now.now_day, friday, t("00:20")), 24 * 60 + 20);
-        assert_eq!(shown(&s, friday, t("01:00"), 0).week[4], days_after(on(Weekday::Thu), 7));
+        assert_eq!(shown(only(&s), friday, t("01:00"), 0).week[4], days_after(on(Weekday::Thu), 7));
         let fmt = Format::new("en", None, false);
-        let st = status(&s, friday, t("00:20"), &fmt, 0);
+        let st = status(only(&s), friday, t("00:20"), &fmt, 0);
         assert_eq!((st.kind, st.minutes_left.as_str(), st.percent.as_str()), (StatusKind::Now, "40", "56%"));
         assert_eq!(range(&fmt, t("23:30"), t("01:00")), "11:30 PM – 1:00 AM \u{200e}+1\u{200e}");
     }
@@ -633,7 +976,7 @@ mod tests {
         assert_eq!((info[2].events.row_count(), info[3].off, info[3].blocks.row_count()), (1, 1, 0));
 
         let page = crate::events::month_page(2026, 12, 0);
-        let cells = month_cells(&s, &page, 12, on(Weekday::Mon), &fmt);
+        let cells = month_cells(only(&s), &page, 12, on(Weekday::Mon), &fmt);
         let at = |d: usize| &cells[d + 1]; // the page starts on 29 November
         assert_eq!((at(14).today, at(15).events.row_count(), at(16).holiday), (true, 1, 1));
         assert_eq!((at(16).holiday_start, at(16).holiday_end, at(17).holiday_end), (true, false, true));
@@ -644,10 +987,10 @@ mod tests {
             (seen[0].offset, seen[0].time_short.as_str(), seen[1].date.as_str()),
             (1, "8:10", "16 – 17 December")
         );
-        let day = calendar_day(&s, on(Weekday::Wed), on(Weekday::Mon), &fmt);
+        let day = calendar_day(only(&s), on(Weekday::Wed), on(Weekday::Mon), &fmt);
         assert_eq!((day.off, day.classes.row_count(), day.events.row_count()), (1, 0, 1));
         // On the holiday itself: a break, and the next class is on Sunday.
-        let st = status(&s, on(Weekday::Wed), t("09:00"), &fmt, 0);
+        let st = status(only(&s), on(Weekday::Wed), t("09:00"), &fmt, 0);
         assert_eq!((st.kind, st.off, st.days_ahead, st.date.as_str()), (StatusKind::OnBreak, 1, 4, ""));
     }
 
@@ -698,6 +1041,6 @@ mod tests {
         assert_eq!(colors[1], 10);
         assert_eq!(colors[3], 11);
         assert_eq!(colors[0], s.courses[0].color.index() as i32);
-        assert_eq!(custom_hues(&s), vec![200, 10]);
+        assert_eq!(custom_hues(only(&s)), vec![200, 10]);
     }
 }

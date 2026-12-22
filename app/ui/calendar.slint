@@ -4,7 +4,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
 import { ActionMenu } from "menu.slint";
-import { Icon, Icons, Button, Caps, Mono, Tween, Spring } from "widgets.slint";
+import { Icon, Icons, Button, Caps, Mono, Tween, Spring, DashedOutline } from "widgets.slint";
 import { StepButton } from "parts.slint";
 import { Emoji } from "emoji.slint";
 
@@ -50,6 +50,39 @@ component EventTag inherits Rectangle {
     }
 }
 
+// A plan on that day, hollow like in the timetable: tap it to change it.
+component PlanTag inherits Rectangle {
+    in property <int> index;   // into App.courses
+    out property <bool> hovered: ta.has-hover;
+    property <CourseView> p: App.courses[index];
+    property <color> ink: Theme.ink(p.color);
+    height: 26px;
+    border-radius: 7px;
+    background: ta.has-hover ? Theme.fill(p.color).with-alpha(0.45) : Theme.bg;
+    animate background { duration: Theme.fast; }
+    clip: true;
+    accessible-role: button;
+    accessible-label: p.name;
+    DashedOutline { line-color: Theme.dot(root.p.color); }
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 4px;
+        if !Theme.rtl && root.p.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.p.emoji]; width: 13px; height: 13px; } }
+        Text { text: root.p.name; color: root.ink; font-size: 12px; font-weight: 700; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; horizontal-alignment: Theme.rtl ? right : left; }
+        if Theme.rtl && root.p.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.p.emoji]; width: 13px; height: 13px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.edit-plan(root.index); }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                ActionMenu.show-course(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
 component MonthDay inherits Rectangle {
     in property <CalendarCell> c;
     in property <bool> picked;
@@ -58,9 +91,11 @@ component MonthDay inherits Rectangle {
     callback opened();
     callback add();
     property <float> dim: c.past ? 0.45 : 1;
+    // One dot per class and plan, as many as fit between the date and the "+".
+    property <int> dots: c.outside ? 0 : min(c.dots.length, clamp(floor((self.width - 70px) / 9px), 3, 5));
     // The tags under the number (38 px each, 4 px apart); a day with more of them scrolls.
     property <length> tags-y: 40px + (c.holiday >= 0 ? 30px : 0px);
-    property <length> tags-h: c.events.length * 42px;
+    property <length> tags-h: c.events.length * 42px + c.plans.length * 30px;
     property <length> room: max(0px, self.height - tags-y - 2px);
     property <bool> hovered: ta.has-hover || bar-hover || tag-hover || plus-hover;
     property <bool> bar-hover;
@@ -96,10 +131,17 @@ component MonthDay inherits Rectangle {
         x: Theme.rtl ? 10px : parent.width - self.width - 10px;
         y: 17px;
         width: self.preferred-width;
-        height: 8px;
-        spacing: 3px;
+        height: 7px;
+        spacing: 2px;
         opacity: root.dim;
-        for d[i] in root.c.dots: Rectangle { width: i < 5 ? 8px : 0px; border-radius: 2.5px; background: Theme.dot(d); }
+        for d[i] in root.c.dots: Rectangle {
+            width: i < root.dots ? 7px : 0px;
+            border-radius: 2px;
+            // Weekly plans are hollow, like their blocks.
+            background: i < root.c.classes ? Theme.dot(d) : transparent;
+            border-width: i < root.c.classes ? 0px : 1.5px;
+            border-color: Theme.dot(d);
+        }
     }
     // The holiday's bar runs on through all its days, its name at the start (and again on
     // each new row).
@@ -138,7 +180,7 @@ component MonthDay inherits Rectangle {
             changed has-hover => { root.bar-hover = self.has-hover; }
         }
     }
-    if root.c.events.length > 0: tags := Flickable {
+    if root.tags-h > 0: tags := Flickable {
         x: 6px;
         y: root.tags-y;
         width: parent.width - 12px;
@@ -149,6 +191,13 @@ component MonthDay inherits Rectangle {
         for e[i] in root.c.events: EventTag {
             index: e;
             y: i * 42px;
+            width: parent.width;
+            property <bool> over: self.hovered;
+            changed over => { root.tag-hover = over; }
+        }
+        for p[i] in root.c.plans: PlanTag {
+            index: p;
+            y: root.c.events.length * 42px + i * 30px;
             width: parent.width;
             property <bool> over: self.hovered;
             changed over => { root.tag-hover = over; }
@@ -169,7 +218,8 @@ component MonthDay inherits Rectangle {
     if !root.c.past: Rectangle {
         opacity: root.hovered || root.picked ? 1 : 0;
         animate opacity { duration: Theme.fast; }
-        x: Theme.rtl ? 8px + (root.c.outside || root.c.dots.length == 0 ? 0px : min(root.c.dots.length, 5) * 11px + 6px) : parent.width - self.width - 8px - (root.c.outside || root.c.dots.length == 0 ? 0px : min(root.c.dots.length, 5) * 11px + 6px);
+        property <length> beside: root.dots == 0 ? 8px : root.dots * 9px + 13px;
+        x: Theme.rtl ? self.beside : parent.width - self.width - self.beside;
         y: 9px;
         width: 24px;
         height: 24px;
@@ -358,27 +408,52 @@ component EventCard inherits Rectangle {
     }
 }
 
+// The colour beside a class (solid) or a plan (dashed).
+export component PlanBar inherits Rectangle {
+    in property <bool> hollow;
+    in property <color> ink;
+    width: 3px;
+    height: 28px;
+    if !root.hollow: Rectangle { border-radius: 2px; background: root.ink; }
+    for i in root.hollow ? 4 : 0: Rectangle { y: i * 7.6px; height: 5px; border-radius: 1.5px; background: root.ink; }
+}
+
 component ClassRow inherits Rectangle {
-    in property <int> course;
+    in property <int> course;   // or a plan
     in property <string> time;
     in property <bool> cancelled;
     property <CourseView> c: App.courses[course];
     height: 50px;
     opacity: cancelled ? 0.5 : 1;
+    // A plan opens; a class is changed in the timetable.
+    if root.c.plan: Rectangle {
+        border-radius: 8px;
+        background: plan-ta.has-hover ? Theme.hover : transparent;
+        plan-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.edit-plan(root.course); }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                    ActionMenu.show-course(root.course, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 4px;
         spacing: 11px;
         if Theme.rtl && root.cancelled: Text { text: @tr("Cancelled"); color: Theme.text-2; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
         if !Theme.rtl: Mono { text: root.time; color: Theme.text-2; font-size: 11.5px; width: 60px; }
-        if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        if !Theme.rtl: VerticalLayout { alignment: center; PlanBar { hollow: root.c.plan; ink: Theme.dot(root.c.color); } }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            Mono { text: root.c.code; font-size: 12px; font-weight: 600; horizontal-alignment: Theme.rtl ? right : left; }
-            Text { text: root.c.name; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+            if !root.c.plan: Mono { text: root.c.code; font-size: 12px; font-weight: 600; horizontal-alignment: Theme.rtl ? right : left; }
+            if root.c.plan: Text { text: root.c.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
+            if !root.c.plan || root.c.room != "": Text { text: root.c.plan ? root.c.room : root.c.name; color: Theme.text-2; font-size: 12px; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
         }
-        if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 3px; height: 28px; border-radius: 2px; background: Theme.dot(root.c.color); } }
+        if Theme.rtl: VerticalLayout { alignment: center; PlanBar { hollow: root.c.plan; ink: Theme.dot(root.c.color); } }
         if Theme.rtl: Mono { text: root.time; color: Theme.text-2; font-size: 11.5px; width: 60px; horizontal-alignment: right; }
         if !Theme.rtl && root.cancelled: Text { text: @tr("Cancelled"); color: Theme.text-2; font-size: 11px; font-weight: 600; vertical-alignment: center; }
     }
@@ -390,6 +465,11 @@ export component CalendarSide inherits VerticalLayout {
     // A fresh line every time another date is chosen.
     property <int> v;
     property <string> chosen: d.title;
+    // The first few say enough: is any of them a plan?
+    pure function plan-at(i: int) -> bool {
+        return i < d.classes.length && App.courses[d.classes[i].course].plan;
+    }
+    property <bool> has-plans: plan-at(0) || plan-at(1) || plan-at(2) || plan-at(3) || plan-at(4) || plan-at(5) || plan-at(6);
     init => { v = App.phrase("day-off"); }
     changed chosen => { v = App.phrase("day-off"); }
     spacing: 20px;
@@ -428,7 +508,7 @@ export component CalendarSide inherits VerticalLayout {
             }
             VerticalLayout {
                 spacing: 4px;
-                Caps { text: Words.caps(@tr("Classes")); }
+                Caps { text: Words.caps(root.has-plans ? @tr("Classes and plans") : @tr("Classes")); }
                 for c in root.d.classes: ClassRow { course: c.course; time: c.time; cancelled: c.cancelled; }
                 if root.d.classes.length == 0: Text {
                     text: root.d.off > 0 ? Words.day-off-line(root.d.off, root.v)

@@ -1,5 +1,6 @@
 // "CS 201 just started. You've got this!": a short note that drops in at the top of the
-// window when a class starts or ends, and a burst of confetti after the day's last class.
+// window when a class starts or ends, and a burst of confetti after the day's last class
+// (or when the last thing for today is ticked on the checklist).
 // It never takes a click (nothing here catches the mouse), stays under 3 seconds, and only
 // plays while the window is shown, the setting is on and Windows' animations are on
 // (Rust checks all three before setting App.cheer-count).
@@ -32,10 +33,10 @@ export component ClassMoment inherits Rectangle {
     changed count => {
         if App.cheer-kind > 0 {
             kind = App.cheer-kind;
-            v = App.phrase(kind == 1 ? "moment-start" : kind == 2 ? "moment-end" : "moment-last");
+            v = App.phrase(kind == 1 ? "moment-start" : kind == 2 ? "moment-end" : kind == 4 ? "moment-list" : "moment-last");
             showing = true;
             hop.kick(-320);
-            if kind == 3 {
+            if kind >= 3 {
                 burst.start();
             }
         }
@@ -57,6 +58,9 @@ export component ClassMoment inherits Rectangle {
         : kind == 2
         ? [@tr("{} is done. Nice!", code), @tr("That's {} done. Stretch a bit.", code), @tr("{} is over. One step closer to the weekend.", code),
            @tr("Done with {}. Water break?", code)][Math.mod(v, 4)]
+        : kind == 4
+        ? [@tr("Everything for today is done. Look at you!"), @tr("Checklist: 0. You: 1."), @tr("Nothing left for today. Suspiciously organized."),
+           @tr("All ticked! Even I'm impressed.")][Math.mod(v, 4)]
         : [@tr("That's it for today! You're free!"), @tr("Last class done. Go home, champion!"), @tr("Classes are over. The rest of the day is yours!"),
            @tr("Free! Go do something fun.")][Math.mod(v, 4)];
 
@@ -80,9 +84,9 @@ export component ClassMoment inherits Rectangle {
             if !Theme.rtl: VerticalLayout { alignment: center; tile-l := Rectangle {
                 width: 28px;
                 height: 28px;
-                if root.kind == 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
-                if root.kind != 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
-                if root.kind != 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
+                if root.kind >= 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
+                if root.kind < 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
+                if root.kind < 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
             } }
             Text {
                 text: root.text;
@@ -94,9 +98,9 @@ export component ClassMoment inherits Rectangle {
             if Theme.rtl: VerticalLayout { alignment: center; tile-r := Rectangle {
                 width: 28px;
                 height: 28px;
-                if root.kind == 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
-                if root.kind != 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
-                if root.kind != 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
+                if root.kind >= 3: Icon { y: hop.value * 1px; commands: Icons.sparkles; color: Theme.toast-fg; width: 22px; height: 22px; stroke-width: 2px; }
+                if root.kind < 3 && App.cheer-emoji >= 0: Image { y: hop.value * 1px; source: Emoji.all[App.cheer-emoji]; width: 24px; height: 24px; }
+                if root.kind < 3 && App.cheer-emoji < 0: Rectangle { y: 7px + hop.value * 1px; width: 14px; height: 14px; border-radius: 4px; background: Theme.dot(App.cheer-color); }
             } }
         }
     }

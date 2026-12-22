@@ -80,7 +80,7 @@ component EmojiButton inherits Rectangle {
     if EventEditor.emoji < 0: Icon { commands: Icons.plus; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { EmojiPicker.show(true, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+        clicked => { EmojiPicker.show(1, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
     }
 }
 
@@ -208,7 +208,7 @@ export component EventEditorView inherits Dialog {
 
         if root.custom: HorizontalLayout {
             spacing: 12px;
-            if Theme.rtl: Field { label: @tr("Emoji"); width: 56px; HorizontalLayout { alignment: end; EmojiButton { } } }
+            if Theme.rtl: Field { label: @tr("Emoji"); width: 37px; HorizontalLayout { alignment: end; EmojiButton { } } }
             Field {
                 label: @tr("Color");
                 horizontal-stretch: 1;
@@ -216,20 +216,20 @@ export component EventEditorView inherits Dialog {
                     selected: EventEditor.color;
                     custom-on: EventEditor.hue >= 0;
                     picked(i) => { EventEditor.pick-color(i); }
-                    custom-clicked(x, y, w, h) => { HueRing.show(true, x, y, w, h); }
+                    custom-clicked(x, y, w, h) => { HueRing.show(1, x, y, w, h); }
                 }
             }
-            if !Theme.rtl: Field { label: @tr("Emoji"); width: 56px; HorizontalLayout { alignment: start; EmojiButton { } } }
+            if !Theme.rtl: Field { label: @tr("Emoji"); width: 37px; HorizontalLayout { alignment: start; EmojiButton { } } }
         }
 
         // The course: four to a row.
-        if !root.holiday && App.courses.length > 0: Field {
+        if !root.holiday && App.course-count > 0: Field {
             label: root.custom ? @tr("Course (optional)") : @tr("Course");
             chips := Rectangle {
                 property <length> gap: 6px;
                 property <length> chip-w: (self.width - 3 * gap) / 4;
-                height: ceil(App.courses.length / 4) * 40px - 6px;
-                for c[i] in App.courses: CourseChip {
+                height: ceil(App.course-count / 4) * 40px - 6px;
+                for i in App.course-count: CourseChip {
                     index: i;
                     width: chips.chip-w;
                     x: (Theme.rtl ? 3 - Math.mod(i, 4) : Math.mod(i, 4)) * (chips.chip-w + chips.gap);
@@ -237,7 +237,7 @@ export component EventEditorView inherits Dialog {
                 }
             }
         }
-        if !root.holiday && !root.custom && App.courses.length == 0: Label {
+        if !root.holiday && !root.custom && App.course-count == 0: Label {
             text: @tr("Add a course first, then its quizzes and exams.");
             color: Theme.text-2;
             font-size: 13px;

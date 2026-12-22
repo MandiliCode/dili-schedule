@@ -36,6 +36,11 @@ export global Icons {
     out property <string> chevron-up: "M6 15L12 9L18 15";
     out property <string> chevron-down: "M6 9L12 15L18 9";
     out property <string> panel: "M6.0 4.5H18.0A2.5 2.5 0 0 1 20.5 7.0V17.0A2.5 2.5 0 0 1 18.0 19.5H6.0A2.5 2.5 0 0 1 3.5 17.0V7.0A2.5 2.5 0 0 1 6.0 4.5Z M9.5 4.5V19.5";
+    out property <string> video: "M4 7H13C14 7 14.5 7.5 14.5 8.5V15.5C14.5 16.5 14 17 13 17H4C3 17 2.5 16.5 2.5 15.5V8.5C2.5 7.5 3 7 4 7Z M14.5 11L21.5 7.5V16.5L14.5 13";
+    out property <string> checklist: "M3.5 6.5L5.5 8.5L9 4.5 M3.5 16.5L5.5 18.5L9 14.5 M12.5 7H20.5 M12.5 17H20.5";
+    out property <string> repeat: "M4 11V10C4 8 5.5 6.5 7.5 6.5H20 M17 3.5L20 6.5L17 9.5 M20 13V14C20 16 18.5 17.5 16.5 17.5H4 M7 20.5L4 17.5L7 14.5";
+    out property <string> until: "M4 12H16 M11 7L16 12L11 17 M20 5V19";
+    out property <string> until-rtl: "M20 12H8 M13 7L8 12L13 17 M4 5V19";
     out property <string> pencil: "M4 20H8L19 9L15 5L4 16Z";
 }
 
@@ -637,6 +642,70 @@ export component DashedBox inherits Rectangle {
     DashedLine { x: root.radius; y: root.height - 1px; width: root.width - 2 * root.radius; line-color: root.line-color; dash: 5px; gap: 4px; }
     DashedColumn { x: 0; y: root.radius; height: root.height - 2 * root.radius; line-color: root.line-color; }
     DashedColumn { x: root.width - 1px; y: root.radius; height: root.height - 2 * root.radius; line-color: root.line-color; }
+}
+
+// A dashed line all around a rounded box, corners included (the plans). Drawn as one path.
+export component DashedOutline inherits Rectangle {
+    in property <color> line-color;
+    in property <length> radius: 7px;
+    in property <length> line: 1.5px;
+    // Slint shrinks a path to keep its stroke inside: the box starts half a line in, and the
+    // path is made a line bigger, so it comes out 1:1.
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: (root.width - root.line) / 1px;
+        viewbox-height: (root.height - root.line) / 1px;
+        fill: transparent;
+        stroke: root.line-color;
+        stroke-width: root.line;
+        commands: App.dashes((root.width - root.line) / 1px, (root.height - root.line) / 1px, (root.radius - root.line / 2) / 1px);
+    }
+}
+
+// The square you tick: it fills with ink, and the check pops in with a small bounce.
+export component TickBox inherits Rectangle {
+    in property <bool> on;
+    in property <bool> late;
+    in property <length> size: 22px;
+    in property <string> label;
+    callback clicked;
+    width: size;
+    height: size;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    pop := Spring { target: root.on ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d - 4; precision: 0.002; }
+    squish := Spring { target: ta.pressed ? 0.88 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
+    Rectangle {
+        transform-scale: squish.value;
+        border-radius: root.size * 0.28;
+        border-width: 1.5px;
+        border-color: root.on ? Theme.accent : root.late ? Theme.danger : ta.has-hover ? Theme.text : Theme.faint;
+        background: root.on ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
+        animate background, border-color { duration: Theme.fast; }
+    }
+    Icon {
+        commands: Icons.check;
+        color: Theme.on-accent;
+        stroke-width: 3px;
+        width: root.size * 0.68 * clamp(pop.value, 0, 1.4);
+        height: self.width;
+        opacity: clamp(pop.value * 2, 0, 1);
+    }
+    ta := TouchArea {
+        // Easier to hit than it looks.
+        x: -7px;
+        y: -7px;
+        width: parent.width + 14px;
+        height: parent.height + 14px;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 // A small blocky choice: ink when selected (reminder times, hide reasons).

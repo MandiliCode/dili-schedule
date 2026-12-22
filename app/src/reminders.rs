@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use dili_core::{Schedule, TimeOfDay, days_after, days_between, due_reminders};
+use dili_core::{Agenda, TimeOfDay, days_after, days_between, due_reminders};
 use jiff::{
     Span,
     civil::{Date, DateTime},
@@ -12,13 +12,22 @@ use jiff::{
 /// A reminder to show now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fire {
-    pub course: usize,
-    pub meeting: usize,
-    /// The day the class starts (tomorrow for one just after midnight).
+    pub about: About,
+    /// The day it starts (tomorrow for something just after midnight).
     pub date: Date,
     pub start: TimeOfDay,
-    /// Minutes until the class starts; negative once it has started (after a snooze).
+    /// Minutes until it starts; negative once it has started (after a snooze).
     pub minutes_to_start: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    Class {
+        course: usize,
+        meeting: usize,
+    },
+    /// Index into the plans.
+    Plan(usize),
 }
 
 /// What a snooze is about.
@@ -26,8 +35,12 @@ pub struct Fire {
 pub enum Subject {
     /// A class: its course code, date and start.
     Class { code: String, date: Date, start: TimeOfDay },
+    /// A plan: its name, date and start.
+    Plan { name: String, date: Date, start: TimeOfDay },
     /// A quiz or an exam (`dili_core::Event::key`).
     Event(String),
+    /// Something on the checklist (`dili_core::Todo::key`).
+    Todo(String),
 }
 
 #[derive(Debug, Default)]
@@ -44,44 +57,58 @@ pub fn moment(date: Date, time: TimeOfDay) -> DateTime {
 }
 
 impl Engine {
-    /// Class reminders to show at this moment. Call it regularly (every ~20 seconds).
-    pub fn check(&mut self, date: Date, now: TimeOfDay, schedule: &Schedule, defaults: &[u16]) -> Vec<Fire> {
+    /// Class and plan reminders to show at this moment. Call it regularly (every ~20 seconds).
+    pub fn check(&mut self, date: Date, now: TimeOfDay, agenda: Agenda, defaults: &[u16]) -> Vec<Fire> {
         self.sent.retain(|(d, ..)| *d >= date);
+        let schedule = agenda.schedule;
         let mut out = Vec::new();
 
         for due in due_reminders(schedule, date, now, defaults) {
             let course = &schedule.courses[due.block.course];
             let leads = course.reminders.as_deref().unwrap_or(defaults);
-            let key = |lead| (due.date, course.code.clone(), due.block.start, lead);
-            if self.sent.contains(&key(due.lead)) {
-                continue;
+            if self.is_new((due.date, &course.code, due.block.start), due.lead, leads) {
+                out.push(Fire {
+                    about: About::Class { course: due.block.course, meeting: due.block.meeting },
+                    date: due.date,
+                    start: due.block.start,
+                    minutes_to_start: due.minutes_to_start.into(),
+                });
             }
-            // Mark this lead and any longer ones as done, so opening the app at 9:55
-            // doesn't also announce the 30-minutes-before reminder afterwards.
-            for &lead in leads.iter().filter(|&&l| l >= due.lead) {
-                self.sent.insert(key(lead));
+        }
+        for due in agenda.due_plans(date, now, defaults) {
+            let plan = &agenda.plans[due.plan];
+            let leads = plan.reminders.as_deref().unwrap_or(defaults);
+            // Not to be mixed up with a course of that name.
+            if self.is_new((due.date, &format!("plan {}", plan.name), plan.start), due.lead, leads) {
+                out.push(Fire {
+                    about: About::Plan(due.plan),
+                    date: due.date,
+                    start: plan.start,
+                    minutes_to_start: due.minutes_to_start.into(),
+                });
             }
-            out.push(Fire {
-                course: due.block.course,
-                meeting: due.block.meeting,
-                date: due.date,
-                start: due.block.start,
-                minutes_to_start: due.minutes_to_start.into(),
-            });
         }
 
-        for subject in self.woken(moment(date, now), |s| matches!(s, Subject::Class { .. })) {
-            let Subject::Class { code, date: day, start } = subject else { continue };
-            // Find the class again by its code (the schedule may have changed meanwhile).
-            let block = schedule
-                .classes_on(day)
-                .into_iter()
-                .find(|b| b.start == start && schedule.courses[b.course].code == code);
-            if let Some(block) = block {
+        let sort = |s: &Subject| matches!(s, Subject::Class { .. } | Subject::Plan { .. });
+        for subject in self.woken(moment(date, now), sort) {
+            // Find it again by its name (the schedule may have changed meanwhile).
+            let found = match &subject {
+                Subject::Class { code, date: day, start } => schedule
+                    .classes_on(*day)
+                    .into_iter()
+                    .find(|b| b.start == *start && schedule.courses[b.course].code == *code)
+                    .map(|b| (About::Class { course: b.course, meeting: b.meeting }, *day, *start)),
+                Subject::Plan { name, date: day, start } => agenda
+                    .plans
+                    .iter()
+                    .position(|p| p.name == *name && p.start == *start && p.occurs_on(*day))
+                    .map(|i| (About::Plan(i), *day, *start)),
+                _ => None,
+            };
+            if let Some((about, day, start)) = found {
                 let days = days_between(date, day) as i32;
                 out.push(Fire {
-                    course: block.course,
-                    meeting: block.meeting,
+                    about,
                     date: day,
                     start,
                     minutes_to_start: days * 24 * 60 + i32::from(start.minutes()) - i32::from(now.minutes()),
@@ -91,15 +118,29 @@ impl Engine {
         out
     }
 
+    /// Whether this reminder hasn't come yet; then it's marked as sent, and so are any longer
+    /// ones, so opening the app at 9:55 doesn't also announce the 30-minutes-before one.
+    fn is_new(&mut self, what: (Date, &str, TimeOfDay), lead: u16, leads: &[u16]) -> bool {
+        let key = |lead| (what.0, what.1.to_owned(), what.2, lead);
+        if self.sent.contains(&key(lead)) {
+            return false;
+        }
+        for &longer in leads.iter().filter(|&&l| l >= lead) {
+            self.sent.insert(key(longer));
+        }
+        true
+    }
+
     /// Snoozed quizzes and exams whose time is up (their keys).
     pub fn snoozed_events(&mut self, now: DateTime) -> Vec<String> {
-        self.woken(now, |s| matches!(s, Subject::Event(_)))
-            .into_iter()
-            .filter_map(|s| match s {
-                Subject::Event(key) => Some(key),
-                Subject::Class { .. } => None,
-            })
-            .collect()
+        let woken = self.woken(now, |s| matches!(s, Subject::Event(_)));
+        woken.into_iter().filter_map(|s| if let Subject::Event(key) = s { Some(key) } else { None }).collect()
+    }
+
+    /// The same for the checklist.
+    pub fn snoozed_todos(&mut self, now: DateTime) -> Vec<String> {
+        let woken = self.woken(now, |s| matches!(s, Subject::Todo(_)));
+        woken.into_iter().filter_map(|s| if let Subject::Todo(key) = s { Some(key) } else { None }).collect()
     }
 
     /// Takes out the snoozed subjects of one sort that are due; ones forgotten for a day are dropped.
@@ -120,8 +161,21 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
+    use dili_core::Schedule;
+
     use super::*;
     use crate::view::{WEEK_PRESETS, sample_for_week};
+
+    fn only(schedule: &Schedule) -> Agenda<'_> {
+        Agenda { schedule, plans: &[] }
+    }
+
+    fn course(fire: &Fire) -> usize {
+        match fire.about {
+            About::Class { course, .. } => course,
+            About::Plan(_) => panic!("a plan"),
+        }
+    }
 
     fn t(s: &str) -> TimeOfDay {
         s.parse().unwrap()
@@ -140,42 +194,42 @@ mod tests {
     fn sends_each_reminder_once() {
         let s = sample_for_week(WEEK_PRESETS[0]); // Sunday: CS 201 at 8:00, MATH 202 at 9:00
         let mut e = Engine::default();
-        assert!(e.check(day(13), t("07:49"), &s, &[10]).is_empty());
-        let first = e.check(day(13), t("07:50"), &s, &[10]);
+        assert!(e.check(day(13), t("07:49"), only(&s), &[10]).is_empty());
+        let first = e.check(day(13), t("07:50"), only(&s), &[10]);
         assert_eq!(first.len(), 1);
-        assert_eq!((s.courses[first[0].course].code.as_str(), first[0].minutes_to_start), ("CS 201", 10));
-        assert!(e.check(day(13), t("07:55"), &s, &[10]).is_empty(), "no repeat");
+        assert_eq!((s.courses[course(&first[0])].code.as_str(), first[0].minutes_to_start), ("CS 201", 10));
+        assert!(e.check(day(13), t("07:55"), only(&s), &[10]).is_empty(), "no repeat");
         // Next day, same time: a new reminder.
-        assert_eq!(e.check(day(15), t("07:50"), &s, &[10]).len(), 1);
+        assert_eq!(e.check(day(15), t("07:50"), only(&s), &[10]).len(), 1);
     }
 
     #[test]
     fn two_lead_times_fire_separately_but_not_backwards() {
         let s = sample_for_week(WEEK_PRESETS[0]);
         let mut e = Engine::default();
-        assert_eq!(e.check(day(13), t("07:30"), &s, &[30, 10]).len(), 1);
-        assert!(e.check(day(13), t("07:40"), &s, &[30, 10]).is_empty());
-        assert_eq!(e.check(day(13), t("07:50"), &s, &[30, 10]).len(), 1);
+        assert_eq!(e.check(day(13), t("07:30"), only(&s), &[30, 10]).len(), 1);
+        assert!(e.check(day(13), t("07:40"), only(&s), &[30, 10]).is_empty());
+        assert_eq!(e.check(day(13), t("07:50"), only(&s), &[30, 10]).len(), 1);
 
         // Opening the app late: only the closest reminder, never the earlier one afterwards.
         let mut late = Engine::default();
-        assert_eq!(late.check(day(13), t("07:55"), &s, &[30, 10]).len(), 1);
-        assert!(late.check(day(13), t("07:56"), &s, &[30, 10]).is_empty());
+        assert_eq!(late.check(day(13), t("07:55"), only(&s), &[30, 10]).len(), 1);
+        assert!(late.check(day(13), t("07:56"), only(&s), &[30, 10]).is_empty());
     }
 
     #[test]
     fn snoozed_reminders_come_back() {
         let s = sample_for_week(WEEK_PRESETS[0]);
         let mut e = Engine::default();
-        e.check(day(13), t("07:50"), &s, &[10]);
+        e.check(day(13), t("07:50"), only(&s), &[10]);
         cs201(&mut e, "07:50");
-        assert!(e.check(day(13), t("07:54"), &s, &[10]).is_empty());
-        let again = e.check(day(13), t("07:55"), &s, &[10]);
+        assert!(e.check(day(13), t("07:54"), only(&s), &[10]).is_empty());
+        let again = e.check(day(13), t("07:55"), only(&s), &[10]);
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].minutes_to_start, 5);
         // After the class started, a snooze reports it as started.
         cs201(&mut e, "07:58");
-        assert_eq!(e.check(day(13), t("08:03"), &s, &[10])[0].minutes_to_start, -3);
+        assert_eq!(e.check(day(13), t("08:03"), only(&s), &[10])[0].minutes_to_start, -3);
     }
 
     #[test]
@@ -186,16 +240,46 @@ mod tests {
         s.courses[0].meetings[0].days = vec![dili_core::Weekday::Mon];
         s.courses[0].meetings[0].start = t("00:10");
         let mut e = Engine::default();
-        let first = e.check(day(13), t("23:55"), &s, &[30]);
+        let first = e.check(day(13), t("23:55"), only(&s), &[30]);
         assert_eq!((first.len(), first[0].minutes_to_start, first[0].date), (1, 15, day(14)));
-        assert!(e.check(day(14), t("00:01"), &s, &[30]).is_empty());
+        assert!(e.check(day(14), t("00:01"), only(&s), &[30]).is_empty());
         // Snoozed past midnight, it still comes back.
         e.snooze(
             moment(day(13), t("23:58")),
             5,
             Subject::Class { code: "CS 201".into(), date: day(14), start: t("00:10") },
         );
-        assert_eq!(e.check(day(14), t("00:03"), &s, &[30])[0].minutes_to_start, 7);
+        assert_eq!(e.check(day(14), t("00:03"), only(&s), &[30])[0].minutes_to_start, 7);
+    }
+
+    #[test]
+    fn plans_remind_and_snooze_like_classes() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let plans = [dili_core::Plan {
+            name: "Gym".into(),
+            emoji: None,
+            color: dili_core::CourseColor::Red,
+            hue: None,
+            days: vec![dili_core::Weekday::Sun],
+            dates: Vec::new(),
+            start: t("17:00"),
+            end: t("18:00"),
+            place: None,
+            reminders: None,
+            skipped: Vec::new(),
+        }];
+        let agenda = Agenda { schedule: &s, plans: &plans };
+        let mut e = Engine::default();
+        assert!(e.check(day(13), t("16:49"), agenda, &[10]).is_empty());
+        let fires = e.check(day(13), t("16:50"), agenda, &[10]);
+        assert_eq!((fires.len(), fires[0].about, fires[0].minutes_to_start), (1, About::Plan(0), 10));
+        assert!(e.check(day(13), t("16:51"), agenda, &[10]).is_empty());
+        e.snooze(
+            moment(day(13), t("16:51")),
+            5,
+            Subject::Plan { name: "Gym".into(), date: day(13), start: t("17:00") },
+        );
+        assert_eq!(e.check(day(13), t("16:56"), agenda, &[10])[0].minutes_to_start, 4);
     }
 
     #[test]
@@ -206,5 +290,8 @@ mod tests {
         assert!(e.snoozed_events(at("20:04")).is_empty());
         assert_eq!(e.snoozed_events(at("20:05")), vec!["quiz".to_owned()]);
         assert!(e.snoozed_events(at("20:06")).is_empty());
+        e.snooze(at("20:00"), 5, Subject::Todo("coat".into()));
+        assert!(e.snoozed_events(at("20:05")).is_empty());
+        assert_eq!(e.snoozed_todos(at("20:05")), vec!["coat".to_owned()]);
     }
 }

@@ -122,10 +122,11 @@ export component DevPanel inherits VerticalLayout {
             clicked => { Dev.shift(m); }
         }
     }
-    for row in [0, 1, 2]: Tools {
+    for row in [0, 1, 2, 3]: Tools {
         for k in Theme.rtl ? [row * 2 + 1, row * 2] : [row * 2, row * 2 + 1]: ToolButton {
             text: k == 0 ? @tr("10 min before a class") : k == 1 ? @tr("A class starts") : k == 2 ? @tr("Past midnight")
-                : k == 3 ? @tr("Evening before an event") : k == 4 ? @tr("A holiday") : @tr("After the semester");
+                : k == 3 ? @tr("Evening before an event") : k == 4 ? @tr("A holiday") : k == 5 ? @tr("After the semester")
+                : k == 6 ? @tr("Before an online class") : @tr("Before a plan");
             clicked => { Dev.jump(k); }
         }
     }
@@ -140,18 +141,20 @@ export component DevPanel inherits VerticalLayout {
     Tools { ToolButton { text: @tr("Load the test schedule"); clicked => { Dev.load-schedule(); } } }
 
     Heading { text: @tr("Send a notification"); }
-    for row in [0, 1]: Tools {
-        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : (Theme.rtl ? [5, 4, 3] : [3, 4, 5]): ToolButton {
-            text: k == 0 ? @tr("Class") : k == 1 ? @tr("Alarm") : k == 2 ? @tr("Quiz tomorrow") : k == 3 ? @tr("Quiz in an hour") : k == 4 ? @tr("Several at once") : @tr("After Snooze");
+    for row in [0, 1, 2]: Tools {
+        for k in Theme.rtl ? [row * 3 + 2, row * 3 + 1, row * 3] : [row * 3, row * 3 + 1, row * 3 + 2]: ToolButton {
+            text: k == 0 ? @tr("Class") : k == 1 ? @tr("Alarm") : k == 2 ? @tr("Quiz tomorrow") : k == 3 ? @tr("Quiz in an hour") : k == 4 ? @tr("Several at once") : k == 5 ? @tr("After Snooze")
+                : k == 6 ? @tr("Plan") : k == 7 ? @tr("Online class") : @tr("Checklist");
             clicked => { Dev.send(k); }
         }
     }
 
     Heading { text: @tr("Play again"); }
-    for row in [0, 1, 2]: Tools {
-        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : row == 1 ? (Theme.rtl ? [4, 3] : [3, 4]) : (Theme.rtl ? [6, 5] : [5, 6]): ToolButton {
+    for row in [0, 1, 2, 3]: Tools {
+        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : Theme.rtl ? [row * 2 + 2, row * 2 + 1] : [row * 2 + 1, row * 2 + 2]: ToolButton {
             text: k == 0 ? @tr("Next message") : k == 1 ? @tr("Class starts") : k == 2 ? @tr("Class ends")
-                : k == 3 ? @tr("Last class (confetti)") : k == 4 ? @tr("Dates card") : k == 5 ? @tr("Language card") : @tr("Welcome tour");
+                : k == 3 ? @tr("Last class (confetti)") : k == 4 ? @tr("Dates card") : k == 5 ? @tr("Language card") : k == 6 ? @tr("Welcome tour")
+                : k == 7 ? @tr("Checklist done") : @tr("Asking for a link");
             clicked => { Dev.replay(k); }
         }
     }

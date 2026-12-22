@@ -203,13 +203,13 @@ export component FloatingCard inherits Rectangle {
 // "+" swatch after the presets.
 export global HueRing {
     in-out property <bool> open;
-    in-out property <bool> for-event;   // choosing for the event editor, not the course editor
+    in-out property <int> owner;   // who is choosing: 0 the course editor, 1 the event's, 2 the plan's
     in-out property <length> anchor-x;
     in-out property <length> anchor-y;
     in-out property <length> anchor-w;
     in-out property <length> anchor-h;
-    public function show(event: bool, x: length, y: length, w: length, h: length) {
-        for-event = event;
+    public function show(who: int, x: length, y: length, w: length, h: length) {
+        owner = who;
         anchor-x = x;
         anchor-y = y;
         anchor-w = w;
@@ -221,13 +221,13 @@ export global HueRing {
 // The emoji picker: a grid of the course emoji, plus "No emoji".
 export global EmojiPicker {
     in-out property <bool> open;
-    in-out property <bool> for-event;   // choosing for the event editor, not the course editor
+    in-out property <int> owner;   // who is choosing: 0 the course editor, 1 the event's, 2 the plan's
     in-out property <length> anchor-x;
     in-out property <length> anchor-y;
     in-out property <length> anchor-w;
     in-out property <length> anchor-h;
-    public function show(event: bool, x: length, y: length, w: length, h: length) {
-        for-event = event;
+    public function show(who: int, x: length, y: length, w: length, h: length) {
+        owner = who;
         anchor-x = x;
         anchor-y = y;
         anchor-w = w;

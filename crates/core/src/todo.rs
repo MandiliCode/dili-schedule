@@ -109,13 +109,21 @@ impl Todo {
         self.reminders.as_deref().unwrap_or(if self.is_weekly() { &WEEKLY } else { &USUAL })
     }
 
+    /// Names it in the list of reminders already sent, like [`crate::Event::key`]. `None`
+    /// without a deadline.
+    pub fn key(&self, schedule: &Schedule, now: DateTime) -> Option<String> {
+        let (date, time) = self.deadline(schedule, now)?;
+        let clock = time.map(|t| t.to_string()).unwrap_or_default();
+        Some(format!("Todo {} {} {date} {clock}", self.course.as_deref().unwrap_or(""), self.text))
+    }
+
     /// The keys of its reminders whose time has passed (see [`crate::Event::passed_keys`]).
     pub fn passed_keys(&self, schedule: &Schedule, now: DateTime) -> Vec<String> {
-        let Some((date, time)) = self.deadline(schedule, now) else { return Vec::new() };
-        let clock = time.map(|t| t.to_string()).unwrap_or_default();
-        let course = self.course.as_deref().unwrap_or("");
+        let (Some((date, time)), Some(key)) = (self.deadline(schedule, now), self.key(schedule, now)) else {
+            return Vec::new();
+        };
         let passed = self.leads().iter().filter(|lead| lead.moment_before(date, time).is_some_and(|m| m <= now));
-        passed.map(|lead| format!("Todo {course} {} {date} {clock} {lead}", self.text)).collect()
+        passed.map(|lead| format!("{key} {lead}")).collect()
     }
 }
 
@@ -282,7 +290,15 @@ mod tests {
                 hue: None,
                 emoji: None,
                 link: None,
-                meetings: vec![Meeting { days: vec![Tue], start: t("09:00"), end: t("09:50"), room: None, link: None }],
+                online: false,
+                meetings: vec![Meeting {
+                    days: vec![Tue],
+                    start: t("09:00"),
+                    end: t("09:50"),
+                    room: None,
+                    link: None,
+                    online: false,
+                }],
             }],
             ..Default::default()
         };

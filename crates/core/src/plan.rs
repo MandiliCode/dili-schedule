@@ -107,6 +107,68 @@ impl Plan {
     }
 }
 
+/// Moves one block of a plan (the one on `from`) to another date and/or time, for good: a
+/// weekly plan's weekday, or one of its chosen dates. Its other days stay where they are, so
+/// the plan can split in two; a part moved back joins the rest again. Returns false if nothing
+/// changed. The moved part stays at `index`.
+pub fn move_plan(plans: &mut Vec<Plan>, index: usize, from: Date, to: Date, start: TimeOfDay, end: TimeOfDay) -> bool {
+    let Some(plan) = plans.get(index).filter(|p| p.falls_on(from) && start != end) else { return false };
+    if from == to && (start, end) == (plan.start, plan.end) {
+        return false;
+    }
+    let (mut moved, mut rest) = (plan.clone(), plan.clone());
+    (moved.start, moved.end) = (start, end);
+    if plan.is_weekly() {
+        let (from, to) = (weekday_of(from), weekday_of(to));
+        rest.days.retain(|&d| d != from);
+        moved.days = vec![to];
+        // A date it's called off belongs to its old weekday.
+        moved.skipped.clear();
+        rest.skipped.retain(|&d| weekday_of(d) != from);
+    } else {
+        rest.dates.retain(|&d| d != from);
+        moved.dates = vec![to];
+    }
+    // Every part of the plan at the same time is one plan.
+    let same = |a: &Plan, b: &Plan| {
+        let bare = |p: &Plan| Plan { days: Vec::new(), dates: Vec::new(), skipped: Vec::new(), ..p.clone() };
+        a.is_weekly() == b.is_weekly() && bare(a) == bare(b)
+    };
+    let join = |into: &mut Plan, part: &Plan| {
+        into.days.extend(&part.days);
+        into.dates.extend(&part.dates);
+        into.skipped.extend(&part.skipped);
+    };
+    plans.remove(index);
+    let has_rest = rest.is_weekly() || !rest.dates.is_empty();
+    let mut others = std::mem::take(plans);
+    let mut at = index;
+    let mut i = 0;
+    others.retain(|p| {
+        let joins = same(p, &moved);
+        if joins {
+            join(&mut moved, p);
+            at -= usize::from(i < index);
+        }
+        i += 1;
+        !joins
+    });
+    if has_rest && same(&rest, &moved) {
+        join(&mut moved, &rest);
+    } else if has_rest {
+        others.insert(at, rest);
+    }
+    for list in [&mut moved.dates, &mut moved.skipped] {
+        list.sort();
+        list.dedup();
+    }
+    moved.days.sort();
+    moved.days.dedup();
+    others.insert(at, moved);
+    *plans = others;
+    true
+}
+
 /// What a [`Happening`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum What {
@@ -345,7 +407,8 @@ mod tests {
 
     /// CS 1 on Sunday and Tuesday, 9:00–9:50.
     fn schedule() -> Schedule {
-        let meeting = Meeting { days: vec![Sun, Tue], start: t("09:00"), end: t("09:50"), room: None, link: None };
+        let meeting =
+            Meeting { days: vec![Sun, Tue], start: t("09:00"), end: t("09:50"), room: None, link: None, online: false };
         Schedule {
             courses: vec![Course {
                 code: "CS 1".into(),
@@ -360,6 +423,7 @@ mod tests {
                 hue: None,
                 emoji: None,
                 link: None,
+                online: false,
                 meetings: vec![meeting],
             }],
             ..Default::default()
@@ -492,6 +556,33 @@ mod tests {
         assert_eq!(due(&plans, "23:50"), [DuePlan { plan: 1, date: on(14), lead: 30, minutes_to_start: 20 }]);
         plans[0].reminders = Some(vec![]);
         assert!(due(&plans, "16:55").is_empty());
+    }
+
+    #[test]
+    fn moving_a_plan_moves_only_that_day() {
+        let gym = plan("Gym", &[Sun, Thu], &[], "17:00", "18:00");
+        let mut plans = vec![plan("Work", &[Mon], &[], "16:00", "20:00"), gym.clone()];
+        // Sunday's to Monday an hour later: Thursday's stays.
+        assert!(move_plan(&mut plans, 1, on(13), on(14), t("18:00"), t("19:00")));
+        assert_eq!((plans[1].days.as_slice(), plans[1].start), ([Mon].as_slice(), t("18:00")));
+        assert_eq!((plans[2].days.as_slice(), plans[2].start), ([Thu].as_slice(), t("17:00")));
+        // Back again: one plan, as before.
+        assert!(move_plan(&mut plans, 1, on(14), on(13), t("17:00"), t("18:00")));
+        assert_eq!(plans, [plans[0].clone(), gym]);
+        // Nowhere, or a day it isn't on.
+        assert!(!move_plan(&mut plans, 1, on(13), on(13), t("17:00"), t("18:00")));
+        assert!(!move_plan(&mut plans, 1, on(14), on(13), t("17:00"), t("18:00")));
+    }
+
+    #[test]
+    fn moving_one_of_a_plans_dates() {
+        let mut plans = vec![plan("Outing", &[], &[on(18), on(25)], "20:00", "23:00")];
+        assert!(move_plan(&mut plans, 0, on(18), on(19), t("20:00"), t("23:00")));
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].dates, [on(19), on(25)]);
+        // Later only on the 25th: two plans, the moved one first.
+        assert!(move_plan(&mut plans, 0, on(25), on(25), t("21:00"), t("23:30")));
+        assert_eq!((plans[0].dates.as_slice(), plans[1].dates.as_slice()), ([on(25)].as_slice(), [on(19)].as_slice()));
     }
 
     #[test]

@@ -9,7 +9,8 @@ import { Icon, Icons, Caps } from "widgets.slint";
 export global TimePicker {
     in-out property <bool> open;
     in-out property <int> mode;      // 0 = a class time, 1 = minutes before class (reminder)
-    in-out property <int> row;       // class time being edited (mode 0)
+    // The class time being edited (mode 0); -2 an event's time, -3 a plan's, -4 the checklist's.
+    in-out property <int> row;
     in-out property <int> which;     // 0 = start, 1 = end (mode 0)
     in-out property <int> minutes;   // mode 0: minutes since midnight; mode 1: minutes before class
     // The chip it points at, in window coordinates.
@@ -48,6 +49,54 @@ export global TimePicker {
             changed-time(row, which, minutes);
         } else {
             minutes = clamp(value, 1, 24 * 60);
+        }
+    }
+}
+
+// A class's or a plan's start or end. Tap it to open the time picker.
+export component TimeChip inherits Rectangle {
+    in property <int> meeting-row;
+    in property <int> which;     // 0 = start, 1 = end
+    in property <string> text;
+    in property <int> minutes;   // -1 if it can't be read (or is empty)
+    in property <bool> invalid;
+    in property <bool> next-day;   // the end is on the next day: a "+1" beside it
+    property <bool> active: TimePicker.open && TimePicker.mode == 0 && TimePicker.row == meeting-row && TimePicker.which == which;
+    height: 40px;
+    horizontal-stretch: 1;
+    border-radius: 9px;
+    background: active ? Theme.surface : ta.has-hover ? Theme.field.mix(Theme.text, 0.96) : Theme.field;
+    border-width: active || invalid ? 1.5px : 1px;
+    border-color: invalid ? Theme.danger : active ? Theme.accent : Theme.line-strong;
+    animate border-color, background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: (which == 0 ? @tr("Starts") : @tr("Ends")) + " " + text;
+    Text {
+        text: root.text == "" ? "– – : – –" : root.text;
+        color: root.text == "" ? Theme.faint : Theme.text;
+        font-family: Theme.mono;
+        font-size: 14px;
+        font-weight: 500;
+    }
+    if root.next-day: Rectangle {
+        x: Theme.rtl ? 10px : parent.width - self.width - 10px;
+        width: plus-one.preferred-width + 8px;
+        height: 18px;
+        border-radius: 5px;
+        background: Theme.accent;
+        accessible-role: AccessibleRole.text;
+        accessible-label: @tr("Ends the next day");
+        plus-one := Text { text: "+" + App.format-number(1); color: Theme.on-accent; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            // An empty or unreadable time starts the picker at 8:00 (start) or 8:50 (end).
+            let start-at = root.minutes >= 0 ? root.minutes : root.which == 0 ? 8 * 60 : 8 * 60 + 50;
+            TimePicker.show-time(root.meeting-row, root.which, start-at, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+            if root.minutes < 0 {
+                TimePicker.set(start-at);
+            }
         }
     }
 }

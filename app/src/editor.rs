@@ -13,8 +13,10 @@ pub struct DraftMeeting {
     pub start: String,
     pub end: String,
     pub room: String,
-    /// This class time's own online link.
-    pub link: Option<String>,
+    /// This class time's own online link, as typed.
+    pub link: String,
+    /// Online every week.
+    pub online: bool,
 }
 
 impl DraftMeeting {
@@ -28,7 +30,8 @@ impl DraftMeeting {
             start: fmt.time(m.start.minutes().into()),
             end: fmt.time(m.end.minutes().into()),
             room: m.room.clone().unwrap_or_default(),
-            link: m.link.clone(),
+            link: m.link.clone().unwrap_or_default(),
+            online: m.online,
         }
     }
 
@@ -53,6 +56,9 @@ impl DraftMeeting {
                 (Some(s), Some(e)) => e != s,
                 _ => true,
             },
+            online: self.online,
+            link: self.link.as_str().into(),
+            link_ok: typed_link(&self.link).is_ok(),
             next_day: matches!((start, end), (Some(s), Some(e)) if e < s),
         }
     }
@@ -68,8 +74,17 @@ impl DraftMeeting {
             return Err(EditorProblem::EndBeforeStart);
         }
         let room = Some(self.room.trim().to_owned()).filter(|r| !r.is_empty());
-        Ok(Meeting { days, start, end, room, link: self.link.clone() })
+        let link = typed_link(&self.link)?;
+        Ok(Meeting { days, start, end, room, link, online: self.online })
     }
+}
+
+/// A link box: empty, a link ready to save, or something that isn't one.
+pub fn typed_link(text: &str) -> Result<Option<String>, EditorProblem> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    dili_core::clean_link(text).map(Some).ok_or(EditorProblem::BadLink)
 }
 
 /// The text fields of the form.
@@ -86,6 +101,9 @@ pub struct DraftFields {
     pub section: String,
     pub units: String,
     pub instructor: String,
+    /// An online course, and its link as typed.
+    pub online: bool,
+    pub link: String,
     /// 0 = the app's default, 1 = custom (`reminder_custom`), 2 = off.
     pub reminder_mode: i32,
     pub reminder_custom: String,
@@ -100,30 +118,18 @@ pub struct Draft {
     pub index: Option<usize>,
     /// The original name, so other languages' names are kept when one is edited.
     pub original_name: Option<LocalizedText>,
-    /// The course's online link.
-    pub link: Option<String>,
     pub meetings: Vec<DraftMeeting>,
 }
 
 impl Draft {
-    pub fn new_course(day: Option<Weekday>, start: Option<TimeOfDay>, fmt: &Format) -> Draft {
-        let mut m = DraftMeeting::default();
-        if let Some(day) = day {
-            m.days[day.index()] = true;
-        }
-        if let Some(start) = start {
-            m.start = fmt.time(start.minutes().into());
-            let end = (start.minutes() + 50) % (24 * 60);
-            m.end = fmt.time(end.into());
-        }
-        Draft { index: None, original_name: None, link: None, meetings: vec![m] }
+    pub fn new_course() -> Draft {
+        Draft { index: None, original_name: None, meetings: vec![DraftMeeting::default()] }
     }
 
     pub fn edit_course(index: usize, course: &Course, fmt: &Format) -> (Draft, DraftFields) {
         let draft = Draft {
             index: Some(index),
             original_name: Some(course.name.clone()),
-            link: course.link.clone(),
             meetings: course.meetings.iter().map(|m| DraftMeeting::from_meeting(m, fmt)).collect(),
         };
         let fields = DraftFields {
@@ -137,6 +143,8 @@ impl Draft {
             // No hours saved counts as 0 (the editor always shows a number).
             units: fmt.number(course.units.unwrap_or(0).into()),
             instructor: course.instructor.clone().unwrap_or_default(),
+            online: course.online,
+            link: course.link.clone().unwrap_or_default(),
             reminder_mode: match &course.reminders {
                 None => 0,
                 Some(leads) if leads.is_empty() => 2,
@@ -187,7 +195,8 @@ impl Draft {
                 None => CourseColor::ALL[f.color.min(CourseColor::ALL.len() - 1)],
             },
             crn: optional(&f.crn),
-            link: self.link.clone(),
+            link: typed_link(&f.link)?,
+            online: f.online,
             section: optional(&f.section),
             units,
             instructor: optional(&f.instructor),
@@ -209,6 +218,7 @@ impl Draft {
             color: CourseColor::Gray,
             crn: None,
             link: None,
+            online: false,
             section: None,
             units: None,
             instructor: None,
@@ -338,7 +348,7 @@ pub fn fingerprint(fields: &DraftFields, meetings: &[DraftMeeting]) -> String {
     names.sort();
     let custom = if fields.reminder_mode == 1 { fields.reminder_custom.trim() } else { "" };
     format!(
-        "{}|{}|{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
+        "{}|{}|{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
         fields.code.trim(),
         fields.name.trim(),
         if fields.hue.is_some() { 99 } else { fields.color },
@@ -348,6 +358,8 @@ pub fn fingerprint(fields: &DraftFields, meetings: &[DraftMeeting]) -> String {
         fields.section.trim(),
         course_hours(&fields.units),
         fields.instructor.trim(),
+        fields.online,
+        fields.link.trim(),
         fields.reminder_mode,
         custom,
         names,
@@ -441,7 +453,14 @@ mod tests {
     use Weekday::*;
 
     fn meeting(start: &str) -> DraftMeeting {
-        DraftMeeting { days: [false; 7], start: start.into(), end: String::new(), room: String::new(), link: None }
+        DraftMeeting {
+            days: [false; 7],
+            start: start.into(),
+            end: String::new(),
+            room: String::new(),
+            link: String::new(),
+            online: false,
+        }
     }
 
     #[test]
@@ -549,6 +568,12 @@ mod tests {
         fields.name = "New name".into();
         let saved = draft.build(&fields, "en", crate::view::WEEK_PRESETS[0]).unwrap();
         assert_eq!((&saved.link, &saved.meetings[0].link), (&course.link, &course.meetings[0].link));
+        // What isn't a link is pointed out; without https it's completed.
+        fields.link = "room 5".into();
+        assert_eq!(draft.build(&fields, "en", crate::view::WEEK_PRESETS[0]), Err(EditorProblem::BadLink));
+        fields.link = "teams.microsoft.com/l/1".into();
+        let saved = draft.build(&fields, "en", crate::view::WEEK_PRESETS[0]).unwrap();
+        assert_eq!(saved.link.as_deref(), Some("https://teams.microsoft.com/l/1"));
     }
 
     fn fields(code: &str, name: &str) -> DraftFields {
@@ -559,9 +584,48 @@ mod tests {
         vec![Sun, Mon, Tue, Wed, Thu]
     }
 
+    /// A new course with a class on that day, maybe from that time.
+    fn new_on(day: Option<Weekday>, start: Option<TimeOfDay>) -> Draft {
+        let mut d = Draft::new_course();
+        if let Some(day) = day {
+            d.meetings[0].days[day.index()] = true;
+        }
+        if let Some(start) = start {
+            d.meetings[0].start = fmt().time(start.minutes().into());
+            d.meetings[0].end = fmt().time((start.minutes() + 50).into());
+        }
+        d
+    }
+
+    #[test]
+    fn online_and_links() {
+        let mut d = new_on(Some(Mon), TimeOfDay::new(10, 0));
+        let mut f = fields("CS 1", "Intro");
+        f.link = " teams.microsoft.com/l/meetup-join/1 ".into();
+        let c = d.build(&f, "en", &week()).unwrap();
+        assert_eq!(c.link.as_deref(), Some("https://teams.microsoft.com/l/meetup-join/1"));
+        assert!(!c.online);
+        // One class time can be online with a link of its own.
+        d.meetings[0].online = true;
+        d.meetings[0].link = "https://zoom.us/j/5".into();
+        let c = d.build(&f, "en", &week()).unwrap();
+        assert!(c.meetings[0].online);
+        assert_eq!(c.meetings[0].link.as_deref(), Some("https://zoom.us/j/5"));
+        let (back, mut fields) = Draft::edit_course(0, &c, &fmt());
+        fields.name = "Intro".into();
+        assert_eq!((back.meetings[0].online, back.meetings[0].link.as_str()), (true, "https://zoom.us/j/5"));
+        assert_eq!(back.build(&fields, "en", &week()).unwrap(), c);
+        // Only web addresses.
+        d.meetings[0].link = "file:///C:/Windows/notepad.exe".into();
+        assert_eq!(d.build(&f, "en", &week()).unwrap_err(), EditorProblem::BadLink);
+        d.meetings[0].link.clear();
+        f.link = "my link".into();
+        assert_eq!(d.build(&f, "en", &week()).unwrap_err(), EditorProblem::BadLink);
+    }
+
     #[test]
     fn builds_a_new_course() {
-        let mut d = Draft::new_course(Some(Mon), Some(TimeOfDay::new(10, 0).unwrap()), &fmt());
+        let mut d = new_on(Some(Mon), Some(TimeOfDay::new(10, 0).unwrap()));
         assert_eq!((d.meetings[0].start.as_str(), d.meetings[0].end.as_str()), ("10:00 AM", "10:50 AM"));
         d.meetings[0].room = " Lab 2 ".into();
         let mut f = fields(" CS 1 ", "Intro");
@@ -576,12 +640,12 @@ mod tests {
 
     #[test]
     fn reports_the_first_problem() {
-        let d = Draft::new_course(None, None, &fmt());
+        let d = Draft::new_course();
         assert_eq!(d.build(&fields("", "x"), "en", &week()).unwrap_err(), EditorProblem::MissingCode);
         assert_eq!(d.build(&fields("A", " "), "en", &week()).unwrap_err(), EditorProblem::MissingName);
         assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::NoDays);
 
-        let mut d = Draft::new_course(Some(Sun), None, &fmt());
+        let mut d = new_on(Some(Sun), None);
         d.meetings[0].start = "9".into();
         d.meetings[0].end = "nine".into();
         assert_eq!(d.build(&fields("A", "B"), "en", &week()).unwrap_err(), EditorProblem::BadTime);
@@ -613,7 +677,7 @@ mod tests {
     #[test]
     fn finds_clashes_while_typing() {
         let schedule = crate::view::sample_for_week(&week());
-        let mut d = Draft::new_course(Some(Sun), Some(TimeOfDay::new(8, 30).unwrap()), &fmt());
+        let mut d = new_on(Some(Sun), Some(TimeOfDay::new(8, 30).unwrap()));
         let (other, day, _, count) = d.clashes(&schedule).unwrap();
         assert_eq!((schedule.courses[other].code.as_str(), day, count), ("CS 201", Sun, 2)); // CS 201 and MATH 202
         d.meetings[0].start = "17:00".into();
@@ -633,7 +697,7 @@ mod tests {
 
     #[test]
     fn reminder_choice_round_trips() {
-        let d = Draft::new_course(Some(Sun), Some(TimeOfDay::new(9, 0).unwrap()), &fmt());
+        let d = new_on(Some(Sun), Some(TimeOfDay::new(9, 0).unwrap()));
         let mut f = fields("A", "B");
         assert_eq!(d.build(&f, "en", &week()).unwrap().reminders, None);
         f.reminder_mode = 2;
@@ -669,7 +733,7 @@ mod tests {
 
     #[test]
     fn other_names_are_kept() {
-        let (mut d, mut f) = (Draft::new_course(Some(Mon), None, &fmt()), fields("CS 1", "Data Structures"));
+        let (mut d, mut f) = (new_on(Some(Mon), None), fields("CS 1", "Data Structures"));
         d.meetings[0].start = "10:00".into();
         d.meetings[0].end = "10:50".into();
         f.other_names = vec![("ar".into(), "هياكل".into()), ("id".into(), String::new())];

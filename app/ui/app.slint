@@ -13,17 +13,19 @@ import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem } from "state.slint";
+import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView } from "state.slint";
 import { TopBar, WarningBanner, DatesTip, EmptyState } from "parts.slint";
 import { MonthView } from "calendar.slint";
 import { EventEditor, EventEditorView, EventProblem } from "event.slint";
 import { DatePicker, DatePickerView, DateCell } from "dates.slint";
+import { PlanEditor, PlanEditorView, PlanProblem, PlanDate } from "plan.slint";
+import { ChecklistPage, TodoEditor, TodoProblem } from "checklist.slint";
 import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { ActionMenu, ActionMenuView } from "menu.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem } from "editor.slint";
+import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem, LinkDialog, LinkDialogView } from "editor.slint";
 import { HueRing, EmojiPicker } from "dialog.slint";
 import { Dev } from "devtools.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
@@ -36,7 +38,7 @@ import { Tween, Spring } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog }
 
 // The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
 // double-click it to go back to the default width.
@@ -151,6 +153,8 @@ export component AppWindow inherits Window {
             if event.modifiers.control && (event.text == "n" || event.text == "N") {
                 if App.calendar-open {
                     App.new-event();
+                } else if App.checklist-open {
+                    App.open-checklist(true);
                 } else {
                     App.new-course();
                 }
@@ -162,7 +166,7 @@ export component AppWindow inherits Window {
                     if !root.tab-cooling {
                         root.tab-cooling = true;
                         App.picked = -1;
-                        if App.calendar-open {
+                        if !App.timetable-open {
                             App.open-schedule();
                         } else if App.view-day {
                             App.open-week-view();
@@ -192,7 +196,7 @@ export component AppWindow inherits Window {
                         return accept;
                     }
                 }
-                if !App.calendar-open && App.show-day && (left || right) {
+                if App.timetable-open && App.show-day && (left || right) {
                     App.picked = -1;
                     App.step-day(right != Theme.rtl ? 1 : -1);
                     return accept;
@@ -245,12 +249,13 @@ export component AppWindow inherits Window {
             padding-right: 28px;
             spacing: 14px;
 
-            if !App.calendar-open: TopBar { }
+            if App.timetable-open: TopBar { }
             if App.warning != "": WarningBanner { }
-            if App.dates-tip && !App.calendar-open: DatesTip { }
+            if App.dates-tip && App.timetable-open: DatesTip { }
             if App.calendar-open: MonthView { vertical-stretch: 1; }
+            if App.checklist-open: ChecklistPage { vertical-stretch: 1; }
             // Week ↔ Day: the old view fades out while the new one fades in with a slight zoom.
-            if !App.calendar-open && App.courses.length > 0: views := Rectangle {
+            if App.timetable-open && App.courses.length > 0: views := Rectangle {
                 vertical-stretch: 1;
                 min-height: 260px;
                 property <bool> day: App.show-day;
@@ -276,7 +281,7 @@ export component AppWindow inherits Window {
                     transform-scale: views.day ? views.zoom : 1;
                 }
             }
-            if !App.calendar-open && App.courses.length == 0: EmptyState { vertical-stretch: 1; }
+            if App.timetable-open && App.courses.length == 0: EmptyState { vertical-stretch: 1; }
         }
 
         if Theme.rtl && root.docked-w > 0.5px: SidebarHandle {
@@ -357,6 +362,16 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
+    plan-editor := PlanEditorView {
+        width: root.width;
+        height: root.height;
+    }
+
+    LinkDialogView {
+        width: root.width;
+        height: root.height;
+    }
+
     semester-window := NameDialogView {
         width: root.width;
         height: root.height;
@@ -370,6 +385,10 @@ export component AppWindow inherits Window {
                 course-editor.focus-keys();
             } else if EventEditor.open {
                 event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
+            } else {
+                keys.focus();
             }
         }
     }
@@ -380,8 +399,12 @@ export component AppWindow inherits Window {
         closed => {
             if EventEditor.open {
                 event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
             } else if NameDialog.open {
                 semester-window.focus-keys();
+            } else {
+                keys.focus();
             }
         }
     }
@@ -394,6 +417,10 @@ export component AppWindow inherits Window {
                 course-editor.focus-keys();
             } else if EventEditor.open {
                 event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
+            } else {
+                keys.focus();
             }
         }
     }
@@ -406,6 +433,10 @@ export component AppWindow inherits Window {
                 course-editor.focus-keys();
             } else if EventEditor.open {
                 event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
+            } else {
+                keys.focus();
             }
         }
     }
@@ -416,9 +447,18 @@ export component AppWindow inherits Window {
     }
 
     // Give the keyboard back to the main window when a dialog closes.
-    property <bool> dialog-open: Editor.open || EventEditor.open || NameDialog.open || HideDialog.open;
+    property <bool> dialog-open: Editor.open || EventEditor.open || PlanEditor.open || LinkDialog.open || NameDialog.open || HideDialog.open;
     changed dialog-open => {
         if !dialog-open {
+            keys.focus();
+        }
+    }
+    // The checklist's text box gives the keyboard back; so does leaving the page.
+    property <int> focus-window: App.focus-window;
+    changed focus-window => { keys.focus(); }
+    property <bool> on-timetable: App.timetable-open;
+    changed on-timetable => {
+        if on-timetable {
             keys.focus();
         }
     }

@@ -132,8 +132,8 @@ export component TopBar inherits HorizontalLayout {
         + (other-week ? which-week : on-today || !has-slot ? App.today-date : App.window[App.day-slot].date);
     property <string> weekday: other-week ? App.week-range : on-today || !has-slot ? Days.long(App.today-weekday) : Days.long(App.window[App.day-slot].weekday);
     // Only while classes are left; "done for today" is in the Now card.
-    property <string> summary: !on-today || App.today-left == 0 ? ""
-        : @tr("{n} class left today" | "{n} classes left today" % App.today-left)
+    property <string> summary: !on-today || App.today-left + App.today-plans == 0 ? ""
+        : Words.left-today(App.today-left, App.today-plans)
             + "  ·  " + @tr("free after {}", App.today-free);
     property <bool> can-back: App.day-slot > 0;
     property <bool> can-forward: App.day-slot < App.window.length - 1;

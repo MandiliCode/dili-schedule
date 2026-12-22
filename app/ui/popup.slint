@@ -2,9 +2,9 @@
 // and floats over the schedule without moving it.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words, CourseView, BlockView } from "state.slint";
+import { App, Days, Words, CourseView, BlockView, MeetingView } from "state.slint";
 import { Emoji } from "emoji.slint";
-import { Icon, Icons, Button, Caps, Mono, Spring } from "widgets.slint";
+import { Icon, Icons, Button, Toggle, Label, Caps, Mono, Spring } from "widgets.slint";
 import { ActionMenu } from "menu.slint";
 
 component CloseButton inherits Rectangle {
@@ -46,7 +46,8 @@ component DetailPair inherits HorizontalLayout {
 // "Cancel this class" (this week only), or "Bring it back": the card closes, a message confirms.
 component CancelButton inherits Rectangle {
     in property <BlockView> b;
-    property <string> label: b.cancelled ? @tr("Bring this class back") : @tr("Cancel this class");
+    property <string> label: b.plan ? (b.cancelled ? @tr("Bring this plan back") : @tr("Cancel this week"))
+        : b.cancelled ? @tr("Bring this class back") : @tr("Cancel this class");
     height: 40px;
     border-radius: 9px;
     border-width: 1px;
@@ -59,10 +60,10 @@ component CancelButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             let course = root.b.course;
-            let column = root.b.column;
+            let day = root.b.offset;
             let start = root.b.start;
             App.picked = -1;
-            App.toggle-cancel(course, column, start);
+            App.toggle-cancel(course, day, start);
         }
     }
 }
@@ -81,6 +82,7 @@ component WeekChip inherits Rectangle {
     accessible-label: Days.long(App.week[b.column]) + " " + b.time;
     chip-row := HorizontalLayout {
         x: 7px;
+        width: self.preferred-width;
         height: parent.height;
         spacing: 5px;
         Text {
@@ -107,7 +109,7 @@ component WeekChip inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.toggle-cancel(root.b.course, root.b.column, root.b.start); }
+        clicked => { App.toggle-cancel(root.b.course, root.b.offset, root.b.start); }
     }
 }
 
@@ -191,9 +193,49 @@ component EmojiToy inherits Rectangle {
     }
 }
 
+// "Join on Teams": opens the class's link.
+component JoinButton inherits Rectangle {
+    in property <string> platform;
+    callback clicked();
+    height: 42px;
+    border-radius: 9px;
+    background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.92) : Theme.accent;
+    accessible-role: button;
+    accessible-label: Words.join-label(platform);
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.video; color: Theme.on-accent; width: 17px; height: 17px; stroke-width: 2px; } }
+        Text { text: Words.join-label(root.platform); color: Theme.on-accent; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.video; color: Theme.on-accent; width: 17px; height: 17px; stroke-width: 2px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// An in-person course's class: online this week or not. Without a link yet, a way to add it.
+component OnlineRow inherits Rectangle {
+    in property <BlockView> b;
+    height: 40px;
+    border-radius: 9px;
+    background: Theme.surface-2;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 9px;
+        if Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.b.online; toggled(on) => { App.toggle-online(root.b.course, root.b.offset, root.b.start); } } }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.video; color: Theme.text-2; width: 16px; height: 16px; } }
+        Label { text: @tr("Online this week"); font-size: 13px; font-weight: 500; horizontal-stretch: 1; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.video; color: Theme.text-2; width: 16px; height: 16px; } }
+        if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: root.b.online; toggled(on) => { App.toggle-online(root.b.course, root.b.offset, root.b.start); } } }
+    }
+}
+
 // The rest of what can be done with it: the same menu as a right-click.
 component MoreButton inherits Button {
-    primary: true;
     height: 40px;
     font-size: 13px;
     side-padding: 14px;
@@ -226,8 +268,13 @@ export component CoursePopup inherits Rectangle {
     // Opened by tapping a class block (of this course), not from a list.
     property <bool> from-block: !App.look-only && App.picked-block >= 0 && App.picked-block < App.blocks.length
         && App.blocks[App.picked-block].course == shown-course && !App.blocks[App.picked-block].hidden;
+    // The class it was opened from, which Join joins; otherwise the course's own link does.
+    property <bool> on-block: App.picked-block >= 0 && App.picked-block < App.blocks.length && App.blocks[App.picked-block].course == shown-course;
+    property <bool> can-join: on-block ? App.blocks[App.picked-block].link && !App.blocks[App.picked-block].cancelled
+        : root.course.some-online && root.course.link;
     // How many of this course's classes are on the timetable this week.
     property <int> week-count: App.courses[shown-course].hidden ? 0 : App.courses[shown-course].classes;
+    property <string> plan-kind: root.course.weekly ? @tr("Every week") : @tr("Plan");
     // "SUN TUE THU" (already in reading order for Arabic).
     pure function day-list(days: [int]) -> string {
         let n = days.length;
@@ -300,10 +347,12 @@ export component CoursePopup inherits Rectangle {
                 spacing: 9px;
                 if Theme.rtl: CloseButton { }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
+                if Theme.rtl && root.course.plan: Caps { text: Words.caps(root.plan-kind); }
+                if Theme.rtl && !root.course.plan: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
                 VerticalLayout { alignment: center; Rectangle { width: 12px; height: 12px; border-radius: 4px; background: Theme.dot(root.course.color); } }
                 if root.course.emoji >= 0: VerticalLayout { alignment: center; EmojiToy { emoji: root.course.emoji; } }
-                if !Theme.rtl: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
+                if !Theme.rtl && !root.course.plan: Mono { text: root.course.code; color: Theme.ink(root.course.color); font-size: 12.5px; font-weight: 600; }
+                if !Theme.rtl && root.course.plan: Caps { text: Words.caps(root.plan-kind); }
                 if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if !Theme.rtl: CloseButton { }
             }
@@ -316,6 +365,15 @@ export component CoursePopup inherits Rectangle {
                 letter-spacing: Theme.rtl ? 0px : -0.4px;
                 wrap: word-wrap;
                 horizontal-alignment: Theme.rtl ? right : left;
+            }
+
+            // A plan's place.
+            if root.course.room != "": HorizontalLayout {
+                alignment: Theme.rtl ? end : start;
+                spacing: 6px;
+                if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
+                Text { text: root.course.room; color: Theme.text-2; font-size: 13.5px; overflow: elide; max-width: 270px; }
+                if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
             }
 
             // Instructor, units, CRN, section (only the ones filled in).
@@ -334,7 +392,7 @@ export component CoursePopup inherits Rectangle {
                     HorizontalLayout {
                         height: 42px;
                         spacing: 10px;
-                        if Theme.rtl: Text { text: m.room; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                        if Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
                         if Theme.rtl: Rectangle { horizontal-stretch: 1; }
                         if Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
                         VerticalLayout {
@@ -354,7 +412,7 @@ export component CoursePopup inherits Rectangle {
                         }
                         if !Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
                         if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                        if !Theme.rtl: Text { text: m.room; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                        if !Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
                     }
                     if i < root.course.meetings.length - 1: Rectangle { height: 1px; background: Theme.line; }
                 }
@@ -377,11 +435,20 @@ export component CoursePopup inherits Rectangle {
                 }
             }
 
+            if root.from-block && !root.course.plan && !root.course.online && !App.blocks[App.picked-block].cancelled: OnlineRow { b: App.blocks[App.picked-block]; }
+            if root.can-join: JoinButton {
+                platform: root.on-block ? App.blocks[App.picked-block].platform : root.course.platform;
+                clicked => {
+                    App.join(root.shown-course, root.on-block ? App.blocks[App.picked-block].meeting : -1);
+                    App.picked = -1;
+                }
+            }
+
             HorizontalLayout {
                 spacing: 8px;
-                if Theme.rtl: MoreButton { }
-                if root.from-block: CancelButton { horizontal-stretch: 1; b: App.blocks[App.picked-block]; }
-                if !Theme.rtl: MoreButton { }
+                if Theme.rtl: MoreButton { primary: !root.can-join; }
+                if root.from-block && App.blocks[App.picked-block].weekly: CancelButton { horizontal-stretch: 1; b: App.blocks[App.picked-block]; }
+                if !Theme.rtl: MoreButton { primary: !root.can-join; }
             }
         }
     }
