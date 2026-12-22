@@ -6,6 +6,9 @@ msgstr ""
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
+msgid "Add event"
+msgstr "‏أضف موعد"
+
 msgid "Next month"
 msgstr "‏الشهر الجاي"
 
@@ -38,9 +41,6 @@ msgstr "‏يوم فاضي! جدولك فاضي."
 
 msgid "Open in the timetable"
 msgstr "‏افتحه في الجدول"
-
-msgid "Add event"
-msgstr "‏أضف موعد"
 
 msgid "{} just started. You've got this!"
 msgstr "‏{} بدأت. قدها وقدود!"
@@ -86,6 +86,120 @@ msgstr "‏اختر تاريخ"
 
 msgid "Clear the date"
 msgstr "‏امسح التاريخ"
+
+msgid "Yes, that's the version. Well spotted."
+msgstr "‏إيه، هذا رقم الإصدار. ما شاء الله عليك."
+
+msgid "Still the version. It didn't change."
+msgstr "‏لسا نفس الإصدار. ما تغيّر شي."
+
+msgid "Is your finger okay?"
+msgstr "‏إصبعك بخير؟"
+
+msgid "There's nothing here. Really. Go study."
+msgstr "‏ما فيه شي هنا. والله. رح ذاكر."
+
+msgid "Stop it, I'm ticklish."
+msgstr "‏خلاص، أتدغدغ!"
+
+msgid "FINE. One more and I'm telling the developer."
+msgstr "‏طيب! ضغطة ثانية وأعلّم المطوّر عليك."
+
+msgid "Okay okay, you win. Dev options are open. Act natural."
+msgstr "‏خلاص خلاص، فزت. خيارات المطوّر انفتحت. خلك طبيعي."
+
+msgid "You're already in. Stop showing off."
+msgstr "‏أنت داخل من أول. بلا استعراض."
+
+msgid "Test mode"
+msgstr "‏وضع التجربة"
+
+msgid "Everything below happens on a copy. Turn it off and your real schedule and settings are back, untouched."
+msgstr "‏كل اللي تحت يصير على نسخة. طفّه ويرجع جدولك وإعداداتك الحقيقية زي ما هي."
+
+msgid "Pretend it's…"
+msgstr "‏تخيّل إن الوقت…"
+
+msgid "Time moves"
+msgstr "‏الوقت يمشي"
+
+msgid "day"
+msgstr "‏يوم"
+
+msgid "h"
+msgstr "‏س"
+
+msgid "10 min before a class"
+msgstr "‏قبل محاضرة بـ 10 دقايق"
+
+msgid "A class starts"
+msgstr "‏محاضرة تبدأ"
+
+msgid "Past midnight"
+msgstr "‏بعد نص الليل"
+
+msgid "Evening before an event"
+msgstr "‏ليلة موعد"
+
+msgid "A holiday"
+msgstr "‏إجازة"
+
+msgid "After the semester"
+msgstr "‏بعد نهاية الفصل"
+
+msgid "There's nothing like that ahead. Load the test schedule first."
+msgstr "‏ما فيه شي زي كذا قدام. حمّل جدول التجربة أول."
+
+msgid "Schedule"
+msgstr "‏الجدول"
+
+msgid "Load the test schedule"
+msgstr "‏حمّل جدول التجربة"
+
+msgid "Send a notification"
+msgstr "‏أرسل إشعار"
+
+msgid "Class"
+msgstr "‏محاضرة"
+
+msgid "Alarm"
+msgstr "‏منبّه"
+
+msgid "Quiz tomorrow"
+msgstr "‏كويز بكرة"
+
+msgid "Quiz in an hour"
+msgstr "‏كويز بعد ساعة"
+
+msgid "Several at once"
+msgstr "‏كم واحد مع بعض"
+
+msgid "Play again"
+msgstr "‏شغّلها من جديد"
+
+msgid "Next message"
+msgstr "‏الرسالة التالية"
+
+msgid "Class starts"
+msgstr "‏بداية محاضرة"
+
+msgid "Class ends"
+msgstr "‏نهاية محاضرة"
+
+msgid "Last class (confetti)"
+msgstr "‏آخر محاضرة (قصاصات)"
+
+msgid "Dates card"
+msgstr "‏بطاقة التواريخ"
+
+msgid "Language card"
+msgstr "‏بطاقة اللغة"
+
+msgid "Welcome tour"
+msgstr "‏جولة الترحيب"
+
+msgid "Lock dev options again"
+msgstr "‏اقفل خيارات المطوّر"
 
 msgid "Close"
 msgstr "‏إغلاق"
@@ -234,11 +348,11 @@ msgstr "‏محاضرة الساعة {}؟ مين اللي رتبها، مصاص 
 msgid "{}? Bring a pillow, just in case."
 msgstr "‏الساعة {}؟ خذ معك مخدة احتياط."
 
-msgid "A class at {}… the owls are proud of you."
-msgstr "‏محاضرة الساعة {}… البوم فخورين فيك."
+msgid "A class at {}? Is this a class or a late night out?"
+msgstr "‏محاضرة الساعة {}؟ هذي محاضرة ولا سهرة؟"
 
-msgid "{}? That's coffee o'clock, not class o'clock."
-msgstr "‏الساعة {}؟ هذا وقت القهوة مو وقت المحاضرات."
+msgid "A class at {}? Sleepover at the teacher's?"
+msgstr "‏محاضرة الساعة {}؟ بتناموا مع الدكتور؟"
 
 msgid "Overlaps with {} on {} at {}"
 msgstr "‏تتعارض مع {} يوم {} الساعة {}"
@@ -345,6 +459,9 @@ msgstr "‏اختر أي لون"
 msgid "Colour {}"
 msgstr "‏اللون {}"
 
+msgid "Event"
+msgstr "‏موعد"
+
 msgid "Your course"
 msgstr "‏مادتك"
 
@@ -377,6 +494,15 @@ msgstr "‏الفصل كامل بمواده؟ لو غيّرت رأيك، الت�
 
 msgid "Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case."
 msgstr "‏مع السلامة يا {}؟ المواد بعد بتمشي معه. التراجع موجود بعدها، احتياط."
+
+msgid "Its class times, quizzes and exams go with it. You can still undo right after."
+msgstr "‏محاضراتها وكويزاتها واختباراتها بتروح معها. وتقدر تتراجع بعدها على طول."
+
+msgid "Breaking up with {}? No hard feelings, and undo is right there."
+msgstr "‏بتنفصل عن {}؟ بدون زعل، وزر التراجع موجود."
+
+msgid "{} off the schedule, just like that? Wish it were this easy at the registrar."
+msgstr "‏{} برا الجدول بهالبساطة؟ يا ليت القبول والتسجيل كذا سهل."
 
 msgid "Your current courses will be replaced by the sample schedule. You can undo right after."
 msgstr "‏موادك الحالية بتتبدل بالجدول التجريبي. وتقدر تتراجع على طول بعدها."
@@ -570,6 +696,12 @@ msgstr "‏تعديل الموعد"
 msgid "e.g. Eid break"
 msgstr "‏مثلاً: إجازة العيد"
 
+msgid "e.g. Project presentation"
+msgstr "‏مثلًا: عرض المشروع"
+
+msgid "Course (optional)"
+msgstr "‏المادة (اختياري)"
+
 msgid "Course"
 msgstr "‏المادة"
 
@@ -582,17 +714,23 @@ msgstr "‏أول يوم"
 msgid "Last day"
 msgstr "‏آخر يوم"
 
+msgid "Due date"
+msgstr "‏تاريخ التسليم"
+
 msgid "Date"
 msgstr "‏التاريخ"
 
 msgid "Room"
 msgstr "‏القاعة"
 
+msgid "Due at"
+msgstr "‏وقت التسليم"
+
 msgid "Time · during your class"
 msgstr "‏الوقت · في وقت محاضرتك"
 
 msgid "Not known yet"
-msgstr "‏ما ينعرف للحين"
+msgstr "‏لسا معرف"
 
 msgid "Remind me (days before: at 8 in the evening)"
 msgstr "‏ذكّرني (تذكير الأيام يجيك الساعة 8 مساءً)"
@@ -602,6 +740,15 @@ msgstr "‏محاضرات هالأيام تختفي، وتنبيهاتها تس�
 
 msgid "Pick the course it's for."
 msgstr "‏اختر المادة أول."
+
+msgid "That moment is already gone. My time machine is at the workshop."
+msgstr "‏هالوقت راح خلاص. آلة الزمن حقتي في الورشة."
+
+msgid "You can't plan the past. Trust me, I tried."
+msgstr "‏ما تقدر تخطط للماضي. صدقني، جربت."
+
+msgid "That already happened. Pick a time that's still ahead."
+msgstr "‏هذا صار وانتهى. اختر وقت لسا ما جا."
 
 msgid "Learning a new language… be right back!"
 msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
@@ -617,9 +764,6 @@ msgstr "‏اصبر شوي، جدولك قاعد يغيّر لبسه…"
 
 msgid "Almost there… stretching the letters."
 msgstr "‏قرّبنا… بس نمطّط الحروف شوي."
-
-msgid "Schedule"
-msgstr "‏الجدول"
 
 msgid "Calendar"
 msgstr "‏التقويم"
@@ -640,7 +784,7 @@ msgid "Settings"
 msgstr "‏الإعدادات"
 
 msgid "Back to this week"
-msgstr "‏ارجع لهالأسبوع"
+msgstr "‏ارجع للحاضر"
 
 msgid "Next week"
 msgstr "‏الأسبوع الجاي"
@@ -837,9 +981,6 @@ msgstr "‏النوع"
 msgid "Notification"
 msgstr "‏إشعار"
 
-msgid "Alarm"
-msgstr "‏منبّه"
-
 msgid "A pop-up with a short sound."
 msgstr "‏إشعار صغير مع صوت قصير."
 
@@ -974,6 +1115,9 @@ msgstr "‏الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Ara
 
 msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
 msgstr "‏الإيموجي: Fluent Emoji من Microsoft (رخصة MIT)"
+
+msgid "DEV OPTIONS"
+msgstr "‏خيارات المطوّر"
 
 msgid "Week"
 msgstr "‏أسبوع"
@@ -1140,6 +1284,9 @@ msgstr "‏اختبار نهائي"
 msgid "Holiday"
 msgstr "‏إجازة"
 
+msgid "Assignment"
+msgstr "‏واجب"
+
 msgid "quiz"
 msgstr "‏كويز"
 
@@ -1148,6 +1295,12 @@ msgstr "‏اختبار نصفي"
 
 msgid "final"
 msgstr "‏اختبار نهائي"
+
+msgid "assignment"
+msgstr "‏واجب"
+
+msgid "event"
+msgstr "‏موعد"
 
 msgid "{} today"
 msgstr "‏{} اليوم"
@@ -1242,6 +1395,12 @@ msgstr "‏{} بكرة. نام بدري الليلة!"
 msgid "Tomorrow: {}. You know this stuff."
 msgstr "‏بكرة {}. وأنت فاهم المادة."
 
+msgid "{} in two days. Start early, thank yourself later."
+msgstr "‏{} بعد يومين. ابدأ بدري وبتشكر نفسك."
+
+msgid "{} in two days. The books are looking at you."
+msgstr "‏{} بعد يومين. الكتب تناظرك."
+
 msgid "{} in {} days. Start early, thank yourself later."
 msgstr "‏{} بعد {} أيام. ابدأ بدري وبتشكر نفسك."
 
@@ -1265,6 +1424,9 @@ msgstr "‏انتبه: {} بعد {} دقيقة"
 
 msgid "{} in {} min. Time to get going!"
 msgstr "‏{} بعد {} دقيقة. يلا تحرّك!"
+
+msgid "{} things are coming up"
+msgstr "‏عندك {} أشياء قريبة"
 
 msgid "Snooze {} min"
 msgstr "‏أجّل {} دقيقة"

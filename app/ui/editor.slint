@@ -5,7 +5,8 @@ import { App, Days, Words, ToastKind, LeadView } from "state.slint";
 import { TimePicker } from "picker.slint";
 import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
-import { Notice, Dialog, DialogHeader, SaveButton, FloatingCard } from "dialog.slint";
+import { Notice, Dialog, DialogHeader, SaveButton, FloatingCard, HueRing, EmojiPicker } from "dialog.slint";
+import { EventEditor } from "event.slint";
 import { DateField, DatePicker } from "dates.slint";
 
 export struct MeetingDraft {
@@ -121,9 +122,9 @@ export global NameDialog {
     }
 }
 
-// "Are you sure?" before something big: deleting a semester, replacing or clearing the
+// "Are you sure?" before something big: deleting a semester or a course, replacing or clearing the
 // schedule from the welcome tour, or saving a course with 0 credit hours.
-export enum ConfirmKind { none, delete-semester, load-sample, clear, zero-hours, unsaved }
+export enum ConfirmKind { none, delete-semester, delete-course, load-sample, clear, zero-hours, unsaved }
 
 export global Confirm {
     in-out property <bool> open;
@@ -137,6 +138,7 @@ export global Confirm {
         subject = about;
         index = i;
         variant = App.phrase(what == ConfirmKind.delete-semester ? "confirm-semester"
+            : what == ConfirmKind.delete-course ? "confirm-course"
             : what == ConfirmKind.load-sample ? "confirm-sample"
             : what == ConfirmKind.clear ? "confirm-clear"
             : what == ConfirmKind.unsaved ? "confirm-unsaved"
@@ -147,6 +149,13 @@ export global Confirm {
         open = false;
         if kind == ConfirmKind.delete-semester {
             App.delete-semester(index);
+        } else if kind == ConfirmKind.delete-course {
+            // From the editor, or from the course's card.
+            if Editor.open {
+                Editor.delete();
+            } else {
+                App.delete-course(index);
+            }
         } else if kind == ConfirmKind.load-sample {
             App.finish-welcome(1);
         } else if kind == ConfirmKind.clear {
@@ -554,7 +563,7 @@ component EmojiField inherits VerticalLayout {
         if Editor.emoji < 0: Icon { commands: "M12 6V18 M6 12H18"; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
         ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { EmojiPicker.show(btn.absolute-position.x, btn.absolute-position.y, btn.width, btn.height); }
+            clicked => { EmojiPicker.show(false, btn.absolute-position.x, btn.absolute-position.y, btn.width, btn.height); }
         }
     }
 }
@@ -749,7 +758,7 @@ export component CourseEditor inherits Dialog {
                             Editor.color = i;
                             Editor.field-changed();
                         }
-                        custom-clicked(x, y, w, h) => { HueRing.show(x, y, w, h); }
+                        custom-clicked(x, y, w, h) => { HueRing.show(false, x, y, w, h); }
                     }
                 }
                 if !Theme.rtl: EmojiField { }
@@ -861,8 +870,8 @@ export component CourseEditor inherits Dialog {
                    @tr("{} hours… hope the teacher is nice.", a)][Math.mod(v, 4)]
                 : [@tr("Class at {}? Who planned this, a vampire?", a),
                    @tr("{}? Bring a pillow, just in case.", a),
-                   @tr("A class at {}… the owls are proud of you.", a),
-                   @tr("{}? That's coffee o'clock, not class o'clock.", a)][Math.mod(v, 4)];
+                   @tr("A class at {}? Is this a class or a late night out?", a),
+                   @tr("A class at {}? Sleepover at the teacher's?", a)][Math.mod(v, 4)];
         }
         if Editor.clash-count > 0: Notice {
             warning: true;
@@ -893,9 +902,9 @@ export component CourseEditor inherits Dialog {
             spacing: 8px;
             if Theme.rtl: SaveButton { clicked => { Editor.save(); } }
             if Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { Editor.cancel(); } }
-            if !Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Editor.delete(); } }
+            if !Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits, -1); } }
             Rectangle { horizontal-stretch: 1; }
-            if Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Editor.delete(); } }
+            if Theme.rtl && !Editor.is-new: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits, -1); } }
             if !Theme.rtl: Button { text: @tr("Cancel"); height: 38px; font-size: 13px; clicked => { Editor.cancel(); } }
             if !Theme.rtl: SaveButton { clicked => { Editor.save(); } }
         }
@@ -1040,23 +1049,6 @@ export component HideDialogView inherits Dialog {
     }
 }
 
-// The colour ring: 36 hues around a preview of the course's block. Opens from the
-// "+" swatch after the presets.
-export global HueRing {
-    in-out property <bool> open;
-    in-out property <length> anchor-x;
-    in-out property <length> anchor-y;
-    in-out property <length> anchor-w;
-    in-out property <length> anchor-h;
-    public function show(x: length, y: length, w: length, h: length) {
-        anchor-x = x;
-        anchor-y = y;
-        anchor-w = w;
-        anchor-h = h;
-        open = true;
-    }
-}
-
 export component HueRingView inherits FloatingCard {
     callback closed();   // give the keyboard back to the editor
     open: HueRing.open;
@@ -1076,7 +1068,10 @@ export component HueRingView inherits FloatingCard {
         }
     }
     // The hue the ring shows as picked (rounded to its 10° steps).
-    property <int> picked: Editor.hue < 0 ? -1 : Math.mod(round(Editor.hue / 10), 36);
+    property <bool> own: HueRing.for-event;
+    property <int> hue: own ? EventEditor.hue : Editor.hue;
+    property <int> shown-color: hue >= 0 ? 9 : own ? EventEditor.color : Editor.color;
+    property <int> picked: hue < 0 ? -1 : Math.mod(round(hue / 10), 36);
     property <length> radius: 104px;
     property <length> cx: 134px;
     property <length> cy: 128px;
@@ -1104,7 +1099,13 @@ export component HueRingView inherits FloatingCard {
         accessible-label: @tr("Colour {}", k + 1);
         TouchArea {
             mouse-cursor: pointer;
-            clicked => { Editor.pick-hue(k * 10); }
+            clicked => {
+                if root.own {
+                    EventEditor.pick-hue(k * 10);
+                } else {
+                    Editor.pick-hue(k * 10);
+                }
+            }
         }
     }
     // In the middle: how the course's block will look.
@@ -1114,16 +1115,16 @@ export component HueRingView inherits FloatingCard {
         x: root.cx - self.width / 2;
         y: root.cy - self.height / 2 + 14px;
         border-radius: 8px;
-        background: Theme.fill(Editor.hue >= 0 ? 9 : Editor.color);
+        background: Theme.fill(root.shown-color);
         animate background { duration: Theme.fast; }
         VerticalLayout {
             padding: 9px;
             spacing: 2px;
             alignment: start;
             Text {
-                text: Editor.code-letters == "" && Editor.code-digits == "" && Editor.code == "" ? "CS 201"
+                text: root.own ? "" : Editor.code-letters == "" && Editor.code-digits == "" && Editor.code == "" ? "CS 201"
                     : Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits;
-                color: Theme.ink(Editor.hue >= 0 ? 9 : Editor.color);
+                color: Theme.ink(root.shown-color);
                 font-family: Theme.mono;
                 font-size: 11px;
                 font-weight: 600;
@@ -1131,8 +1132,8 @@ export component HueRingView inherits FloatingCard {
                 horizontal-alignment: Theme.rtl ? right : left;
             }
             Text {
-                text: Editor.name == "" ? @tr("Your course") : Editor.name;
-                color: Theme.ink(Editor.hue >= 0 ? 9 : Editor.color);
+                text: root.own ? (EventEditor.title == "" ? @tr("Event") : EventEditor.title) : Editor.name == "" ? @tr("Your course") : Editor.name;
+                color: Theme.ink(root.shown-color);
                 font-size: 12px;
                 font-weight: 600;
                 overflow: elide;
@@ -1149,22 +1150,6 @@ export component HueRingView inherits FloatingCard {
         font-size: 13px;
         text: @tr("Done");
         clicked => { HueRing.open = false; }
-    }
-}
-
-// The emoji picker: a grid of the course emoji, plus "No emoji".
-export global EmojiPicker {
-    in-out property <bool> open;
-    in-out property <length> anchor-x;
-    in-out property <length> anchor-y;
-    in-out property <length> anchor-w;
-    in-out property <length> anchor-h;
-    public function show(x: length, y: length, w: length, h: length) {
-        anchor-x = x;
-        anchor-y = y;
-        anchor-w = w;
-        anchor-h = h;
-        open = true;
     }
 }
 
@@ -1189,6 +1174,17 @@ export component EmojiPickerView inherits FloatingCard {
         }
     }
 
+    property <int> chosen: EmojiPicker.for-event ? EventEditor.emoji : Editor.emoji;
+    function choose(i: int) {
+        if EmojiPicker.for-event {
+            EventEditor.emoji = i;
+        } else {
+            Editor.emoji = i;
+            Editor.field-changed();
+        }
+        EmojiPicker.open = false;
+    }
+
     // "No emoji" on top.
     Rectangle {
         x: 12px;
@@ -1196,16 +1192,14 @@ export component EmojiPickerView inherits FloatingCard {
         width: root.card-w - 24px;
         height: 32px;
         border-radius: 8px;
-        background: Editor.emoji < 0 ? Theme.accent-fill : none-ta.has-hover ? Theme.hover : transparent;
-        border-width: Editor.emoji < 0 ? 1.5px : 0px;
+        background: root.chosen < 0 ? Theme.accent-fill : none-ta.has-hover ? Theme.hover : transparent;
+        border-width: root.chosen < 0 ? 1.5px : 0px;
         border-color: Theme.accent;
         Text { text: @tr("No emoji"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; }
         none-ta := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                Editor.emoji = -1;
-                EmojiPicker.open = false;
-                Editor.field-changed();
+                root.choose(-1);
             }
         }
     }
@@ -1217,8 +1211,8 @@ export component EmojiPickerView inherits FloatingCard {
         width: root.cell - 2px;
         height: root.cell - 2px;
         border-radius: 8px;
-        background: Editor.emoji == i ? Theme.accent-fill : ta.has-hover ? Theme.hover : transparent;
-        border-width: Editor.emoji == i ? 1.5px : 0px;
+        background: root.chosen == i ? Theme.accent-fill : ta.has-hover ? Theme.hover : transparent;
+        border-width: root.chosen == i ? 1.5px : 0px;
         border-color: Theme.accent;
         // One fixed size: each size of an SVG is drawn once and kept.
         Image {
@@ -1229,9 +1223,7 @@ export component EmojiPickerView inherits FloatingCard {
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                Editor.emoji = i;
-                EmojiPicker.open = false;
-                Editor.field-changed();
+                root.choose(i);
             }
         }
     }
@@ -1258,7 +1250,7 @@ export component ConfirmDialogView inherits Dialog {
     property <int> v: Confirm.variant;
     property <bool> danger: k != ConfirmKind.zero-hours && k != ConfirmKind.unsaved;
     outside-clicked => { Confirm.open = false; }
-    property <string> title: k == ConfirmKind.delete-semester ? @tr("Delete {}?", s)
+    property <string> title: k == ConfirmKind.delete-semester || k == ConfirmKind.delete-course ? @tr("Delete {}?", s)
         : k == ConfirmKind.load-sample ? @tr("Swap your courses for the sample?")
         : k == ConfirmKind.clear ? @tr("Start with an empty schedule?")
         : k == ConfirmKind.unsaved ? @tr("Save your changes?")
@@ -1267,6 +1259,10 @@ export component ConfirmDialogView inherits Dialog {
         ? [@tr("Its courses go with it. You can still undo right after."),
            @tr("The whole semester, courses and all? If you change your mind, undo is right there."),
            @tr("Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case.", s)][Math.mod(v, 3)]
+        : k == ConfirmKind.delete-course
+        ? [@tr("Its class times, quizzes and exams go with it. You can still undo right after."),
+           @tr("Breaking up with {}? No hard feelings, and undo is right there.", s),
+           @tr("{} off the schedule, just like that? Wish it were this easy at the registrar.", s)][Math.mod(v, 3)]
         : k == ConfirmKind.load-sample
         ? [@tr("Your current courses will be replaced by the sample schedule. You can undo right after."),
            @tr("The sample moves in, your courses move out. Undo is right there if you need it."),
@@ -1284,7 +1280,7 @@ export component ConfirmDialogView inherits Dialog {
            @tr("A course with no hours at all. Free knowledge! Save it like that?"),
            @tr("0 hours for {}… sounds too good to be true. Save it anyway?", s),
            @tr("Zero hours? Even the cafeteria counts for more. Sure about this?")][Math.mod(v, 4)];
-    property <string> yes-text: k == ConfirmKind.delete-semester ? @tr("Delete")
+    property <string> yes-text: k == ConfirmKind.delete-semester || k == ConfirmKind.delete-course ? @tr("Delete")
         : k == ConfirmKind.load-sample ? @tr("Use the sample")
         : k == ConfirmKind.clear ? @tr("Clear it")
         : k == ConfirmKind.unsaved ? @tr("Save")

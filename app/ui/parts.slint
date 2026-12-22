@@ -72,7 +72,7 @@ component TodayTag inherits VerticalLayout {
     }
 }
 
-// The next quiz or exam, from a week before: "CS 201 midterm in 3 days".
+// The next event (holidays aside), from a week before: "CS 201 midterm in 3 days".
 component Countdown inherits VerticalLayout {
     property <EventView> e: App.events[App.next-exam];
     alignment: end;
@@ -84,15 +84,15 @@ component Countdown inherits VerticalLayout {
         border-width: 1px;
         border-color: Theme.card-edge;
         accessible-role: button;
-        accessible-label: e.code + " " + Words.countdown(e.kind, e.offset);
+        accessible-label: e.code + " " + Words.countdown(e);
         row := HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;
             spacing: 8px;
             if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
-            if Theme.rtl: Text { text: Words.countdown(root.e.kind, root.e.offset); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-            Text { text: root.e.code; color: Theme.text; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-            if !Theme.rtl: Text { text: Words.countdown(root.e.kind, root.e.offset); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            if Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            if root.e.code != "": Text { text: root.e.code; color: Theme.text; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            if !Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
         }
         ta := TouchArea {

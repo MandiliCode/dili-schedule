@@ -5,25 +5,42 @@ import { Theme } from "theme.slint";
 import { App, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
 import { Icon, Icons, Button, Caps, Mono, Tween, Spring } from "widgets.slint";
 import { StepButton } from "parts.slint";
+import { Emoji } from "emoji.slint";
 
 // ----- The month -----
 
+// An event on its day: tap it to open it.
 component EventTag inherits Rectangle {
-    in property <EventView> e;
+    in property <int> index;
+    out property <bool> hovered: ta.has-hover;
+    property <EventView> e: App.events[index];
+    property <color> ink: Theme.ink(e.color);
     height: 38px;
     border-radius: 7px;
-    background: Theme.fill(e.color);
+    background: ta.has-hover ? Theme.fill(e.color).mix(ink, 0.9) : Theme.fill(e.color);
+    animate background { duration: Theme.fast; }
     clip: true;
+    accessible-role: button;
+    accessible-label: Words.event-what(e.kind, e.code, e.title);
     VerticalLayout {
         padding-left: 8px;
         padding-right: 8px;
         alignment: center;
-        Text { text: Words.event-kind(root.e.kind); color: Theme.ink(root.e.color); font-size: 12px; font-weight: 700; overflow: elide; horizontal-alignment: Theme.rtl ? right : left; }
         HorizontalLayout {
-            if Theme.rtl: Mono { text: root.e.time-short; color: Theme.ink(root.e.color); font-size: 11px; horizontal-stretch: 0; }
-            Mono { text: root.e.code; color: Theme.ink(root.e.color); font-size: 11px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? right : left; }
-            if !Theme.rtl: Mono { text: root.e.time-short; color: Theme.ink(root.e.color); font-size: 11px; horizontal-stretch: 0; }
+            spacing: 4px;
+            if !Theme.rtl && root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 13px; height: 13px; } }
+            Text { text: Words.event-name(root.e); color: root.ink; font-size: 12px; font-weight: 700; overflow: elide; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? right : left; }
+            if Theme.rtl && root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 13px; height: 13px; } }
         }
+        HorizontalLayout {
+            if Theme.rtl: Mono { text: root.e.time-short; color: root.ink; font-size: 11px; horizontal-stretch: 0; }
+            Mono { text: root.e.code; color: root.ink; font-size: 11px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? right : left; }
+            if !Theme.rtl: Mono { text: root.e.time-short; color: root.ink; font-size: 11px; horizontal-stretch: 0; }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.edit-event(root.index); }
     }
 }
 
@@ -33,11 +50,16 @@ component MonthDay inherits Rectangle {
     in property <bool> first-column;
     callback chosen();
     callback opened();
+    callback add();
     property <float> dim: c.past ? 0.45 : 1;
-    // Room for the tags under the number (38 px each, 4 px apart).
-    property <int> fits: max(0, floor((self.height - 42px) / 42px));
-    property <int> shown: min(c.events.length, c.holiday >= 0 ? max(0, fits - 1) : fits);
-    property <int> more: c.events.length - shown;
+    // The tags under the number (38 px each, 4 px apart); a day with more of them scrolls.
+    property <length> tags-y: 40px + (c.holiday >= 0 ? 30px : 0px);
+    property <length> tags-h: c.events.length * 42px;
+    property <length> room: max(0px, self.height - tags-y - 2px);
+    property <bool> hovered: ta.has-hover || bar-hover || tag-hover || plus-hover;
+    property <bool> bar-hover;
+    property <bool> tag-hover;
+    property <bool> plus-hover;
 
     background: picked ? Theme.surface : ta.has-hover ? Theme.hover : c.free ? Theme.hover.mix(transparent, 0.7) : transparent;
     accessible-role: button;
@@ -99,23 +121,58 @@ component MonthDay inherits Rectangle {
             horizontal-alignment: Theme.rtl ? right : left;
             vertical-alignment: center;
         }
+        bar-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.edit-event(root.c.holiday); }
+            changed has-hover => { root.bar-hover = self.has-hover; }
+        }
     }
-    for e[i] in root.c.events: EventTag {
-        visible: i < root.shown;
-        e: App.events[e];
+    if root.c.events.length > 0: tags := Flickable {
         x: 6px;
-        y: 40px + (root.c.holiday >= 0 ? 30px : 0px) + i * 42px;
+        y: root.tags-y;
         width: parent.width - 12px;
+        height: min(root.room, root.tags-h);
+        content-height: root.tags-h;
+        interactive: root.tags-h > self.height;
         opacity: root.c.outside ? 0.5 : root.dim;
+        for e[i] in root.c.events: EventTag {
+            index: e;
+            y: i * 42px;
+            width: parent.width;
+            property <bool> over: self.hovered;
+            changed over => { root.tag-hover = over; }
+        }
+        // More below: a small arrow until you've scrolled there.
+        if self.interactive && -self.content-y < root.tags-h - self.height - 6px: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: tags.height - 17px - tags.content-y;
+            width: 26px;
+            height: 15px;
+            border-radius: 7.5px;
+            background: Theme.accent;
+            Icon { commands: Icons.chevron-down; color: Theme.on-accent; width: 11px; height: 11px; stroke-width: 2.6px; }
+        }
     }
-    if root.more > 0: Mono {
-        x: 10px;
-        y: parent.height - 18px;
-        width: parent.width - 20px;
-        text: "+" + App.format-number(root.more);
-        color: Theme.muted;
-        font-size: 11px;
-        horizontal-alignment: Theme.rtl ? right : left;
+    // "+" on the day you point at: a new event there. Not on days that are gone. It is always
+    // there, only see-through: made on hover, it would vanish when the pointer moves onto it.
+    if !root.c.past: Rectangle {
+        opacity: root.hovered || root.picked ? 1 : 0;
+        animate opacity { duration: Theme.fast; }
+        x: Theme.rtl ? 8px + (root.c.outside || root.c.dots.length == 0 ? 0px : min(root.c.dots.length, 5) * 11px + 6px) : parent.width - self.width - 8px - (root.c.outside || root.c.dots.length == 0 ? 0px : min(root.c.dots.length, 5) * 11px + 6px);
+        y: 9px;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: plus-ta.has-hover ? Theme.accent : Theme.surface-2.mix(Theme.text, 0.93);
+        animate background { duration: Theme.fast; }
+        accessible-role: button;
+        accessible-label: @tr("Add event");
+        Icon { commands: Icons.plus; color: plus-ta.has-hover ? Theme.on-accent : Theme.text; width: 14px; height: 14px; stroke-width: 2.4px; }
+        plus-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.add(); }
+            changed has-hover => { root.plus-hover = self.has-hover; }
+        }
     }
     if root.picked: Rectangle { border-radius: 9px; border-width: 2px; border-color: Theme.accent; }
 }
@@ -215,6 +272,10 @@ export component MonthView inherits VerticalLayout {
             picked: App.month-picked == i;
             first-column: Math.mod(i, 7) == 0;
             chosen => { App.pick-date(i); }
+            add => {
+                App.pick-date(i);
+                App.new-event();
+            }
             opened => {
                 App.pick-date(i);
                 App.open-picked-date();
@@ -226,6 +287,9 @@ export component MonthView inherits VerticalLayout {
 // ----- The side panel -----
 
 component EventCard inherits Rectangle {
+    // Under the name: what it is (when it has a name of its own), the course and the room.
+    property <string> kind: root.e.title != "" && root.e.kind != 5 ? Words.event-kind(root.e.kind) : "";
+    property <string> details: root.e.kind == 3 ? root.e.date : Words.join(Words.join(root.kind, root.e.code), Words.join(root.e.name, root.e.room));
     in property <int> index;
     property <EventView> e: App.events[index];
     property <color> ink: Theme.ink(e.color);
@@ -248,8 +312,9 @@ component EventCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             if Theme.rtl: Mono { text: root.e.time; color: root.ink; font-size: 12px; font-weight: 600; }
+            if !Theme.rtl && root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 17px; height: 17px; } }
             Text {
-                text: root.e.kind == 3 && root.e.title != "" ? root.e.title : Words.event-kind(root.e.kind);
+                text: Words.event-name(root.e);
                 color: root.ink;
                 font-size: 15px;
                 font-weight: 700;
@@ -257,10 +322,11 @@ component EventCard inherits Rectangle {
                 horizontal-stretch: 1;
                 horizontal-alignment: root.align;
             }
+            if Theme.rtl && root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 17px; height: 17px; } }
             if !Theme.rtl: Mono { text: root.e.time; color: root.ink; font-size: 12px; font-weight: 600; }
         }
-        Text {
-            text: root.e.kind == 3 ? root.e.date : Words.join(root.e.code + "  ·  " + root.e.name, root.e.room);
+        if root.details != "": Text {
+            text: root.details;
             color: root.ink;
             font-size: 12.5px;
             wrap: word-wrap;
@@ -362,8 +428,6 @@ export component CalendarSide inherits VerticalLayout {
     }
 
     VerticalLayout {
-        spacing: 8px;
         Button { text: @tr("Open in the timetable"); height: 42px; font-size: 13.5px; clicked => { App.open-picked-date(); } }
-        Button { primary: true; icon: Icons.plus; text: @tr("Add event"); height: 44px; font-size: 13.5px; clicked => { App.new-event(); } }
     }
 }

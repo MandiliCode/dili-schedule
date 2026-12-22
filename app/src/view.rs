@@ -55,8 +55,10 @@ pub fn color_indices(schedule: &Schedule) -> Vec<i32> {
 }
 
 /// The custom hues in Theme's slot order after the draft (slot 10, 11, …).
+/// The courses' come first, then the custom events'.
 pub fn custom_hues(schedule: &Schedule) -> Vec<u16> {
-    schedule.courses.iter().filter_map(|c| c.hue).collect()
+    let courses = schedule.courses.iter().filter_map(|c| c.hue);
+    courses.chain(schedule.events.iter().filter_map(|e| e.hue)).collect()
 }
 
 /// Position of an emoji in [`crate::emoji_list::EMOJI`], or -1 (none, or one the app doesn't have).
@@ -101,16 +103,26 @@ pub fn off(schedule: &Schedule, date: Date) -> (i32, SharedString) {
 pub fn events(schedule: &Schedule, lang: &str, now: DateTime, fmt: &Format) -> Vec<EventView> {
     let colors = color_indices(schedule);
     let md = |d: Date| (d.month() as u8, d.day() as u8);
+    // Custom events with a hue have slots after the courses' (see `custom_hues`).
+    let mut slot = 10 + schedule.courses.iter().filter(|c| c.hue.is_some()).count() as i32;
     schedule
         .events
         .iter()
         .map(|e| {
             let course = schedule.courses.iter().position(|c| Some(&c.code) == e.course.as_ref());
             let minutes = e.time.map(|t| u32::from(t.minutes()));
+            let own_color = match (e.hue, e.color) {
+                (Some(_), _) => {
+                    slot += 1;
+                    Some(slot - 1)
+                }
+                (None, color) => color.map(|c| c.index() as i32),
+            };
             EventView {
                 kind: e.kind as i32,
                 course: course.map_or(-1, |i| i as i32),
-                color: course.map_or(0, |i| colors[i]),
+                color: own_color.or(course.map(|i| colors[i])).unwrap_or(0),
+                emoji: emoji_index(e.emoji.as_deref()),
                 code: e.course.as_deref().unwrap_or("").into(),
                 name: course.map(|i| schedule.courses[i].name.get(lang)).unwrap_or("").into(),
                 title: e.title.as_deref().unwrap_or("").into(),
@@ -119,7 +131,7 @@ pub fn events(schedule: &Schedule, lang: &str, now: DateTime, fmt: &Format) -> V
                 date: fmt.day_range(md(e.date), md(e.last_day())).into(),
                 room: e.room.as_deref().unwrap_or("").into(),
                 offset: days_between(now.date(), e.date) as i32,
-                past: if e.kind.is_exam() { e.moment() <= now } else { e.last_day() < now.date() },
+                past: if e.kind.is_timed() { e.moment() <= now } else { e.last_day() < now.date() },
                 leads: model(EventLead::CHOICES.iter().map(|l| e.leads().contains(l)).collect()),
             }
         })
@@ -128,7 +140,7 @@ pub fn events(schedule: &Schedule, lang: &str, now: DateTime, fmt: &Format) -> V
 
 /// Quizzes and exams on a date (indices into the schedule's events).
 fn exams_on(schedule: &Schedule, date: Date) -> Vec<i32> {
-    let on_day = schedule.events.iter().enumerate().filter(|(_, e)| e.kind.is_exam() && e.date == date);
+    let on_day = schedule.events.iter().enumerate().filter(|(_, e)| e.kind.is_timed() && e.date == date);
     on_day.map(|(i, _)| i as i32).collect()
 }
 
@@ -308,7 +320,7 @@ pub fn blocks(schedule: &Schedule, fmt: &Format, with_hidden: bool, week: &[Date
             let meeting = &course.meetings[b.meeting];
             // A quiz or exam of this course that starts during this class.
             let exam = schedule.events.iter().find(|e| {
-                e.kind.is_exam()
+                e.kind.is_timed()
                     && Some(&e.date) == week.get(column)
                     && e.course.as_ref() == Some(&course.code)
                     && e.time.is_some_and(|t| b.start <= t && t.minutes() < b.end_minutes())
@@ -601,6 +613,9 @@ mod tests {
             until,
             time: time.map(t),
             room: None,
+            color: None,
+            hue: None,
+            emoji: None,
             reminders: None,
         };
         s.events = vec![

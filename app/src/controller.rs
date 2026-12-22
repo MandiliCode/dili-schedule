@@ -26,9 +26,9 @@ use crate::reminders::{Engine, Fire, Subject, moment};
 use crate::sound::{Effect, Play, Speaker};
 use crate::undo::UndoStack;
 use crate::{
-    App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Editor, EditorProblem, EventEditor,
-    EventProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView, SoundEffect, StatusKind, StatusView,
-    Theme, ThemeChoice, TimePicker, ToastKind, Words, system, view,
+    App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor, EditorProblem,
+    EventEditor, EventProblem, LanguageView, LeadView, Messages, NameDialog, SemesterView, SoundEffect, StatusKind,
+    StatusView, Theme, ThemeChoice, TimePicker, ToastKind, Words, system, view,
 };
 
 /// The editor's reminder chips, labelled in the current language's digits.
@@ -84,6 +84,8 @@ thread_local! {
 pub enum Clock {
     System,
     Fixed(Weekday, TimeOfDay),
+    /// The dev options' pretended moment, and since when it has been moving on (`None`: it stands still).
+    Test(jiff::civil::DateTime, Option<std::time::Instant>),
 }
 
 /// The current moment as the app sees it.
@@ -103,6 +105,15 @@ impl Clock {
                 day: real_day,
                 time: TimeOfDay::new(real.hour() as u16, real.minute() as u16).unwrap_or(TimeOfDay::MIDNIGHT),
             },
+            Clock::Test(start, since) => {
+                let passed = since.map_or(0, |s| s.elapsed().as_secs() as i64);
+                let at = start.checked_add(jiff::Span::new().seconds(passed)).unwrap_or(start);
+                Now {
+                    date: at.date(),
+                    day: dili_core::weekday_of(at.date()),
+                    time: TimeOfDay::new(at.hour() as u16, at.minute() as u16).unwrap_or(TimeOfDay::MIDNIGHT),
+                }
+            }
             // Pretend: the date is moved to the nearest matching weekday of this week.
             Clock::Fixed(day, time) => {
                 let shift = day.index() as i64 - real_day.index() as i64;
@@ -119,11 +130,30 @@ pub struct State {
     pub semesters: Semesters,
     pub warning: String,
     pub clock: Clock,
+    /// Test mode (dev options): the real things, put aside while everything happens on a copy.
+    pub real: Option<Box<Real>>,
+}
+
+/// What test mode puts aside.
+pub struct Real {
+    settings: Settings,
+    semesters: Semesters,
+    clock: Clock,
+    undo: UndoStack<Semesters>,
 }
 
 impl State {
     fn schedule(&self) -> &Schedule {
         &self.semesters.current().schedule
+    }
+
+    /// Saves the schedule, unless it's test mode's copy.
+    fn save_semesters(&self) -> Result<(), dili_storage::StorageError> {
+        if self.real.is_some() { Ok(()) } else { self.store.save_semesters(&self.semesters) }
+    }
+
+    fn save_settings(&self) -> Result<(), dili_storage::StorageError> {
+        if self.real.is_some() { Ok(()) } else { self.store.save_settings(&self.settings) }
     }
 
     /// The dates on the timetable, `shift` weeks from the current week.
@@ -194,6 +224,8 @@ pub struct Controller {
     /// The next tick only records the classes (it follows an edit, not the clock).
     quiet_tick: Cell<bool>,
     moment_count: Cell<i32>,
+    /// Dev options: which message "Next message" shows next.
+    next_toast: Cell<usize>,
 }
 
 impl Controller {
@@ -235,6 +267,7 @@ impl Controller {
             live_classes: RefCell::default(),
             quiet_tick: Cell::new(false),
             moment_count: Cell::new(0),
+            next_toast: Cell::new(0),
         });
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
@@ -423,7 +456,7 @@ impl Controller {
             let error = {
                 let mut st = c.state.borrow_mut();
                 st.semesters.active = (i as usize).min(st.semesters.semesters.len() - 1);
-                st.store.save_semesters(&st.semesters).err()
+                st.save_semesters().err()
             };
             c.report(error.map(|e| format!("The schedule could not be saved: {e}")));
             c.with_ui(|ui| ui.global::<App>().set_picked(-1));
@@ -449,6 +482,34 @@ impl Controller {
             let (start, end) = c.semester_dates.get();
             c.semester_dates.set(if last { (start, None) } else { (None, end) });
             c.show_semester_dates();
+        });
+
+        // Dev options
+        let dev = ui.global::<Dev>();
+        on!(dev.on_unlock, |c| c.set_dev_unlocked(true));
+        on!(dev.on_lock, |c| {
+            c.set_testing(false);
+            c.set_dev_unlocked(false);
+        });
+        on!(dev.on_set_testing, |c, on| c.set_testing(on));
+        on!(dev.on_set_running, |c, on| {
+            let now = c.test_now();
+            c.set_test_time(now, on);
+        });
+        on!(dev.on_shift, |c, minutes| {
+            let to = c.test_now().checked_add(jiff::Span::new().minutes(i64::from(minutes)));
+            c.set_test_time(to.unwrap_or(c.test_now()), c.test_running());
+        });
+        on!(dev.on_jump, |c, to| c.test_jump(to));
+        on!(dev.on_send, |c, what| c.test_send(what));
+        on!(dev.on_replay, |c, what| c.test_replay(what));
+        on!(dev.on_load_schedule, |c| {
+            let today = c.state.borrow().clock.now().date;
+            c.commit(|s| {
+                let semester = s.current_mut();
+                semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, today);
+                true
+            });
         });
 
         // The calendar
@@ -483,12 +544,15 @@ impl Controller {
 
         // Quizzes, exams and holidays
         on!(app.on_new_event, |c| {
-            let draft = EventDraft::new(c.picked_date.get(), c.state.borrow().schedule());
-            c.open_event_editor(draft, "", "");
+            let draft = c.new_event_draft(c.picked_date.get());
+            c.open_event_editor(draft, "", "", -1);
         });
         on!(app.on_edit_event, |c, i| c.edit_event(i as usize));
         on!(events.on_set_kind, |c, kind| {
-            c.edit_event_draft(|d, _| d.kind = EventKind::ALL[(kind.max(0) as usize).min(3)]);
+            c.edit_event_draft(|d, schedule| {
+                d.kind = EventKind::ALL[(kind.max(0) as usize).min(5)];
+                d.follow_class(schedule);
+            });
         });
         on!(events.on_pick_course, |c, i| c.edit_event_draft(|d, schedule| {
             d.course = usize::try_from(i).ok();
@@ -502,6 +566,19 @@ impl Controller {
             }
             d.time_chosen = !known;
         }));
+        on!(events.on_pick_color, |c, i| {
+            c.draft_hue.set(None);
+            c.edit_event_draft(|d, _| {
+                d.hue = None;
+                d.color = dili_core::CourseColor::ALL.get(i as usize).copied();
+            });
+        });
+        on!(events.on_pick_hue, |c, hue| {
+            let hue = hue.rem_euclid(360) as u16;
+            c.draft_hue.set(Some(hue));
+            c.set_custom_colors();
+            c.edit_event_draft(|d, _| d.hue = Some(hue));
+        });
         on!(events.on_toggle_lead, |c, i| {
             if let Some(lead) = EventLead::CHOICES.get(i as usize) {
                 c.edit_event_draft(|d, _| d.toggle_lead(*lead));
@@ -529,7 +606,9 @@ impl Controller {
             c.refresh_date_picker();
         });
         on!(dates.on_pick, |c, cell| {
-            if let Some(date) = c.page_of(c.picker_month.get()).get(cell as usize).copied() {
+            let date = c.page_of(c.picker_month.get()).get(cell as usize).copied();
+            // Events can't be planned in the past; a semester may have started long ago.
+            if let Some(date) = date.filter(|d| c.can_pick(*d)) {
                 c.set_picker_date(date);
             }
         });
@@ -628,13 +707,34 @@ impl Controller {
                 return false;
             }
             st.semesters.repair();
-            (true, st.store.save_semesters(&st.semesters).err())
+            (true, st.save_semesters().err())
         };
+        self.settle_event_reminders(&snapshot);
         self.undo.borrow_mut().push(snapshot);
         self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
         changed
+    }
+
+    /// Events that are new or moved don't remind about moments that had already passed: a quiz
+    /// added for tomorrow doesn't announce itself right away.
+    fn settle_event_reminders(&self, before: &Semesters) {
+        let mut st = self.state.borrow_mut();
+        let now = st.clock.now();
+        let known: Vec<String> = before.semesters.iter().flat_map(|s| &s.schedule.events).map(|e| e.key()).collect();
+        let passed: Vec<String> = st
+            .semesters
+            .semesters
+            .iter()
+            .flat_map(|s| &s.schedule.events)
+            .filter(|e| e.kind.is_timed() && !known.contains(&e.key()))
+            .flat_map(|e| e.passed_keys(moment(now.date, now.time)))
+            .collect();
+        if !passed.is_empty() {
+            st.settings.event_reminders_sent.extend(passed);
+            let _ = st.save_settings();
+        }
     }
 
     fn commit_with_toast(&self, change: impl FnOnce(&mut Semesters) -> bool, toast: ToastKind, subject: &str) -> bool {
@@ -650,7 +750,7 @@ impl Controller {
         let error = {
             let mut st = self.state.borrow_mut();
             st.semesters = previous;
-            st.store.save_semesters(&st.semesters).err()
+            st.save_semesters().err()
         };
         self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         self.hide_toast();
@@ -860,7 +960,7 @@ impl Controller {
                         |s| {
                             let schedule = &mut s.current_mut().schedule;
                             schedule.courses.clear();
-                            schedule.events.retain(|e| !e.kind.is_exam());
+                            schedule.events.retain(|e| !e.kind.is_timed());
                             true
                         },
                         ToastKind::Cleared,
@@ -876,7 +976,7 @@ impl Controller {
             let mut st = self.state.borrow_mut();
             if st.semesters.semesters.len() == 1 && st.semesters.semesters[0].name == Semester::default().name {
                 st.semesters.semesters[0].name = dili_i18n::language(lang).semester_name(1);
-                let _ = st.store.save_semesters(&st.semesters);
+                let _ = st.save_semesters();
             }
         }
         self.update_settings(|s| s.onboarded = true);
@@ -1231,7 +1331,7 @@ impl Controller {
         let error = {
             let mut st = self.state.borrow_mut();
             change(&mut st.settings);
-            st.store.save_settings(&st.settings).err()
+            st.save_settings().err()
         };
         self.report(error.map(|e| format!("Settings could not be saved: {e}")));
         self.refresh_all();
@@ -1241,7 +1341,7 @@ impl Controller {
         let (path, error) = {
             let st = self.state.borrow();
             // Create the file first so there's something to open.
-            let error = (!st.store.has_schedule()).then(|| st.store.save_semesters(&st.semesters).err()).flatten();
+            let error = (!st.store.has_schedule()).then(|| st.save_semesters().err()).flatten();
             (st.store.schedule_path(), error)
         };
         self.report(error.map(|e| e.to_string()));
@@ -1374,6 +1474,8 @@ impl Controller {
             app.set_sound_effects(settings.sound_effects);
             app.set_effects_volume(settings.effects_volume.into());
             app.set_class_moments(settings.class_moments);
+            ui.global::<Dev>().set_unlocked(settings.dev_unlocked);
+            ui.global::<Dev>().set_testing(self.state.borrow().real.is_some());
             app.set_snooze_minutes(r.snooze.into());
             app.set_on_windows(cfg!(windows));
             app.set_close_to_tray(settings.close_to_tray);
@@ -1490,7 +1592,7 @@ impl Controller {
             changed |= semester.schedule.prune_cancelled(&week_of);
         }
         if changed {
-            let error = st.store.save_semesters(&st.semesters).err();
+            let error = st.save_semesters().err();
             drop(st);
             self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         }
@@ -1548,6 +1650,7 @@ impl Controller {
         let status = view::status(schedule, now.date, now.time, &fmt, now.date.day_of_year() as u32);
         let today = view::today(schedule, now.date, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
+        let date_text = date.clone();
         let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
         self.with_ui(|ui| {
             ui.global::<Theme>().set_motion(motion);
@@ -1562,6 +1665,9 @@ impl Controller {
             app.set_now_line(view::minutes_since(shown.now_day, now.date, now.time));
             app.set_now_minutes(now.time.minutes().into());
             app.set_now_text(fmt.time(now.time.minutes().into()).into());
+            let dev_time = format!("{date_text}  ·  {}", fmt.time(now.time.minutes().into()));
+            ui.global::<Dev>().set_time(dev_time.into());
+            ui.global::<Dev>().set_running(!matches!(st.clock, Clock::Test(_, None)));
             app.set_now_short(fmt.clock(now.time.minutes().into()).into());
             // The lists point into each other: never leave them longer than what they point to.
             if days_changed {
@@ -1693,7 +1799,7 @@ impl Controller {
             self.reminders.borrow_mut().check(now.date, now.time, st.schedule(), &r.before)
         };
         for fire in fires {
-            self.send_reminder(&fire);
+            self.send_reminder(&fire, None);
         }
         self.check_event_reminders(now);
     }
@@ -1726,32 +1832,60 @@ impl Controller {
             sent.retain(|k| ahead.iter().any(|key| k.starts_with(key.as_str())));
             sent.sort();
             sent.dedup();
-            let error = st.store.save_settings(&st.settings).err();
+            let error = st.save_settings().err();
             drop(st);
             self.report(error.map(|e| format!("Settings could not be saved: {e}")));
         }
         let mut events: Vec<usize> = due.iter().map(|d| d.event).chain(snoozed).collect();
         events.dedup();
-        for event in events {
-            self.send_event_reminder(event, now);
-        }
+        let events: Vec<dili_core::Event> = {
+            let st = self.state.borrow();
+            events.iter().filter_map(|i| st.schedule().events.get(*i).cloned()).collect()
+        };
+        self.announce_events(&events, now);
     }
 
-    fn send_event_reminder(&self, index: usize, now: &Now) {
+    /// One notification each, or a single one when there are many (the app was closed for a while).
+    fn announce_events(&self, events: &[dili_core::Event], now: &Now) {
+        if events.len() <= 2 {
+            for event in events {
+                self.send_event_reminder(event, now);
+            }
+            return;
+        }
+        let Some(ui) = self.ui.upgrade() else { return };
+        let fmt = self.format();
+        let messages = ui.global::<Messages>();
+        let lines: Vec<String> = events
+            .iter()
+            .map(|e| format!("{} ({})", self.event_subject(e), fmt.day_month(e.date.month() as u8, e.date.day() as u8)))
+            .collect();
+        let r = self.state.borrow().settings.reminders.clone();
+        let toast = Toast {
+            tag: "events".into(),
+            title: messages.invoke_events_title(fmt.number(events.len() as i64).into()).into(),
+            body: lines.join(if fmt.language.right_to_left { "، " } else { ", " }),
+            launch: "open".into(),
+            alarm: false,
+            sound: self.ring(&dili_storage::ReminderSettings { style: ReminderStyle::Notification, ..r }),
+            actions: Vec::new(),
+        };
+        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+    }
+
+    fn send_event_reminder(&self, event: &dili_core::Event, now: &Now) {
         let Some(ui) = self.ui.upgrade() else { return };
         let fmt = self.format();
         let lang = self.language();
         let st = self.state.borrow();
         let schedule = st.schedule();
-        let Some(event) = schedule.events.get(index) else { return };
         let code = event.course.clone().unwrap_or_default();
         let days = days_between(now.date, event.date);
         let minutes = event.time.map_or(-1, |t| i32::from(t.minutes()) - i32::from(now.time.minutes()));
         let variant = self.phrases.borrow_mut().next("reminder-event");
         let messages = ui.global::<Messages>();
         let title = messages.invoke_event_title(
-            code.as_str().into(),
-            event.kind as i32,
+            self.event_subject(event).into(),
             days as i32,
             minutes,
             fmt.number(minutes.into()).into(),
@@ -1787,7 +1921,8 @@ impl Controller {
         self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
     }
 
-    fn send_reminder(&self, fire: &Fire) {
+    /// `style`: instead of the one in Settings (dev options).
+    fn send_reminder(&self, fire: &Fire, style: Option<ReminderStyle>) {
         let Some(ui) = self.ui.upgrade() else { return };
         let fmt = self.format();
         let lang = self.language();
@@ -1808,7 +1943,8 @@ impl Controller {
         if !room.is_empty() {
             body.push(room);
         }
-        let r = &st.settings.reminders;
+        let mut r = st.settings.reminders.clone();
+        r.style = style.unwrap_or(r.style);
         let mut actions = vec![Action {
             label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
             argument: Some(format!("snooze|{}|{}|{}", fire.date, fire.start.minutes(), course.code)),
@@ -1816,7 +1952,7 @@ impl Controller {
         if r.style == ReminderStyle::Alarm {
             actions.push(Action { label: String::new(), argument: None });
         }
-        let reminders = r.clone();
+        let reminders = r;
         let tag = format!("{}-{}", fire.start.minutes(), course.code).chars().take(60).collect();
         let title = title.to_string();
         drop(st);
@@ -2092,18 +2228,29 @@ impl Controller {
 
     // ----- Quizzes, exams and holidays -----
 
+    /// A new event on `date`, or today if that's gone.
+    fn new_event_draft(&self, date: jiff::civil::Date) -> EventDraft {
+        let st = self.state.borrow();
+        let now = st.clock.now();
+        EventDraft::new(date, st.schedule(), moment(now.date, now.time))
+    }
+
     fn edit_event(&self, index: usize) {
-        let (draft, title, room) = {
+        let (draft, title, room, emoji) = {
             let st = self.state.borrow();
             let Some(event) = st.schedule().events.get(index) else { return };
             let text = |t: &Option<String>| t.clone().unwrap_or_default();
-            (EventDraft::edit(index, event, st.schedule()), text(&event.title), text(&event.room))
+            let now = st.clock.now();
+            let draft = EventDraft::edit(index, event, st.schedule(), moment(now.date, now.time));
+            (draft, text(&event.title), text(&event.room), view::emoji_index(event.emoji.as_deref()))
         };
-        self.open_event_editor(draft, &title, &room);
+        self.open_event_editor(draft, &title, &room, emoji);
     }
 
-    pub fn open_event_editor(&self, draft: EventDraft, title: &str, room: &str) {
+    fn open_event_editor(&self, draft: EventDraft, title: &str, room: &str, emoji: i32) {
         let is_new = draft.index.is_none();
+        self.draft_hue.set(draft.hue);
+        self.set_custom_colors();
         *self.event_draft.borrow_mut() = Some(draft);
         self.with_ui(|ui| {
             ui.global::<App>().set_picked(-1);
@@ -2111,6 +2258,7 @@ impl Controller {
             e.set_is_new(is_new);
             e.set_title(title.into());
             e.set_room(room.into());
+            e.set_emoji(emoji);
             e.set_problem(EventProblem::None);
             e.set_open(true);
         });
@@ -2150,6 +2298,10 @@ impl Controller {
             e.set_time(d.time.map(|t| fmt.time(t.minutes().into())).unwrap_or_default().into());
             e.set_minutes(d.time.map_or(-1, |t| t.minutes().into()));
             e.set_in_class(in_class);
+            let course = d.course.and_then(|i| schedule.courses.get(i));
+            let color = d.color.or(course.map(|c| c.color)).unwrap_or_default();
+            e.set_color(if d.hue.is_some() { 9 } else { color.index() as i32 });
+            e.set_hue(d.hue.map_or(-1, i32::from));
             e.set_leads(view::model(EventLead::CHOICES.iter().map(|l| d.leads.contains(l)).collect()));
         });
     }
@@ -2161,11 +2313,15 @@ impl Controller {
             let st = self.state.borrow();
             let draft = self.event_draft.borrow();
             let Some(d) = draft.as_ref() else { return };
-            d.build(&e.get_title(), &e.get_room(), st.schedule()).map(|event| (d.index, event))
+            let emoji = usize::try_from(e.get_emoji()).ok().and_then(|i| crate::emoji_list::EMOJI.get(i)).copied();
+            d.build(&e.get_title(), &e.get_room(), emoji, st.schedule()).map(|event| (d.index, event))
         };
         let (index, event) = match built {
             Ok(built) => built,
-            Err(problem) => return e.set_problem(problem),
+            Err(problem) => {
+                e.set_problem_v(self.phrases.borrow_mut().next("event-problem"));
+                return e.set_problem(problem);
+            }
         };
         self.close_event_editor();
         self.picked_date.set(event.date);
@@ -2207,15 +2363,11 @@ impl Controller {
         }
     }
 
-    /// "CS 201 quiz", or the holiday's name.
+    /// "CS 201 quiz", or its own name.
     fn event_subject(&self, event: &dili_core::Event) -> String {
         let Some(ui) = self.ui.upgrade() else { return String::new() };
-        let words = ui.global::<Words>();
-        match (&event.course, &event.title) {
-            (Some(code), _) => format!("{code} {}", words.invoke_event_word(event.kind as i32)),
-            (None, Some(title)) => title.clone(),
-            _ => words.invoke_event_kind(event.kind as i32).into(),
-        }
+        let text = |t: &Option<String>| SharedString::from(t.as_deref().unwrap_or(""));
+        ui.global::<Words>().invoke_event_what(event.kind as i32, text(&event.course), text(&event.title)).into()
     }
 
     fn close_event_editor(&self) {
@@ -2238,6 +2390,10 @@ impl Controller {
             2 => start,
             _ => end.or(start),
         }
+    }
+
+    fn can_pick(&self, date: jiff::civil::Date) -> bool {
+        self.picker_target.get() > 1 || date >= self.state.borrow().clock.now().date
     }
 
     fn set_picker_date(&self, date: jiff::civil::Date) {
@@ -2274,6 +2430,7 @@ impl Controller {
                         outside: d.month() != month.month(),
                         today: *d == today,
                         picked: Some(*d) == picked,
+                        gone: !self.can_pick(*d),
                     })
                     .collect(),
             ));
@@ -2291,6 +2448,232 @@ impl Controller {
             names.set_start(text(start));
             names.set_end(text(end));
         });
+    }
+
+    // ----- Dev options: test mode works on a copy, at any moment you like -----
+
+    fn set_dev_unlocked(&self, on: bool) {
+        self.update_settings(|s| s.dev_unlocked = on);
+        if !on {
+            self.with_ui(|ui| ui.global::<Dev>().set_taps(0));
+        }
+    }
+
+    fn set_testing(&self, on: bool) {
+        {
+            let mut st = self.state.borrow_mut();
+            if on == st.real.is_some() {
+                return;
+            }
+            if let Some(real) = st.real.take() {
+                let real = *real;
+                (st.settings, st.semesters, st.clock) = (real.settings, real.semesters, real.clock);
+                *self.undo.borrow_mut() = real.undo;
+            } else {
+                let now = st.clock.now();
+                let real = Real {
+                    settings: st.settings.clone(),
+                    semesters: st.semesters.clone(),
+                    clock: st.clock,
+                    undo: self.undo.take(),
+                };
+                st.real = Some(Box::new(real));
+                st.clock = Clock::Test(moment(now.date, now.time), Some(std::time::Instant::now()));
+            }
+        }
+        self.forget_sent_reminders();
+        self.week_shift.set(0);
+        self.with_ui(|ui| {
+            ui.global::<App>().set_picked(-1);
+            ui.global::<Dev>().set_nothing(false);
+        });
+        self.refresh_all();
+    }
+
+    /// So a reminder comes again when the pretended time goes back.
+    fn forget_sent_reminders(&self) {
+        self.stop_reminder_sound();
+        *self.reminders.borrow_mut() = Engine::default();
+        *self.live_classes.borrow_mut() = None;
+    }
+
+    fn test_now(&self) -> jiff::civil::DateTime {
+        let now = self.state.borrow().clock.now();
+        moment(now.date, now.time)
+    }
+
+    fn test_running(&self) -> bool {
+        !matches!(self.state.borrow().clock, Clock::Test(_, None))
+    }
+
+    fn set_test_time(&self, to: jiff::civil::DateTime, running: bool) {
+        {
+            let mut st = self.state.borrow_mut();
+            if st.real.is_none() {
+                return;
+            }
+            if to < moment(st.clock.now().date, st.clock.now().time) {
+                st.settings.event_reminders_sent.clear();
+            }
+            st.clock = Clock::Test(to, running.then(std::time::Instant::now));
+        }
+        self.forget_sent_reminders();
+        self.with_ui(|ui| ui.global::<Dev>().set_nothing(false));
+        self.tick();
+    }
+
+    /// 0 ten minutes before the next class, 1 a class starts (a minute before, then on), 2 just
+    /// past midnight, 3 the evening before the next event, 4 a holiday, 5 after the semester.
+    fn test_jump(&self, to: i32) {
+        let now = self.test_now();
+        let target = {
+            let st = self.state.borrow();
+            let schedule = st.schedule();
+            let time = TimeOfDay::new(now.hour() as u16, now.minute() as u16).unwrap_or(TimeOfDay::MIDNIGHT);
+            let class = match dili_core::status(schedule, now.date(), time) {
+                dili_core::Status::Next { block, days_ahead } => {
+                    Some(moment(days_after(now.date(), days_ahead.into()), block.start))
+                }
+                // In a class: the one after it.
+                _ => (0..200).find_map(|n| {
+                    let date = days_after(now.date(), n);
+                    schedule.classes_on(date).iter().map(|b| moment(date, b.start)).find(|m| *m > now)
+                }),
+            };
+            let before =
+                |m: jiff::civil::DateTime, minutes: i64| m.checked_sub(jiff::Span::new().minutes(minutes)).ok();
+            match to {
+                0 => class.and_then(|m| before(m, 10)),
+                1 => class.and_then(|m| before(m, 1)),
+                2 => Some(days_after(now.date(), 1).at(0, 20, 0, 0)),
+                3 => schedule
+                    .events
+                    .iter()
+                    .filter(|e| e.kind.is_timed() && e.date > now.date())
+                    .map(|e| days_after(e.date, -1).at(19, 59, 0, 0))
+                    .find(|m| *m > now),
+                4 => schedule
+                    .events
+                    .iter()
+                    .find(|e| !e.kind.is_timed() && e.date > now.date())
+                    .map(|e| e.date.at(9, 0, 0, 0)),
+                _ => schedule.ends.map(|d| days_after(d, 1).at(9, 0, 0, 0)),
+            }
+        };
+        match target {
+            Some(target) => {
+                self.set_test_time(target, true);
+                // A class about to start: a moment later it does.
+                if to == 1
+                    && let Ok(start) = target.checked_add(jiff::Span::new().minutes(1))
+                {
+                    slint::Timer::single_shot(Duration::from_millis(1500), move || {
+                        if let Some(c) = current() {
+                            let mut st = c.state.borrow_mut();
+                            if st.real.is_some() {
+                                st.clock = Clock::Test(start, Some(std::time::Instant::now()));
+                            }
+                            drop(st);
+                            c.tick();
+                        }
+                    });
+                }
+            }
+            None => self.with_ui(|ui| ui.global::<Dev>().set_nothing(true)),
+        }
+    }
+
+    /// 0 a class, 1 an alarm, 2 a quiz tomorrow, 3 a quiz in an hour, 4 several events at once.
+    fn test_send(&self, what: i32) {
+        let now = self.state.borrow().clock.now();
+        let at = self.test_now();
+        let class = self.state.borrow().schedule().blocks().first().copied();
+        let Some(class) = class else {
+            self.with_ui(|ui| ui.global::<Dev>().set_nothing(true));
+            return;
+        };
+        if what <= 1 {
+            let fire = Fire {
+                course: class.course,
+                meeting: class.meeting,
+                date: now.date,
+                start: class.start,
+                minutes_to_start: 10,
+            };
+            let style = if what == 0 { ReminderStyle::Notification } else { ReminderStyle::Alarm };
+            self.send_reminder(&fire, Some(style));
+            return;
+        }
+        let codes: Vec<String> = self.state.borrow().schedule().courses.iter().map(|c| c.code.clone()).collect();
+        let event = |i: usize, kind, when: jiff::civil::DateTime| dili_core::Event {
+            kind,
+            course: codes.get(i % codes.len()).cloned(),
+            title: None,
+            date: when.date(),
+            until: None,
+            time: TimeOfDay::new(when.hour() as u16, when.minute() as u16),
+            room: None,
+            color: None,
+            hue: None,
+            emoji: None,
+            reminders: None,
+        };
+        let hour = at.checked_add(jiff::Span::new().minutes(60)).unwrap_or(at);
+        let day = |n| days_after(now.date, n).at(10, 0, 0, 0);
+        let events = match what {
+            2 => vec![event(0, EventKind::Quiz, day(1))],
+            3 => vec![event(0, EventKind::Quiz, hour)],
+            _ => vec![
+                event(0, EventKind::Quiz, day(1)),
+                event(1, EventKind::Midterm, day(3)),
+                event(2, EventKind::Assignment, day(7)),
+            ],
+        };
+        self.announce_events(&events, &now);
+    }
+
+    /// 0 the next message, 1–3 a class starts, ends, the last one ends, 4 the card about
+    /// dates, 5 the language card, 6 the welcome tour.
+    fn test_replay(&self, what: i32) {
+        const TOASTS: [ToastKind; 16] = [
+            ToastKind::Added,
+            ToastKind::Saved,
+            ToastKind::Moved,
+            ToastKind::Deleted,
+            ToastKind::Hidden,
+            ToastKind::Shown,
+            ToastKind::Cancelled,
+            ToastKind::CancelledDay,
+            ToastKind::Restored,
+            ToastKind::Clash,
+            ToastKind::EventAdded,
+            ToastKind::EventSaved,
+            ToastKind::EventDeleted,
+            ToastKind::SemesterDeleted,
+            ToastKind::SampleLoaded,
+            ToastKind::Cleared,
+        ];
+        let code = self.state.borrow().schedule().courses.first().map_or("CS 201".to_owned(), |c| c.code.clone());
+        // Out of the way, so the message or card can be seen.
+        self.with_ui(|ui| ui.global::<App>().set_settings_open(false));
+        match what {
+            0 => {
+                let i = self.next_toast.get();
+                self.next_toast.set((i + 1) % TOASTS.len());
+                self.with_ui(|ui| {
+                    ui.global::<App>().set_toast_subject_2("MATH 202".into());
+                    ui.global::<App>().set_settings_open(true);
+                });
+                self.show_toast(TOASTS[i], &code, true);
+            }
+            1..=3 => self.show_moment(what, &code),
+            4 => self.with_ui(|ui| ui.global::<App>().set_dates_tip(true)),
+            5 => self.with_ui(|ui| ui.global::<App>().invoke_play_language_card()),
+            _ => self.with_ui(|ui| {
+                ui.global::<App>().set_welcome_step(0);
+                ui.global::<App>().set_show_welcome(true);
+            }),
+        }
     }
 
     // ----- Window and tray -----
@@ -2376,8 +2759,8 @@ impl Controller {
         match event {
             Some(i) => self.edit_event(i),
             None => {
-                let draft = EventDraft::new(self.picked_date.get(), self.state.borrow().schedule());
-                self.open_event_editor(draft, "", "");
+                let draft = self.new_event_draft(self.picked_date.get());
+                self.open_event_editor(draft, "", "", -1);
             }
         }
     }

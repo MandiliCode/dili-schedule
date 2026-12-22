@@ -121,6 +121,10 @@ impl Store {
             }
         }
         loaded.value.repair();
+        // Written by hand, events can be in any order.
+        for semester in &mut loaded.value.semesters {
+            semester.schedule.sort_events();
+        }
 
         let several = loaded.value.semesters.len() > 1;
         let problems: Vec<String> = loaded

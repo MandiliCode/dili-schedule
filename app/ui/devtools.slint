@@ -1,0 +1,175 @@
+// Dev options (Settings, unlocked by tapping the version seven times): try things out on a
+// copy of the schedule, at any time of the week. Every new feature gets its own test here.
+
+import { Theme } from "theme.slint";
+import { App, Days } from "state.slint";
+import { Button, Label, Toggle, Chip, Mono, Icon, Icons } from "widgets.slint";
+
+export global Dev {
+    in property <bool> unlocked;
+    in property <bool> testing;        // working on a copy; nothing is saved
+    in property <string> time;         // the pretended "Tuesday 22 December, 7:00 PM"
+    in property <bool> running;        // the pretended time moves on
+    in property <bool> nothing;        // the last jump had nowhere to go
+    in-out property <int> taps;        // on the version number
+
+    callback unlock();
+    callback lock();
+    callback set-testing(bool);
+    callback set-running(bool);
+    callback shift(int /* minutes */);
+    callback jump(int);    // see the list below
+    callback send(int);
+    callback replay(int);
+    callback load-schedule();
+}
+
+// The version number: tap it seven times.
+export component VersionTap inherits VerticalLayout {
+    spacing: 4px;
+    property <[string]> lines: [
+        @tr("Yes, that's the version. Well spotted."),
+        @tr("Still the version. It didn't change."),
+        @tr("Is your finger okay?"),
+        @tr("There's nothing here. Really. Go study."),
+        @tr("Stop it, I'm ticklish."),
+        @tr("FINE. One more and I'm telling the developer."),
+        @tr("Okay okay, you win. Dev options are open. Act natural.")
+    ];
+    property <string> line: Dev.taps <= 0 ? "" : Dev.unlocked && Dev.taps != 7 ? @tr("You're already in. Stop showing off.") : lines[min(Dev.taps, 7) - 1];
+    HorizontalLayout {
+        alignment: Theme.rtl ? end : start;
+        Rectangle {
+            width: version.preferred-width;
+            height: version.preferred-height;
+            version := Text {
+                text: "Dili Schedule " + App.version;
+                color: ta.has-hover ? Theme.text : Theme.text-2;
+                font-size: 13px;
+                font-weight: 600;
+            }
+            ta := TouchArea {
+                clicked => {
+                    if Dev.unlocked {
+                        // Two lines take turns, so it reacts every time.
+                        Dev.taps = 8;
+                    } else {
+                        Dev.taps += 1;
+                        if Dev.taps >= 7 {
+                            Dev.unlock();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.line != "": Label { text: root.line; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+}
+
+component ToolButton inherits Button {
+    height: 32px;
+    side-padding: 11px;
+    font-size: 12.5px;
+    enabled: Dev.testing;
+}
+
+component Heading inherits Label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: Theme.text-2;
+}
+
+// Buttons in rows, in reading order (the caller lists them reversed for Arabic).
+component Tools inherits HorizontalLayout {
+    spacing: 6px;
+    alignment: Theme.rtl ? end : start;
+}
+
+export component DevPanel inherits VerticalLayout {
+    spacing: 9px;
+
+    HorizontalLayout {
+        spacing: 10px;
+        if Theme.rtl: Toggle { checked: Dev.testing; toggled(on) => { Dev.set-testing(on); } }
+        Label { text: @tr("Test mode"); font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
+        if !Theme.rtl: Toggle { checked: Dev.testing; toggled(on) => { Dev.set-testing(on); } }
+    }
+    Label {
+        text: @tr("Everything below happens on a copy. Turn it off and your real schedule and settings are back, untouched.");
+        color: Theme.text-2;
+        font-size: 12.5px;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        if Theme.rtl: Chip { text: @tr("Time moves"); on: Dev.running; opacity: Dev.testing ? 1 : 0.45; clicked => { Dev.set-running(!Dev.running); } }
+        Heading { text: @tr("Pretend it's…"); horizontal-stretch: 1; }
+        if !Theme.rtl: Chip { text: @tr("Time moves"); on: Dev.running; opacity: Dev.testing ? 1 : 0.45; clicked => { Dev.set-running(!Dev.running); } }
+    }
+    Label { text: Days.long(App.today-weekday) + (Theme.rtl ? "، " : ", ") + Dev.time; font-size: 14px; font-weight: 600; overflow: elide; }
+    HorizontalLayout {
+        spacing: 5px;
+        // Minutes: a day, an hour, five minutes; earlier first. The marks keep "+5" from flipping.
+        for m in Theme.rtl ? [1440, 60, 5, -5, -60, -1440] : [-1440, -60, -5, 5, 60, 1440]: Button {
+            property <string> amount: "\u{200e}" + (m < 0 ? "−" : "+") + App.format-number(abs(m) == 5 ? 5 : 1) + "\u{200e}";
+            height: 32px;
+            side-padding: 6px;
+            font-size: 12px;
+            horizontal-stretch: 1;
+            enabled: Dev.testing;
+            text: abs(m) == 1440 ? amount + " " + @tr("day") : abs(m) == 60 ? amount + " " + @tr("h") : amount;
+            clicked => { Dev.shift(m); }
+        }
+    }
+    for row in [0, 1, 2]: Tools {
+        for k in Theme.rtl ? [row * 2 + 1, row * 2] : [row * 2, row * 2 + 1]: ToolButton {
+            text: k == 0 ? @tr("10 min before a class") : k == 1 ? @tr("A class starts") : k == 2 ? @tr("Past midnight")
+                : k == 3 ? @tr("Evening before an event") : k == 4 ? @tr("A holiday") : @tr("After the semester");
+            clicked => { Dev.jump(k); }
+        }
+    }
+    if Dev.nothing: Label {
+        text: @tr("There's nothing like that ahead. Load the test schedule first.");
+        color: Theme.danger;
+        font-size: 12.5px;
+        wrap: word-wrap;
+    }
+
+    Heading { text: @tr("Schedule"); }
+    Tools { ToolButton { text: @tr("Load the test schedule"); clicked => { Dev.load-schedule(); } } }
+
+    Heading { text: @tr("Send a notification"); }
+    for row in [0, 1]: Tools {
+        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : (Theme.rtl ? [4, 3] : [3, 4]): ToolButton {
+            text: k == 0 ? @tr("Class") : k == 1 ? @tr("Alarm") : k == 2 ? @tr("Quiz tomorrow") : k == 3 ? @tr("Quiz in an hour") : @tr("Several at once");
+            clicked => { Dev.send(k); }
+        }
+    }
+
+    Heading { text: @tr("Play again"); }
+    for row in [0, 1, 2]: Tools {
+        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : row == 1 ? (Theme.rtl ? [4, 3] : [3, 4]) : (Theme.rtl ? [6, 5] : [5, 6]): ToolButton {
+            text: k == 0 ? @tr("Next message") : k == 1 ? @tr("Class starts") : k == 2 ? @tr("Class ends")
+                : k == 3 ? @tr("Last class (confetti)") : k == 4 ? @tr("Dates card") : k == 5 ? @tr("Language card") : @tr("Welcome tour");
+            clicked => { Dev.replay(k); }
+        }
+    }
+
+    Tools { Button { danger: true; height: 32px; font-size: 12.5px; text: @tr("Lock dev options again"); clicked => { Dev.lock(); } } }
+}
+
+// "TEST" in the nav bar, so test mode is never forgotten. Tap it for the dev options.
+export component TestTag inherits Rectangle {
+    width: 46px;
+    height: 22px;
+    border-radius: 6px;
+    background: Theme.now;
+    accessible-role: button;
+    accessible-label: @tr("Test mode");
+    Text { text: "TEST"; color: Theme.on-now; font-family: Theme.mono; font-size: 11px; font-weight: 600; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.settings-open = true; }
+    }
+}

@@ -39,17 +39,18 @@ export struct BlockView {
     clash: bool,
     hidden: bool,     // a hidden course, shown faded (tap only)
     cancelled: bool,  // called off this week: faded with a "Cancelled" badge (tap only)
-    exam: int,        // a quiz or exam of this course during this class: 1 quiz, 2 midterm, 3 final; 0 none
+    exam: int,        // a quiz or exam of this course during this class: 1 + its kind; 0 none
 }
 
-// A quiz, an exam or a holiday.
+// A quiz, an exam, an assignment, a holiday or the student's own event.
 export struct EventView {
-    kind: int,         // 0 quiz, 1 midterm, 2 final, 3 holiday
+    kind: int,         // 0 quiz, 1 midterm, 2 final, 3 holiday, 4 assignment, 5 custom
     course: int,       // index into App.courses, -1 for a holiday (or a course that's gone)
-    color: int,        // the course's colour
+    color: int,        // the course's colour, or a custom event's own
+    emoji: int,        // a custom event's, -1 for none
     code: string,
     name: string,      // the course's name
-    title: string,     // a holiday's own name, may be empty
+    title: string,     // its own name, may be empty (see Words.event-name)
     time: string,      // "7:00 PM", "" while it isn't known
     time-short: string,  // "7:00"
     date: string,      // "24 December", or a holiday's "29 – 31 December"
@@ -267,6 +268,11 @@ export global App {
     // Changing the language shows a short, silly loading card in the new language (not skippable).
     in-out property <bool> language-moment;
     in-out property <int> moment-count;   // picks the phrase
+    // The card on its own (dev options).
+    public function play-language-card() {
+        moment-count = phrase("language");
+        language-moment = true;
+    }
     public function change-language(code: string) {
         if code == language {
             return;
@@ -495,20 +501,35 @@ export global Words {
         if kind == 0 { return @tr("Quiz"); }
         if kind == 1 { return @tr("Midterm"); }
         if kind == 2 { return @tr("Final"); }
-        return @tr("Holiday");
+        if kind == 3 { return @tr("Holiday"); }
+        if kind == 4 { return @tr("Assignment"); }
+        return @tr("Event");
+    }
+    // What an event is called: its own name, or its kind.
+    public pure function event-name(e: EventView) -> string {
+        return e.title != "" ? e.title : event-kind(e.kind);
+    }
+    // "CS 201 quiz", "CS 201 · Chapter 3", "Dentist".
+    public pure function event-what(kind: int, code: string, title: string) -> string {
+        if title != "" { return join(code, title); }
+        if kind == 3 || code == "" { return event-kind(kind); }
+        return code + " " + event-word(kind);
     }
     // The same inside a sentence.
     public pure function event-word(kind: int) -> string {
         if kind == 0 { return @tr("quiz"); }
         if kind == 1 { return @tr("midterm"); }
-        return @tr("final");
+        if kind == 2 { return @tr("final"); }
+        if kind == 4 { return @tr("assignment"); }
+        return @tr("event");
     }
-    // "quiz tomorrow", "midterm in 3 days".
-    public pure function countdown(kind: int, days: int) -> string {
-        if days <= 0 { return @tr("{} today", event-word(kind)); }
-        if days == 1 { return @tr("{} tomorrow", event-word(kind)); }
-        if days == 2 { return @tr("{} in two days", event-word(kind)); }
-        return @tr("{} in {} days", event-word(kind), App.format-number(days));
+    // "quiz tomorrow", "Chapter 3 in 3 days" (the course's code stands before it).
+    public pure function countdown(e: EventView) -> string {
+        let what = e.title != "" ? e.title : e.code == "" ? event-kind(e.kind) : event-word(e.kind);
+        if e.offset <= 0 { return @tr("{} today", what); }
+        if e.offset == 1 { return @tr("{} tomorrow", what); }
+        if e.offset == 2 { return @tr("{} in two days", what); }
+        return @tr("{} in {} days", what, App.format-number(e.offset));
     }
     // The reminder choices of quizzes and exams, earliest first.
     public pure function lead(i: int) -> string {
@@ -564,10 +585,9 @@ export global Messages {
         return Days.long(weekday);
     }
 
-    /// A quiz or exam reminder's title. `days` is how far away it is; on the day itself,
+    /// An event reminder's title ("CS 201 quiz tomorrow…"). `days` is how far away it is; on the day itself,
     /// `minutes` is how long until it starts (-1 when the time isn't known).
-    public pure function event-title(code: string, kind: int, days: int, minutes: int, minutes-text: string, variant: int) -> string {
-        let what = code + " " + Words.event-word(kind);
+    public pure function event-title(what: string, days: int, minutes: int, minutes-text: string, variant: int) -> string {
         if days <= 0 && minutes >= 0 && minutes <= 90 {
             return [@tr("{} in {} min. Deep breath!", what, minutes-text), @tr("{} in {} min. You've got this!", what, minutes-text),
                 @tr("{} in {} min. Got your pen?", what, minutes-text)][Math.mod(variant, 3)];
@@ -578,6 +598,9 @@ export global Messages {
         if days == 1 {
             return [@tr("{} tomorrow. One last look at your notes?", what), @tr("{} tomorrow. Sleep early tonight!", what),
                 @tr("Tomorrow: {}. You know this stuff.", what)][Math.mod(variant, 3)];
+        }
+        if days == 2 {
+            return [@tr("{} in two days. Start early, thank yourself later.", what), @tr("{} in two days. The books are looking at you.", what)][Math.mod(variant, 2)];
         }
         return [@tr("{} in {} days. Start early, thank yourself later.", what, App.format-number(days)),
             @tr("{} in {} days. The books are looking at you.", what, App.format-number(days))][Math.mod(variant, 2)];
@@ -596,6 +619,11 @@ export global Messages {
             @tr("Heads up: {} in {} min", code, minutes-text),
             @tr("{} in {} min. Time to get going!", code, minutes-text)
         ][Math.mod(variant, 3)];
+    }
+
+    /// Several reminders in one.
+    public pure function events-title(count: string) -> string {
+        return @tr("{} things are coming up", count);
     }
 
     public pure function snooze-label(minutes-text: string) -> string {

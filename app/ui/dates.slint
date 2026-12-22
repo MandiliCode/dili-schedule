@@ -11,6 +11,7 @@ export struct DateCell {
     outside: bool,   // belongs to the month before or after
     today: bool,
     picked: bool,
+    gone: bool,      // can't be picked (an event in the past)
 }
 
 export global DatePicker {
@@ -162,20 +163,21 @@ export component DatePickerView inherits FloatingCard {
         width: root.cell - 2px;
         height: root.cell - 2px;
         border-radius: 8px;
-        background: d.picked ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
+        background: d.picked ? Theme.accent : ta.has-hover && !d.gone ? Theme.hover : transparent;
         border-width: d.today && !d.picked ? 1.5px : 0px;
         border-color: Theme.accent;
         accessible-role: button;
         accessible-label: d.number;
         Mono {
             text: d.number;
-            color: d.picked ? Theme.on-accent : d.outside ? Theme.faint : Theme.text;
+            color: d.picked ? Theme.on-accent : d.outside || d.gone ? Theme.faint : Theme.text;
+            opacity: d.gone && !d.picked ? 0.5 : 1;
             font-size: 13px;
             font-weight: d.picked || d.today ? 600 : 400;
             horizontal-alignment: center;
         }
         ta := TouchArea {
-            mouse-cursor: pointer;
+            mouse-cursor: d.gone ? default : pointer;
             clicked => { DatePicker.pick(i); }
         }
     }

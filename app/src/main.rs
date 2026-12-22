@@ -3,6 +3,7 @@
 
 mod colors;
 mod controller;
+mod devtools;
 mod editor;
 mod emoji_list;
 mod events;
@@ -153,6 +154,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             semesters: semesters.value,
             warning,
             clock: options.now.unwrap_or(Clock::System),
+            real: None,
         },
     );
 

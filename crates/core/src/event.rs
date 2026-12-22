@@ -1,4 +1,4 @@
-//! Things with a date of their own: quizzes, exams and holidays.
+//! Things with a date of their own: quizzes, exams, assignments, holidays and the student's own.
 
 use std::{fmt, str::FromStr};
 
@@ -8,7 +8,7 @@ use jiff::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{Schedule, TimeOfDay};
+use crate::{CourseColor, Schedule, TimeOfDay};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -18,24 +18,37 @@ pub enum EventKind {
     Midterm,
     Final,
     Holiday,
+    /// Due at its time.
+    Assignment,
+    /// The student's own, with a colour and an emoji.
+    Custom,
 }
 
 impl EventKind {
-    pub const ALL: [EventKind; 4] = [EventKind::Quiz, EventKind::Midterm, EventKind::Final, EventKind::Holiday];
+    /// In the order of their numbers in the UI.
+    pub const ALL: [EventKind; 6] = [
+        EventKind::Quiz,
+        EventKind::Midterm,
+        EventKind::Final,
+        EventKind::Holiday,
+        EventKind::Assignment,
+        EventKind::Custom,
+    ];
 
-    pub fn is_exam(self) -> bool {
+    /// Everything but holidays: it happens at a moment, reminds and counts down.
+    pub fn is_timed(self) -> bool {
         self != EventKind::Holiday
     }
 }
 
-/// A quiz, an exam, or a holiday (one day or several).
+/// A quiz, an exam, an assignment, a custom event, or a holiday (one day or several).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub kind: EventKind,
-    /// The course's code (quizzes and exams).
+    /// The course's code (optional for custom events, none for holidays).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<String>,
-    /// A holiday's name.
+    /// Its own name; without one it's called after its kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub date: Date,
@@ -47,6 +60,14 @@ pub struct Event {
     pub time: Option<TimeOfDay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<String>,
+    /// A custom event's own colour (a preset, or a hue like a course's) and emoji. Without
+    /// a colour it wears its course's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<CourseColor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hue: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
     /// When to remind. `None` = the usual (see [`EventLead::USUAL`]); empty = never.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reminders: Option<Vec<EventLead>>,
@@ -73,7 +94,8 @@ impl Event {
     /// moves, so a new date reminds again.
     pub fn key(&self) -> String {
         let time = self.time.map(|t| t.to_string()).unwrap_or_default();
-        format!("{:?} {} {} {time}", self.kind, self.course.as_deref().unwrap_or(""), self.date)
+        let name = self.course.as_deref().or(self.title.as_deref()).unwrap_or("");
+        format!("{:?} {name} {} {time}", self.kind, self.date)
     }
 
     pub fn leads(&self) -> &[EventLead] {
@@ -94,8 +116,9 @@ pub enum EventLead {
 const EVENING: i8 = 20;
 
 impl EventLead {
-    /// Without a choice of their own, events remind the evening before and an hour before.
-    pub const USUAL: [EventLead; 2] = [EventLead::Days(1), EventLead::Minutes(60)];
+    /// Without a choice of their own, events remind a week, 3 days, the evening and an hour before.
+    pub const USUAL: [EventLead; 4] =
+        [EventLead::Days(7), EventLead::Days(3), EventLead::Days(1), EventLead::Minutes(60)];
     /// The choices the app offers, earliest first.
     pub const CHOICES: [EventLead; 5] =
         [EventLead::Days(7), EventLead::Days(3), EventLead::Days(1), EventLead::Minutes(60), EventLead::Minutes(10)];
@@ -157,21 +180,25 @@ pub struct DueEvent {
     pub keys: Vec<String>,
 }
 
-/// Quizzes and exams whose reminder time has come and that haven't started yet, skipping
+impl Event {
+    /// The keys of its reminders whose time has passed: an event added late doesn't remind
+    /// about them right away.
+    pub fn passed_keys(&self, now: DateTime) -> Vec<String> {
+        let passed = self.leads().iter().filter(|lead| lead.moment(self).is_some_and(|m| m <= now));
+        passed.map(|lead| format!("{} {lead}", self.key())).collect()
+    }
+}
+
+/// Events whose reminder time has come and that haven't started yet, skipping
 /// reminders `sent` before. If several are due for one event (the PC was off for a while),
 /// it's announced once.
 pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueEvent> {
     let mut out = Vec::new();
     for (i, event) in schedule.events.iter().enumerate() {
-        if !event.kind.is_exam() || event.moment() <= now {
+        if !event.kind.is_timed() || event.moment() <= now {
             continue;
         }
-        let keys: Vec<String> = event
-            .leads()
-            .iter()
-            .filter(|lead| lead.moment(event).is_some_and(|m| m <= now))
-            .map(|lead| format!("{} {lead}", event.key()))
-            .collect();
+        let keys = event.passed_keys(now);
         if keys.iter().any(|k| !sent(k)) {
             out.push(DueEvent { event: i, keys });
         }
@@ -182,16 +209,16 @@ pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> boo
 impl Schedule {
     /// Keeps events in date order (a day's holiday first, then by time).
     pub fn sort_events(&mut self) {
-        self.events.sort_by_key(|e| (e.date, e.kind.is_exam(), e.time));
+        self.events.sort_by_key(|e| (e.date, e.kind.is_timed(), e.time));
     }
 
-    /// The next quiz or exam that hasn't started, if it's at most `days` days away.
+    /// The next event (holidays aside) that hasn't started, if it's at most `days` days away.
     pub fn next_exam(&self, now: DateTime, days: i64) -> Option<usize> {
         let limit = now.date().checked_add(Span::new().days(days)).unwrap_or(now.date());
         self.events
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.kind.is_exam() && e.moment() > now && e.date <= limit)
+            .filter(|(_, e)| e.kind.is_timed() && e.moment() > now && e.date <= limit)
             .min_by_key(|(_, e)| e.moment())
             .map(|(i, _)| i)
     }
@@ -211,6 +238,9 @@ mod tests {
             until: None,
             time: time.map(|t| t.parse().unwrap()),
             room: None,
+            color: None,
+            hue: None,
+            emoji: None,
             reminders: None,
         }
     }
@@ -231,8 +261,10 @@ mod tests {
     }
 
     #[test]
-    fn reminds_the_evening_before_and_an_hour_before() {
-        let s = with(vec![exam(24, Some("19:00"))]);
+    fn reminds_until_it_starts() {
+        let mut late = exam(24, Some("19:00"));
+        late.reminders = Some(vec![EventLead::Days(1), EventLead::Minutes(60)]);
+        let s = with(vec![late]);
         let at = |d: i8, h: i8, m: i8| date(2026, 12, d).at(h, m, 0, 0);
         assert!(due_events(&s, at(23, 19, 59), |_| false).is_empty());
         let evening = due_events(&s, at(23, 20, 0), |_| false);
@@ -250,7 +282,9 @@ mod tests {
     #[test]
     fn unknown_times_only_remind_by_day() {
         let s = with(vec![exam(24, None)]);
-        assert_eq!(due_events(&s, date(2026, 12, 24).at(8, 0, 0, 0), |_| false)[0].keys.len(), 1);
+        // By default: a week, 3 days and the evening before (an hour before needs a time).
+        assert_eq!(due_events(&s, date(2026, 12, 24).at(8, 0, 0, 0), |_| false)[0].keys.len(), 3);
+        assert_eq!(s.events[0].passed_keys(date(2026, 12, 22).at(12, 0, 0, 0)).len(), 2);
         assert!(due_events(&s, date(2026, 12, 25).at(0, 0, 0, 0), |_| false).is_empty());
     }
 

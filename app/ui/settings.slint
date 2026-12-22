@@ -4,6 +4,7 @@ import { AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, SemesterView, Words } from "state.slint";
 import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
+import { Dev, DevPanel, VersionTap } from "devtools.slint";
 import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Caps, KeyHint, Spring, Slider } from "widgets.slint";
 
 // A titled card: "REMINDERS" above a white card with its settings.
@@ -536,8 +537,9 @@ export component SettingsSheet inherits Rectangle {
                     Section {
                         title: @tr("ABOUT");
                         icon: Icons.info;
+                        VersionTap { }
                         Label {
-                            text: "Dili Schedule " + App.version + "  ·  " + @tr("Free and open source (MIT license)");
+                            text: @tr("Free and open source (MIT license)");
                             color: Theme.text-2;
                             font-size: 12.5px;
                             wrap: word-wrap;
@@ -562,6 +564,12 @@ export component SettingsSheet inherits Rectangle {
                             wrap: word-wrap;
                         }
                         HorizontalLayout { alignment: center; AboutSlint { max-width: 220px; } }
+                    }
+
+                    if Dev.unlocked: Section {
+                        title: @tr("DEV OPTIONS");
+                        icon: Icons.wrench;
+                        DevPanel { }
                     }
                 }
             }

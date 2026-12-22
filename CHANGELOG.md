@@ -10,24 +10,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 A calendar with your quizzes, exams and holidays, and classes that can run past midnight.
 
 ### Added
-- **Calendar** (a new button in the bar on the right): a month with a dot for every class, your quizzes and exams, and holidays as one bar across their days. Click a date to see its classes and events; double-click it (or press Enter) to open that week or day in the timetable. The arrow keys, A and D move through the dates.
-- **Quizzes, midterms and finals**: pick the course and the date, and the time fills itself in from your class that day. They show under the date in the timetable and as a small tag on the class they're in. By default you're reminded at 8 PM the evening before and an hour before; a week, 3 days and 10 minutes before are there too. A reminder missed while the app was closed comes when it opens.
-- **Countdown** above the week: your next quiz or exam, from a week before ("CS 230 quiz tomorrow").
+- **Calendar** (a new button in the bar on the right): a month with a dot for every class, your quizzes and exams, and holidays as one bar across their days. Click a date to see its classes and events, click an event to change it, and point at a day for a "+" that adds one there; double-click a date (or press Enter) to open that week or day in the timetable. The arrow keys, A and D move through the dates.
+- **Quizzes, midterms, finals and assignments**: pick the course and the date, and the time fills itself in from your class that day. They show under the date in the timetable and as a small tag on the class they're in. Give one a name if you like. By default you're reminded a week, 3 days and the evening before (at 8 PM), and an hour before; 10 minutes before is there too. Reminders missed while the app was closed come when it opens, in a single notification when there are many. An assignment is due at 11:59 PM unless you say otherwise.
+- **Your own events**, with a name, colour and emoji. A course is optional.
+- **Countdown** above the week: your next quiz, exam, assignment or event, from a week before ("CS 230 quiz tomorrow").
 - **Holidays**: classes on those days leave the timetable and their reminders stay quiet.
 - **Semester dates**: the first and last day of classes, in the semester's window. They're optional, but recommended, so you aren't woken up for class in the summer break.
 - **Other weeks**: open any week from the calendar to look at it. Classes there can't be dragged, because they repeat every week.
 - **Classes past midnight**: an end earlier than the start is on the next day (23:30 to 01:00, marked +1). The class stays in one piece, with a dashed line and a small moon at midnight, and the "now" line stays with it until it ends. You can drag a class past midnight too.
+- **Dev options**, hidden in Settings (hint: the version number is ticklish). Test mode works on a copy of your schedule: pretend it's another date and time, send any notification, load a schedule with a bit of everything and replay messages. Turn it off and your real schedule is back, untouched.
 - A course with 6 credit hours or more gets a properly shocked comment in the editor.
 
 ### Changed
 - Messages at the bottom show how long they'll stay: their border drains away. Point at one and it waits.
 - When several of the editor's friendly comments come up at once, the most important one shows. The one about another course's colour is back under the colours, on its own line.
-- Deleting a course takes its quizzes and exams with it (Undo brings everything back).
+- Deleting a course asks first, and takes its quizzes and exams with it (Undo brings everything back).
+- Events can't be planned in the past.
+- Hours in the week are taller, so a 50-minute class has room for its name.
 - "Rename semester" is now "Edit semester".
 
 ### Fixed
 - The course editor's buttons are no longer cut off in small windows when a comment or warning shows.
 - A reminder for a class just after midnight now comes the evening before.
+- Two classes at the same time no longer show through each other once they've passed.
 - In narrow windows, a long summary line no longer pushes the bar on the right out of view.
 
 ## [0.6.2] - 2026-12-19

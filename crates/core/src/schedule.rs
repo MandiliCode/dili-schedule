@@ -93,7 +93,7 @@ impl Schedule {
 
     /// Whether `date` is off: a holiday, or outside the semester's dates.
     pub fn day_off(&self, date: Date) -> Option<DayOff> {
-        if let Some(i) = self.events.iter().position(|e| !e.kind.is_exam() && e.covers(date)) {
+        if let Some(i) = self.events.iter().position(|e| !e.kind.is_timed() && e.covers(date)) {
             return Some(DayOff::Holiday(i));
         }
         if self.starts.is_some_and(|s| date < s) {
@@ -346,6 +346,9 @@ mod tests {
             until: Some(days_after(on(Wed), 7)),
             time: None,
             room: None,
+            color: None,
+            hue: None,
+            emoji: None,
             reminders: None,
         });
         assert_eq!(s.day_off(on(Sun)), Some(DayOff::BeforeSemester));

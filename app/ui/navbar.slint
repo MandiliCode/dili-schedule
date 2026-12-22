@@ -4,6 +4,7 @@
 import { Theme } from "theme.slint";
 import { App } from "state.slint";
 import { Icon, Icons } from "widgets.slint";
+import { Dev, TestTag } from "devtools.slint";
 
 component NavButton inherits Rectangle {
     in property <string> icon;
@@ -116,6 +117,7 @@ export component NavBar inherits Rectangle {
             }
         }
         Rectangle { vertical-stretch: 1; }
+        if Dev.testing: HorizontalLayout { alignment: center; TestTag { } }
         HorizontalLayout {
             alignment: center;
             NavButton {

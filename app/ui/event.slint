@@ -1,20 +1,21 @@
-// The window for a quiz, an exam or a holiday.
+// The window for a quiz, an exam, an assignment, a holiday or a custom event.
 
 import { Theme } from "theme.slint";
 import { App, Days, Words } from "state.slint";
 import { TimePicker } from "picker.slint";
-import { Icon, Icons, Button, TextField, Field, Label, Segmented, Chip, Mono } from "widgets.slint";
-import { Dialog, DialogHeader, Notice, SaveButton } from "dialog.slint";
+import { Icon, Icons, Button, TextField, Field, Label, Chip, Mono, ColorPicker } from "widgets.slint";
+import { Dialog, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
+import { Emoji } from "emoji.slint";
 import { DateField, DatePicker } from "dates.slint";
 
-export enum EventProblem { none, no-course }
+export enum EventProblem { none, no-course, past }
 
 export global EventEditor {
     in-out property <bool> open;
     in property <bool> is-new;
-    in property <int> kind;           // 0 quiz, 1 midterm, 2 final, 3 holiday
+    in property <int> kind;           // see EventView
     in property <int> course: -1;     // index into App.courses
-    in-out property <string> title;   // a holiday's name
+    in-out property <string> title;   // its own name; empty = called after its kind
     in-out property <string> room;
     in property <string> date;        // "24 December 2026"
     in property <int> weekday;
@@ -24,15 +25,63 @@ export global EventEditor {
     in property <int> minutes;        // the same in minutes, -1 while it isn't known
     in property <bool> in-class;      // it's when the course's class starts
     in property <[bool]> leads;       // the 5 reminder choices (see Words.lead)
+    // A custom event's colour (0–8 a preset, 9 its own hue) and emoji (-1 for none).
+    in property <int> color;
+    in property <int> hue: -1;
+    in-out property <int> emoji: -1;
     in property <EventProblem> problem;
+    in property <int> problem-v;      // its phrasing
 
     callback set-kind(int);
     callback pick-course(int);
     callback set-time-known(bool);
     callback toggle-lead(int);
+    callback pick-color(int);
+    callback pick-hue(int);
     callback save();
     callback delete();
     callback cancel();
+}
+
+// One of the kinds, three to a row.
+component KindChip inherits Rectangle {
+    in property <int> kind;
+    property <bool> on: EventEditor.kind == kind;
+    height: 36px;
+    border-radius: 9px;
+    background: on ? Theme.accent : ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    animate background { duration: Theme.fast; }
+    accessible-role: radio-button;
+    accessible-label: name.text;
+    accessible-checked: on;
+    name := Text {
+        text: root.kind == 5 ? @tr("Custom") : Words.event-kind(root.kind);
+        color: root.on ? Theme.on-accent : Theme.text;
+        font-size: 13px;
+        font-weight: root.on ? 600 : 500;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { EventEditor.set-kind(root.kind); }
+    }
+}
+
+// A custom event's emoji: opens the picker.
+component EmojiButton inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: ta.has-hover ? Theme.surface-2.mix(Theme.text, 0.94) : Theme.surface-2;
+    border-width: EventEditor.emoji >= 0 ? 0px : 1px;
+    border-color: Theme.line-strong;
+    accessible-role: button;
+    accessible-label: @tr("Emoji");
+    if EventEditor.emoji >= 0: Image { source: Emoji.all[EventEditor.emoji]; width: 24px; height: 24px; }
+    if EventEditor.emoji < 0: Icon { commands: Icons.plus; color: Theme.muted; width: 16px; height: 16px; stroke-width: 2px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { EmojiPicker.show(true, root.absolute-position.x, root.absolute-position.y, root.width, root.height); }
+    }
 }
 
 // A course to choose: its colour and code.
@@ -59,7 +108,8 @@ component CourseChip inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { EventEditor.pick-course(root.index); }
+        // A custom event can go without a course: tap it again.
+        clicked => { EventEditor.pick-course(root.on && EventEditor.kind == 5 ? -1 : root.index); }
     }
 }
 
@@ -95,13 +145,20 @@ component EventTime inherits Rectangle {
 export component EventEditorView inherits Dialog {
     open: EventEditor.open;
     dialog-width: 520px;
+    steady-height: 750px;
     property <bool> holiday: EventEditor.kind == 3;
-    property <[int]> order: Theme.rtl ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    property <bool> custom: EventEditor.kind == 5;
+    // Holiday sits next to Custom, away from the graded things.
+    property <[int]> kinds: [0, 1, 2, 4, 3, 5];
     dismissed => {
         if TimePicker.open {
             TimePicker.open = false;
         } else if DatePicker.open {
             DatePicker.open = false;
+        } else if HueRing.open {
+            HueRing.open = false;
+        } else if EmojiPicker.open {
+            EmojiPicker.open = false;
         } else {
             EventEditor.cancel();
         }
@@ -127,24 +184,47 @@ export component EventEditorView inherits Dialog {
         padding-bottom: 4px;
         spacing: 16px;
 
-        Segmented {
-            options: [Words.event-kind(0), Words.event-kind(1), Words.event-kind(2), Words.event-kind(3)];
-            selected: EventEditor.kind;
-            picked(i) => { EventEditor.set-kind(i); }
+        kind-grid := Rectangle {
+            property <length> gap: 6px;
+            property <length> chip-w: (self.width - 2 * gap) / 3;
+            height: 78px;
+            for k[i] in root.kinds: KindChip {
+                kind: k;
+                width: kind-grid.chip-w;
+                x: (Theme.rtl ? 2 - Math.mod(i, 3) : Math.mod(i, 3)) * (kind-grid.chip-w + kind-grid.gap);
+                y: floor(i / 3) * 42px;
+            }
         }
 
-        if root.holiday: Field {
+        Field {
             label: @tr("Name");
             TextField {
                 text <=> EventEditor.title;
-                placeholder: @tr("e.g. Eid break");
+                // Without a name of its own, this is what it's called.
+                placeholder: root.holiday ? @tr("e.g. Eid break") : root.custom ? @tr("e.g. Project presentation") : Words.event-kind(EventEditor.kind);
                 accepted => { EventEditor.save(); }
             }
         }
 
+        if root.custom: HorizontalLayout {
+            spacing: 12px;
+            if Theme.rtl: Field { label: @tr("Emoji"); width: 56px; HorizontalLayout { alignment: end; EmojiButton { } } }
+            Field {
+                label: @tr("Color");
+                horizontal-stretch: 1;
+                ColorPicker {
+                    selected: EventEditor.color;
+                    custom-on: EventEditor.hue >= 0;
+                    picked(i) => { EventEditor.pick-color(i); }
+                    custom-clicked(x, y, w, h) => { HueRing.show(true, x, y, w, h); }
+                }
+            }
+            if !Theme.rtl: Field { label: @tr("Emoji"); width: 56px; HorizontalLayout { alignment: start; EmojiButton { } } }
+        }
+
         // The course: four to a row.
         if !root.holiday && App.courses.length > 0: Field {
-            label: @tr("Course");
+            label: root.custom ? @tr("Course (optional)") : @tr("Course");
             chips := Rectangle {
                 property <length> gap: 6px;
                 property <length> chip-w: (self.width - 3 * gap) / 4;
@@ -157,7 +237,7 @@ export component EventEditorView inherits Dialog {
                 }
             }
         }
-        if !root.holiday && App.courses.length == 0: Label {
+        if !root.holiday && !root.custom && App.courses.length == 0: Label {
             text: @tr("Add a course first, then its quizzes and exams.");
             color: Theme.text-2;
             font-size: 13px;
@@ -177,7 +257,7 @@ export component EventEditorView inherits Dialog {
         }
 
         if !root.holiday: Field {
-            label: @tr("Date");
+            label: EventEditor.kind == 4 ? @tr("Due date") : @tr("Date");
             DateField { target: 0; text: EventEditor.date; weekday: Days.long(EventEditor.weekday); }
         }
         if !root.holiday: HorizontalLayout {
@@ -188,7 +268,7 @@ export component EventEditorView inherits Dialog {
                 TextField { text <=> EventEditor.room; placeholder: @tr("Optional"); accepted => { EventEditor.save(); } }
             }
             Field {
-                label: EventEditor.in-class ? @tr("Time · during your class") : @tr("Time");
+                label: EventEditor.kind == 4 ? @tr("Due at") : EventEditor.in-class ? @tr("Time · during your class") : @tr("Time");
                 horizontal-stretch: 1;
                 HorizontalLayout {
                     spacing: 8px;
@@ -226,6 +306,11 @@ export component EventEditorView inherits Dialog {
             wrap: word-wrap;
         }
         if EventEditor.problem == EventProblem.no-course: Notice { text: @tr("Pick the course it's for."); }
+        if EventEditor.problem == EventProblem.past: Notice {
+            text: [@tr("That moment is already gone. My time machine is at the workshop."),
+                @tr("You can't plan the past. Trust me, I tried."),
+                @tr("That already happened. Pick a time that's still ahead.")][Math.mod(EventEditor.problem-v, 3)];
+        }
     }
 
     VerticalLayout {

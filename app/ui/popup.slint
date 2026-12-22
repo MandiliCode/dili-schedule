@@ -5,7 +5,7 @@ import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView, BlockView } from "state.slint";
 import { Emoji } from "emoji.slint";
 import { Icon, IconButton, Icons, Button, Caps, Mono, Spring } from "widgets.slint";
-import { HideDialog } from "editor.slint";
+import { HideDialog, Confirm, ConfirmKind } from "editor.slint";
 
 component CloseButton inherits Rectangle {
     width: 30px;
@@ -411,10 +411,10 @@ export component CoursePopup inherits Rectangle {
                 spacing: 6px;
                 if Theme.rtl: HideLink { index: root.shown-course; }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                if Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                if Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, root.course.code, root.shown-course); } }
                 if Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
                 if !Theme.rtl: Button { primary: true; icon: Icons.pencil; text: @tr("Edit"); height: 38px; font-size: 13px; clicked => { App.edit-course(root.shown-course); } }
-                if !Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { App.delete-course(root.shown-course); } }
+                if !Theme.rtl: Button { danger: true; text: @tr("Delete"); height: 38px; font-size: 13px; clicked => { Confirm.ask(ConfirmKind.delete-course, root.course.code, root.shown-course); } }
                 if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
                 if !Theme.rtl: HideLink { index: root.shown-course; }
             }

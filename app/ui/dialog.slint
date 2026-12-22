@@ -32,6 +32,8 @@ export component Notice inherits Rectangle {
 export component Dialog inherits Rectangle {
     in property <bool> open;
     in property <length> dialog-width: 560px;
+    // Placed as if it were at least this tall, so its top stays put while its contents change.
+    in property <length> steady-height;
     callback dismissed();
     callback outside-clicked();   // nothing happens unless the dialog handles it
     callback save-key();   // Ctrl+S
@@ -57,7 +59,7 @@ export component Dialog inherits Rectangle {
         width: min(root.dialog-width, root.width - 40px);
         height: min(inner.preferred-height, root.height - 40px);
         x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2 + (1 - root.shown) * 22px;
+        y: max(20px, (root.height - max(self.height, root.steady-height)) / 2) + (1 - root.shown) * 22px;
         opacity: clamp(root.shown, 0, 1);
         transform-scale: 0.95 + 0.05 * root.shown;
         border-radius: 18px;
@@ -196,3 +198,41 @@ export component FloatingCard inherits Rectangle {
         }
     }
 }
+
+// The colour ring: 36 hues around a preview of the course's block. Opens from the
+// "+" swatch after the presets.
+export global HueRing {
+    in-out property <bool> open;
+    in-out property <bool> for-event;   // choosing for the event editor, not the course editor
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    public function show(event: bool, x: length, y: length, w: length, h: length) {
+        for-event = event;
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        open = true;
+    }
+}
+
+// The emoji picker: a grid of the course emoji, plus "No emoji".
+export global EmojiPicker {
+    in-out property <bool> open;
+    in-out property <bool> for-event;   // choosing for the event editor, not the course editor
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    public function show(event: bool, x: length, y: length, w: length, h: length) {
+        for-event = event;
+        anchor-x = x;
+        anchor-y = y;
+        anchor-w = w;
+        anchor-h = h;
+        open = true;
+    }
+}
+

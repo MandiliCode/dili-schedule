@@ -379,7 +379,7 @@ component ClassBlock inherits Rectangle {
     property <bool> tip-shown: (tip-ready && ta.has-hover && !ta.pressed && mode == 0 && !faded) || demo;
 
     z: mode != 0 ? 10 : (ta.has-hover || demo) ? 5 : 0;
-    opacity: (landed ? 1 : pop) * dim * day-fade * drop-fade;
+    opacity: (landed ? 1 : pop) * drop-fade;
     accessible-role: button;
     accessible-label: course.code + " " + course.name + " " + block.time;
     accessible-action-default => { root.clicked(); }
@@ -389,11 +389,11 @@ component ClassBlock inherits Rectangle {
     property <TextHorizontalAlignment> start-align: Theme.rtl ? right : left;
 
     // ----- What the block shows, by size (see the class-block concept) -----
-    // Week: under 46 px one line; under 72 the name and one bottom line; under 118 a
+    // Week: under 46 px one line; under 66 the name and one bottom line; under 118 a
     // dashed tear line with the time and room on their own lines; taller: a bigger emoji,
     // a two-line name and (from 150 px) the teacher. Narrow columns show only the start.
     property <length> h: card.height;
-    property <int> tier: wide ? 4 : h < 46px ? 0 : h < 72px ? 1 : h < 118px ? 2 : 3;
+    property <int> tier: wide ? 4 : h < 46px ? 0 : h < 66px ? 1 : h < 118px ? 2 : 3;
     property <bool> narrow: root.width < 112px;
     property <int> slot: block.cancelled ? 2 : live ? 1 : block.hidden ? 4 : block.clash && mode == 0 ? 5 : done ? 3 : block.exam > 0 ? 6 : 0;
     property <string> left-text: App.format-number(max(0, block.end - passed));
@@ -440,7 +440,17 @@ component ClassBlock inherits Rectangle {
         letter-spacing: Theme.rtl || root.slot == 1 ? 0px : 0.5px;
     }
 
+    // Two faded classes at the same time would show through each other: this hides the one behind.
+    if root.block.clash && root.dim * root.day-fade < 1: Rectangle {
+        x: card.x;
+        y: card.y;
+        width: card.width;
+        height: card.height;
+        border-radius: card.border-radius;
+        background: Theme.bg;
+    }
     card := Rectangle {
+        opacity: root.dim * root.day-fade;
         x: follow-x.value * root.col-w * (Theme.rtl ? -1 : 1);
         y: (1 - root.pop) * (root.landed ? 0px : 10px) - (1 - root.drop-t) * 18px - round(lift.value) * 1px + follow-y.value / 60 * root.hour-h;
         transform-scale: (0.86 + 0.14 * root.drop-t) * squish.value;
@@ -766,16 +776,17 @@ component EventChip inherits Rectangle {
     opacity: e.past ? 0.45 : 1;
     clip: true;
     accessible-role: button;
-    accessible-label: e.code + " " + Words.event-kind(e.kind) + " " + e.time;
+    accessible-label: Words.event-what(e.kind, e.code, e.title) + " " + e.time;
     row := HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
         spacing: 6px;
         if Theme.rtl && root.more > 0: Text { text: "+" + App.format-number(root.more); color: root.ink; opacity: 0.8; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
         if Theme.rtl && root.e.time != "": Text { text: root.e.time-short; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 500; vertical-alignment: center; }
-        if Theme.rtl: Text { text: Words.event-kind(root.e.kind); color: root.ink; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
-        if root.long: Text { text: root.e.code; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
-        if !Theme.rtl: Text { text: Words.event-kind(root.e.kind); color: root.ink; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        if Theme.rtl: Text { text: Words.event-name(root.e); color: root.ink; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; min-width: 0px; }
+        if root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 14px; height: 14px; } }
+        if root.long && root.e.code != "": Text { text: root.e.code; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+        if !Theme.rtl: Text { text: Words.event-name(root.e); color: root.ink; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; min-width: 0px; }
         if !Theme.rtl && root.e.time != "": Text { text: root.long ? root.e.time : root.e.time-short; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 500; vertical-alignment: center; }
         if !Theme.rtl && root.more > 0: Text { text: "+" + App.format-number(root.more); color: root.ink; opacity: 0.8; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
     }
@@ -887,7 +898,7 @@ export component Timetable inherits Rectangle {
     property <length> header-h: 46px + (App.week-events ? 30px : 0px);
     property <length> pad: 8px;   // room above the first hour line for its label
     property <length> view-h: self.height - header-h;
-    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / hours, 40px, 90px) : 74px;
+    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / hours, 40px, 100px) : 86px;
     property <length> body-h: hours * hour-h + 2 * pad;
     property <length> col-w: (self.width - label-w) / columns;
 

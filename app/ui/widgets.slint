@@ -20,6 +20,7 @@ export global Icons {
     out property <string> globe: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M3 12H21 M12 3C9.5 6 9.5 18 12 21 M12 3C14.5 6 14.5 18 12 21";
     out property <string> info: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M12 11V16.5 M12 7.6V7.8";
     out property <string> github: "M9 19C4.5 20.5 4.5 16.5 2.5 16 M15 21V17.5C15 16.5 15.1 16.1 14.5 15.5C17.3 15.2 20 14.1 20 9.5A4.6 4.6 0 0 0 18.8 6.3A4.3 4.3 0 0 0 18.7 3.1S17.6 2.8 15 4.5A12.3 12.3 0 0 0 9 4.5C6.4 2.8 5.3 3.1 5.3 3.1A4.3 4.3 0 0 0 5.2 6.3A4.6 4.6 0 0 0 4 9.5C4 14.1 6.7 15.2 9.5 15.5C8.9 16.1 8.9 16.7 9 17.5V21";
+    out property <string> wrench: "M8 7L3 12L8 17 M16 7L21 12L16 17 M13.5 5L10.5 19";
     out property <string> plus: "M12 5V19 M5 12H19";
     out property <string> edit: "M4 20H8L18.5 9.5A2.1 2.1 0 0 0 15.5 6.5L5 17Z M14 8L17 11";
     out property <string> trash: "M4 7H20 M10 11V17 M14 11V17 M6 7L7 19C7 20 7.8 20.5 8.5 20.5H15.5C16.2 20.5 17 20 17 19L18 7 M9 7V4.5C9 4 9.4 3.5 10 3.5H14C14.6 3.5 15 4 15 4.5V7";
@@ -158,6 +159,7 @@ export component Button inherits Rectangle {
     in property <bool> danger;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
+    in property <length> side-padding: 16px;
     callback clicked;
 
     height: 40px;
@@ -179,8 +181,8 @@ export component Button inherits Rectangle {
     transform-scale: squish.value;
 
     lay := HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: root.side-padding;
+        padding-right: root.side-padding;
         spacing: 8px;
         alignment: center;
 
