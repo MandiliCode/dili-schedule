@@ -141,8 +141,8 @@ export component DevPanel inherits VerticalLayout {
 
     Heading { text: @tr("Send a notification"); }
     for row in [0, 1]: Tools {
-        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : (Theme.rtl ? [4, 3] : [3, 4]): ToolButton {
-            text: k == 0 ? @tr("Class") : k == 1 ? @tr("Alarm") : k == 2 ? @tr("Quiz tomorrow") : k == 3 ? @tr("Quiz in an hour") : @tr("Several at once");
+        for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : (Theme.rtl ? [5, 4, 3] : [3, 4, 5]): ToolButton {
+            text: k == 0 ? @tr("Class") : k == 1 ? @tr("Alarm") : k == 2 ? @tr("Quiz tomorrow") : k == 3 ? @tr("Quiz in an hour") : k == 4 ? @tr("Several at once") : @tr("After Snooze");
             clicked => { Dev.send(k); }
         }
     }

@@ -117,11 +117,11 @@ msgstr "Mode uji coba"
 msgid "Everything below happens on a copy. Turn it off and your real schedule and settings are back, untouched."
 msgstr "Semua di bawah ini terjadi di salinan. Matikan, dan jadwal serta setelan aslimu kembali seperti semula."
 
-msgid "Pretend it's…"
-msgstr "Anggap saja sekarang…"
-
 msgid "Time moves"
 msgstr "Waktu berjalan"
+
+msgid "Pretend it's…"
+msgstr "Anggap saja sekarang…"
 
 msgid "day"
 msgstr "hari"
@@ -173,6 +173,9 @@ msgstr "Kuis sejam lagi"
 
 msgid "Several at once"
 msgstr "Beberapa sekaligus"
+
+msgid "After Snooze"
+msgstr "Setelah ditunda"
 
 msgid "Play again"
 msgstr "Putar lagi"

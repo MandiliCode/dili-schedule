@@ -117,11 +117,11 @@ msgstr "‏وضع التجربة"
 msgid "Everything below happens on a copy. Turn it off and your real schedule and settings are back, untouched."
 msgstr "‏كل اللي تحت يصير على نسخة. طفّه ويرجع جدولك وإعداداتك الحقيقية زي ما هي."
 
-msgid "Pretend it's…"
-msgstr "‏تخيّل إن الوقت…"
-
 msgid "Time moves"
 msgstr "‏الوقت يمشي"
+
+msgid "Pretend it's…"
+msgstr "‏تخيّل إن الوقت…"
 
 msgid "day"
 msgstr "‏يوم"
@@ -173,6 +173,9 @@ msgstr "‏كويز بعد ساعة"
 
 msgid "Several at once"
 msgstr "‏كم واحد مع بعض"
+
+msgid "After Snooze"
+msgstr "‏بعد التأجيل"
 
 msgid "Play again"
 msgstr "‏شغّلها من جديد"

@@ -2583,7 +2583,8 @@ impl Controller {
         }
     }
 
-    /// 0 a class, 1 an alarm, 2 a quiz tomorrow, 3 a quiz in an hour, 4 several events at once.
+    /// 0 a class, 1 an alarm, 2 a quiz tomorrow, 3 a quiz in an hour, 4 several events at once,
+    /// 5 a class again after Snooze.
     fn test_send(&self, what: i32) {
         let now = self.state.borrow().clock.now();
         let at = self.test_now();
@@ -2592,16 +2593,21 @@ impl Controller {
             self.with_ui(|ui| ui.global::<Dev>().set_nothing(true));
             return;
         };
-        if what <= 1 {
+        if what <= 1 || what == 5 {
+            let snooze = if what == 5 { self.state.borrow().settings.reminders.snooze.into() } else { 0 };
             let fire = Fire {
                 course: class.course,
                 meeting: class.meeting,
                 date: now.date,
                 start: class.start,
-                minutes_to_start: 10,
+                minutes_to_start: (10 - snooze).max(1),
             };
-            let style = if what == 0 { ReminderStyle::Notification } else { ReminderStyle::Alarm };
-            self.send_reminder(&fire, Some(style));
+            let style = match what {
+                0 => Some(ReminderStyle::Notification),
+                1 => Some(ReminderStyle::Alarm),
+                _ => None,
+            };
+            self.send_reminder(&fire, style);
             return;
         }
         let codes: Vec<String> = self.state.borrow().schedule().courses.iter().map(|c| c.code.clone()).collect();
