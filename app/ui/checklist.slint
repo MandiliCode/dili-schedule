@@ -46,36 +46,22 @@ export global TodoEditor {
     callback delete();
 }
 
-// Marks a line as done with a bit of ceremony: the box fills and a line runs through the
-// text, and a moment later it's really ticked (then the list may move).
+// Ticks a line. It's saved on the click; the box filling and the line running through the
+// text only show it.
 component Ticking {
     in property <int> index;
     in property <bool> ticked;
-    out property <bool> on: ticked || going;
-    out property <float> strike: ticked ? 1 : run.running || going ? run.eased : 0;
-    property <bool> going;
+    out property <bool> on: ticked;
+    out property <float> strike: !ticked ? 0 : run.running ? run.eased : 1;
     run := Tween { length: Theme.motion ? 260ms : 1ms; }
-    Timer {
-        interval: Theme.motion ? 480ms : 60ms;
-        running: root.going;
-        triggered => {
-            root.going = false;
-            App.tick-todo(root.index);
-        }
-    }
     public function toggle() {
         if ticked {
             App.play-effect(SoundEffect.toggle-off);
-            App.tick-todo(index);
-        } else if going {
-            // Changed your mind in time.
-            going = false;
-            App.play-effect(SoundEffect.toggle-off);
         } else {
-            going = true;
             run.start();
             App.play-effect(SoundEffect.toggle-on);
         }
+        App.tick-todo(index);
     }
 }
 

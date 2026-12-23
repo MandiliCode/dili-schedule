@@ -212,8 +212,13 @@ pub struct Controller {
     event_draft: RefCell<Option<EventDraft>>,
     plan_draft: RefCell<Option<PlanDraft>>,
     todo_draft: RefCell<Option<TodoDraft>>,
-    /// What the checklist on screen was last made from.
-    todos_key: RefCell<String>,
+    /// The checklist on screen, what its lines show, and the side panel's short list.
+    todo_rows: Rc<VecModel<TodoView>>,
+    todos_shown: RefCell<Vec<checklist::Shown>>,
+    todos_next: Rc<VecModel<i32>>,
+    /// Runs while a line is being crossed out; whether it may have been the last one for today.
+    tick_timer: slint::Timer,
+    last_tick: Cell<bool>,
     /// The course whose link is being asked for.
     link_course: Cell<usize>,
     /// The date picker: what it's for (see `DatePicker.target`) and the month it shows.
@@ -276,7 +281,11 @@ impl Controller {
             event_draft: RefCell::default(),
             plan_draft: RefCell::default(),
             todo_draft: RefCell::default(),
-            todos_key: RefCell::new("-".into()),
+            todo_rows: Rc::new(VecModel::default()),
+            todos_shown: RefCell::default(),
+            todos_next: Rc::new(VecModel::default()),
+            tick_timer: slint::Timer::default(),
+            last_tick: Cell::new(false),
             link_course: Cell::new(0),
             picker_target: Cell::new(0),
             picker_month: Cell::new(today.first_of_month()),
@@ -311,6 +320,8 @@ impl Controller {
                 .collect(),
         ));
         app.set_show_welcome(show_welcome);
+        app.set_todos(slint::ModelRc::from(c.todo_rows.clone()));
+        app.set_todos_next(slint::ModelRc::from(c.todos_next.clone()));
         ui.global::<Editor>().set_meetings(slint::ModelRc::from(c.draft_rows.clone()));
         ui.global::<Editor>().set_reminder_chips(slint::ModelRc::from(c.reminder_chips.clone()));
         c.refresh_all();
@@ -552,12 +563,7 @@ impl Controller {
         on!(todo.on_set_assignment, |c, on| c.edit_todo_draft(|d| d.assignment = on));
         on!(todo.on_save, |c| c.save_todo());
         on!(todo.on_cancel, |c| c.clear_todo_draft());
-        on!(todo.on_delete, |c| {
-            let source = c.todo_draft.borrow().as_ref().and_then(|d| d.source);
-            if let Some(source) = source {
-                c.delete_todo(source);
-            }
-        });
+        on!(todo.on_delete, |c| c.delete_edited_todo());
 
         // Online classes
         on!(app.on_toggle_online, |c, course, day, start| c.toggle_online(course.max(0) as usize, day, start));
@@ -569,6 +575,7 @@ impl Controller {
 
         // Semesters
         on!(app.on_switch_semester, |c, i| {
+            let before = c.state.borrow().schedule().clone();
             let error = {
                 let mut st = c.state.borrow_mut();
                 st.semesters.active = (i as usize).min(st.semesters.semesters.len() - 1);
@@ -577,6 +584,7 @@ impl Controller {
             c.report(error.map(|e| format!("The schedule could not be saved: {e}")));
             c.with_ui(|ui| ui.global::<App>().set_picked(-1));
             c.week_shift.set(0);
+            c.refit_todo_draft(&before);
             c.refresh_schedule();
         });
         on!(app.on_delete_semester, |c, i| {
@@ -887,14 +895,15 @@ impl Controller {
 
     fn undo(&self) {
         let Some(previous) = self.undo.borrow_mut().pop() else { return };
-        let error = {
+        let (before, error) = {
             let mut st = self.state.borrow_mut();
-            st.semesters = previous;
-            st.save_semesters().err()
+            let before = std::mem::replace(&mut st.semesters, previous);
+            (before, st.save_semesters().err())
         };
         self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         self.hide_toast();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.refit_todo_draft(&before.current().schedule);
         self.refresh_schedule();
         self.play_effect(Effect::Undo);
     }
@@ -1536,14 +1545,15 @@ impl Controller {
 
     fn reload_schedule(&self) {
         let loaded = self.state.borrow().store.load_semesters();
-        {
+        let before = {
             let mut st = self.state.borrow_mut();
-            st.semesters = loaded.value;
             st.warning = loaded.warning.unwrap_or_default();
-        }
+            std::mem::replace(&mut st.semesters, loaded.value)
+        };
         self.undo.borrow_mut().clear();
         self.week_shift.set(0);
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.refit_todo_draft(&before.current().schedule);
         self.refresh_schedule();
         self.refresh_warning();
     }
@@ -1778,8 +1788,10 @@ impl Controller {
         }
         if changed {
             let error = st.save_semesters().err();
+            let schedule = st.schedule().clone();
             drop(st);
             self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+            self.refit_todo_draft(&schedule);
         }
     }
 
@@ -2782,6 +2794,7 @@ impl Controller {
     }
 
     fn set_testing(&self, on: bool) {
+        let before = self.state.borrow().schedule().clone();
         {
             let mut st = self.state.borrow_mut();
             if on == st.real.is_some() {
@@ -2809,16 +2822,19 @@ impl Controller {
             ui.global::<App>().set_picked(-1);
             ui.global::<Dev>().set_nothing(false);
         });
+        self.refit_todo_draft(&before);
         self.refresh_all();
     }
 
     fn load_test_schedule(&self) {
         let now = self.test_now();
+        let before = self.state.borrow().schedule().clone();
         self.commit(|s| {
             let semester = s.current_mut();
             semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, now.date());
             true
         });
+        self.refit_todo_draft(&before);
         self.add_extras();
     }
 

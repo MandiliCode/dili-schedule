@@ -2,7 +2,8 @@
 //! `dili_core::Todo`, or into an assignment on the calendar.
 
 use dili_core::{
-    Deadline, Due, Event, EventKind, EventLead, Schedule, Source, TimeOfDay, Todo, Weekday, days_after, weekday_of,
+    Deadline, Due, Event, EventKind, EventLead, Schedule, Semesters, Source, TimeOfDay, Todo, Weekday, days_after,
+    weekday_of,
 };
 use jiff::civil::{Date, DateTime};
 
@@ -31,10 +32,37 @@ impl When {
 /// How many of [`EventLead::CHOICES`] the checklist offers.
 pub const LEADS: usize = 4;
 
+/// The line being changed, as it was. Undo stays within reach while the panel is open, so its
+/// place in the list can change: it's found again by what it is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    Todo(Todo),
+    Assignment(Event),
+}
+
+impl Line {
+    pub fn at(source: Source, semesters: &Semesters) -> Option<Line> {
+        match source {
+            Source::Todo(i) => semesters.todos.get(i).cloned().map(Line::Todo),
+            Source::Assignment(i) => semesters.current().schedule.events.get(i).cloned().map(Line::Assignment),
+        }
+    }
+
+    /// Where it is now; `None` when it's gone.
+    pub fn find(&self, semesters: &Semesters) -> Option<Source> {
+        match self {
+            Line::Todo(todo) => semesters.todos.iter().position(|t| t == todo).map(Source::Todo),
+            Line::Assignment(event) => {
+                semesters.current().schedule.events.iter().position(|e| e == event).map(Source::Assignment)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TodoDraft {
     /// The line being changed, or `None` for a new one.
-    pub source: Option<Source>,
+    pub line: Option<Line>,
     /// Index into the schedule's courses.
     pub course: Option<usize>,
     /// A course code that isn't in this semester (kept unless another course is chosen).
@@ -65,7 +93,7 @@ pub enum Built {
 impl TodoDraft {
     pub fn new(now: DateTime) -> TodoDraft {
         TodoDraft {
-            source: None,
+            line: None,
             course: None,
             foreign: None,
             when: When::NoDate,
@@ -95,10 +123,10 @@ impl TodoDraft {
         (self.date, self.time, self.original) = (date, time, Some((date, time)));
     }
 
-    pub fn edit(index: usize, todo: &Todo, schedule: &Schedule, now: DateTime) -> TodoDraft {
+    pub fn edit(todo: &Todo, schedule: &Schedule, now: DateTime) -> TodoDraft {
         let course = schedule.courses.iter().position(|c| Some(&c.code) == todo.course.as_ref());
         let mut d = TodoDraft {
-            source: Some(Source::Todo(index)),
+            line: Some(Line::Todo(todo.clone())),
             course,
             foreign: todo.course.clone().filter(|_| course.is_none()),
             leads: todo.reminders.clone(),
@@ -116,9 +144,9 @@ impl TodoDraft {
         d
     }
 
-    pub fn edit_assignment(index: usize, event: &Event, schedule: &Schedule, now: DateTime) -> TodoDraft {
+    pub fn edit_assignment(event: &Event, schedule: &Schedule, now: DateTime) -> TodoDraft {
         let mut d = TodoDraft {
-            source: Some(Source::Assignment(index)),
+            line: Some(Line::Assignment(event.clone())),
             course: schedule.courses.iter().position(|c| Some(&c.code) == event.course.as_ref()),
             leads: Some(event.leads().to_vec()),
             assignment: true,
@@ -126,6 +154,17 @@ impl TodoDraft {
         };
         d.dated(event.date, event.time);
         d
+    }
+
+    /// After Undo, another semester or a reload: finds the course again by its code. False when
+    /// the line being changed isn't there any more.
+    pub fn refit(&mut self, before: &Schedule, after: &Semesters) -> bool {
+        let code = self.course.and_then(|i| before.courses.get(i)).map(|c| c.code.clone());
+        let code = code.or_else(|| self.foreign.take());
+        self.course = after.current().schedule.courses.iter().position(|c| Some(&c.code) == code.as_ref());
+        // Only a line that had it already keeps a course from another semester.
+        self.foreign = code.filter(|_| self.course.is_none() && self.line.is_some());
+        self.line.as_ref().is_none_or(|line| line.find(after).is_some())
     }
 
     pub fn pick_course(&mut self, course: Option<usize>) {
@@ -198,6 +237,12 @@ impl TodoDraft {
             ticked: None,
             ticked_for: None,
         };
+        // Still due at the same moment: still ticked.
+        if let Some(Line::Todo(old)) = &self.line
+            && old.due == todo.due
+        {
+            (todo.ticked, todo.ticked_for) = (old.ticked, old.ticked_for);
+        }
         // The usual choice isn't written down, so it can improve later.
         todo.reminders = self.leads.clone().filter(|l| l.as_slice() != todo.leads());
         todo
@@ -226,8 +271,8 @@ impl TodoDraft {
             return Ok(Built::Todo(self.todo(text, schedule)));
         }
         let leads = self.leads();
-        let old = match self.source {
-            Some(Source::Assignment(i)) => schedule.events.get(i).cloned(),
+        let old = match &self.line {
+            Some(Line::Assignment(event)) => Some(event.clone()),
             _ => None,
         };
         let course = self.course.and_then(|i| schedule.courses.get(i)).map(|c| c.code.clone());
@@ -285,7 +330,7 @@ mod tests {
         assert_eq!(made.due, Due::BeforeClass { since: now() });
         // Opened again a week later, it's still about the same class.
         let later = days_after(now().date(), 7).at(9, 0, 0, 0);
-        assert_eq!(todo(&TodoDraft::edit(0, &made, &s, later), "Bring the coat", &s), made);
+        assert_eq!(todo(&TodoDraft::edit(&made, &s, later), "Bring the coat", &s), made);
     }
 
     #[test]
@@ -319,7 +364,7 @@ mod tests {
         event.room = Some("B11".into());
         event.done = Some(now().date());
         s.events = vec![event];
-        let mut again = TodoDraft::edit_assignment(0, &s.events[0], &s, now());
+        let mut again = TodoDraft::edit_assignment(&s.events[0], &s, now());
         assert_eq!((again.when, again.assignment), (When::Tomorrow, true));
         let Ok(Built::Assignment(same)) = again.build("Assignment 3b", &s) else { panic!() };
         assert_eq!((same.room.as_deref(), same.done), (Some("B11"), Some(now().date())));
@@ -348,12 +393,67 @@ mod tests {
             due: Due::Date { date: days_after(now().date(), -1), time: None },
             ..todo(&TodoDraft::new(now()), "x", &s)
         };
-        let mut d = TodoDraft::edit(0, &late, &s, now());
+        let mut d = TodoDraft::edit(&late, &s, now());
         assert!(d.build("y", &s).is_ok());
         d.time = Some(t("10:00"));
         assert_eq!(d.build("y", &s), Err(TodoProblem::Past));
         // A course from another semester stays with it.
         let other = Todo { course: Some("OLD 1".into()), ..late };
-        assert_eq!(todo(&TodoDraft::edit(0, &other, &s, now()), "y", &s).course.as_deref(), Some("OLD 1"));
+        assert_eq!(todo(&TodoDraft::edit(&other, &s, now()), "y", &s).course.as_deref(), Some("OLD 1"));
+    }
+
+    fn someday(text: &str, course: Option<&str>) -> Todo {
+        let todo = todo(&TodoDraft::new(now()), text, &Schedule::default());
+        Todo { course: course.map(Into::into), ..todo }
+    }
+
+    #[test]
+    fn a_line_is_found_again_after_undo() {
+        let schedule = sample_for_week(WEEK_PRESETS[0]);
+        let (a, b) = (someday("A", None), someday("B", Some("CS 230")));
+        let mut now_there = Semesters { todos: vec![b.clone()], ..Semesters::single(schedule.clone()) };
+        let mut d = TodoDraft::edit(&b, &schedule, now());
+        assert_eq!(d.course, Some(2));
+        // Undo brings A back above it, and the course list is another one.
+        now_there.todos.insert(0, a);
+        now_there.current_mut().schedule.courses.remove(0);
+        assert!(d.refit(&schedule, &now_there));
+        assert_eq!(d.course, Some(1));
+        assert_eq!(d.line.as_ref().unwrap().find(&now_there), Some(Source::Todo(1)));
+        // Undo takes the line itself away.
+        now_there.todos.pop();
+        assert!(!d.refit(&schedule, &now_there));
+        // A semester without the course: a line that's there keeps it, a new one doesn't.
+        let other = Semesters { todos: vec![b.clone()], ..Default::default() };
+        let mut d = TodoDraft::edit(&b, &schedule, now());
+        assert!(d.refit(&schedule, &other));
+        assert_eq!(todo(&d, "B", &other.current().schedule), b);
+        let mut d = TodoDraft::for_course(2, now());
+        assert!(d.refit(&schedule, &other));
+        assert_eq!(todo(&d, "x", &other.current().schedule).course, None);
+    }
+
+    #[test]
+    fn an_assignment_is_only_found_in_its_semester() {
+        let schedule = sample_for_week(WEEK_PRESETS[0]);
+        let mut d = TodoDraft::for_course(2, now());
+        d.pick_when(When::Tomorrow);
+        d.assignment = true;
+        let Ok(Built::Assignment(event)) = d.build("Report", &schedule) else { panic!() };
+        let with = Schedule { events: vec![event.clone()], ..schedule };
+        let mut d = TodoDraft::edit_assignment(&event, &with, now());
+        assert!(d.refit(&with, &Semesters::single(with.clone())));
+        assert!(!d.refit(&with, &Semesters::default()));
+    }
+
+    #[test]
+    fn a_new_name_keeps_the_tick() {
+        let s = Schedule::default();
+        let ticked = Todo { ticked: Some(now().date()), ..someday("A", None) };
+        let mut d = TodoDraft::edit(&ticked, &s, now());
+        assert_eq!(todo(&d, "B", &s).ticked, ticked.ticked);
+        // A new moment means it has to be done again.
+        d.pick_when(When::Tomorrow);
+        assert_eq!(todo(&d, "B", &s).ticked, None);
     }
 }

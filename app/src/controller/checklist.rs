@@ -3,9 +3,19 @@
 use dili_core::{Entry, Group, Source, Todo};
 
 use super::*;
+use crate::todos::Line;
 
 /// How many lines the week's side panel shows.
 const NEXT: usize = 3;
+
+/// How long a line takes to be crossed out on screen (see `Ticking` in `checklist.slint`).
+const CROSS_OUT: Duration = Duration::from_millis(480);
+
+/// A line on screen: which one it is, and everything it shows.
+pub(super) struct Shown {
+    id: String,
+    looks: String,
+}
 
 impl Controller {
     /// Opens the page; `write` puts the cursor in the box for a new line.
@@ -53,16 +63,13 @@ impl Controller {
         let (draft, text) = {
             let st = self.state.borrow();
             let schedule = st.schedule();
-            match entry.source {
-                Source::Todo(i) => {
-                    let todo = &st.semesters.todos[i];
-                    (TodoDraft::edit(i, todo, schedule, now), todo.text.clone())
+            match Line::at(entry.source, &st.semesters) {
+                Some(Line::Todo(todo)) => (TodoDraft::edit(&todo, schedule, now), todo.text),
+                Some(Line::Assignment(event)) => {
+                    let text = event.title.clone().unwrap_or_else(|| self.event_kind_name(&event));
+                    (TodoDraft::edit_assignment(&event, schedule, now), text)
                 }
-                Source::Assignment(i) => {
-                    let event = &schedule.events[i];
-                    let text = event.title.clone().unwrap_or_else(|| self.event_kind_name(event));
-                    (TodoDraft::edit_assignment(i, event, schedule, now), text)
-                }
+                None => return,
             }
         };
         self.with_ui(|ui| ui.global::<App>().set_checklist_open(true));
@@ -89,6 +96,20 @@ impl Controller {
         self.set_todo_draft(TodoDraft::new(self.moment_now()), "");
     }
 
+    /// The lists changed under the panel (Undo, another semester, a reload): what's in it stays,
+    /// unless it's about a line that's gone. `before` is the schedule it was filled in with.
+    pub(super) fn refit_todo_draft(&self, before: &Schedule) {
+        let fits = {
+            let st = self.state.borrow();
+            self.todo_draft.borrow_mut().as_mut().is_none_or(|d| d.refit(before, &st.semesters))
+        };
+        if fits {
+            self.show_todo_draft();
+        } else {
+            self.clear_todo_draft();
+        }
+    }
+
     pub(super) fn edit_todo_draft(&self, change: impl FnOnce(&mut TodoDraft)) {
         {
             let mut draft = self.todo_draft.borrow_mut();
@@ -111,7 +132,7 @@ impl Controller {
         let leads = d.leads();
         self.with_ui(|ui| {
             let e = ui.global::<TodoEditor>();
-            e.set_editing(d.source.is_some());
+            e.set_editing(d.line.is_some());
             e.set_course(d.course.map_or(-1, |i| i as i32));
             e.set_when(d.when as i32);
             e.set_date(fmt.date(d.date.year().into(), d.date.month() as u8, d.date.day() as u8).into());
@@ -142,57 +163,44 @@ impl Controller {
             let Some(d) = draft.as_mut() else { return };
             let now = st.clock.now();
             d.now = moment(now.date, now.time);
-            d.build(&e.get_text(), st.schedule()).map(|built| (d.source, built))
+            d.build(&e.get_text(), st.schedule()).map(|built| (d.line.clone(), built))
         };
-        let (source, built) = match built {
+        let (line, built) = match built {
             Ok(built) => built,
             Err(problem) => {
                 e.set_problem_v(self.phrases.borrow_mut().next("todo-problem"));
                 return e.set_problem(problem);
             }
         };
+        let is_new = line.is_none();
         let changed = self.commit(|s| {
-            // It may move between the checklist's own lines and the calendar.
-            match (source, built) {
-                (Some(Source::Todo(i)), Built::Todo(todo)) => {
-                    let old = &mut s.todos[i];
-                    if *old == todo {
-                        return false;
-                    }
-                    *old = todo;
-                }
+            let source = line.as_ref().and_then(|line| line.find(s));
+            // It stays where it is, unless it moves between the checklist's own lines and the calendar.
+            let changed = match (source, built) {
+                (Some(Source::Todo(i)), Built::Todo(todo)) => replace_at(&mut s.todos, i, todo),
                 (Some(Source::Assignment(i)), Built::Assignment(event)) => {
-                    let events = &mut s.current_mut().schedule.events;
-                    if events[i] == event {
-                        return false;
-                    }
-                    events[i] = event;
+                    replace_at(&mut s.current_mut().schedule.events, i, event)
                 }
-                (old, built) => {
-                    match old {
-                        Some(Source::Todo(i)) => {
-                            s.todos.remove(i);
-                        }
-                        Some(Source::Assignment(i)) => {
-                            s.current_mut().schedule.events.remove(i);
-                        }
-                        None => {}
+                (source, built) => {
+                    if let Some(source) = source {
+                        remove_line(s, source);
                     }
                     match built {
                         Built::Todo(todo) => s.todos.push(todo),
                         Built::Assignment(event) => s.current_mut().schedule.events.push(event),
                     }
+                    true
                 }
-            }
+            };
             s.current_mut().schedule.sort_events();
-            true
+            changed
         });
         if changed {
             self.play_effect(Effect::Save);
         }
         self.clear_todo_draft();
         // Ready for the next one.
-        if source.is_none() {
+        if is_new {
             self.write_todo();
         }
     }
@@ -201,18 +209,27 @@ impl Controller {
         let text = self.source_text(source);
         let deleted = self.commit_with_toast(
             |s| {
-                match source {
-                    Source::Todo(i) => drop(s.todos.remove(i)),
-                    Source::Assignment(i) => drop(s.current_mut().schedule.events.remove(i)),
-                }
+                remove_line(s, source);
                 true
             },
             ToastKind::Deleted,
             &shorten(&text),
         );
         if deleted {
-            self.clear_todo_draft();
+            // What's being written about another line stays.
+            let schedule = self.state.borrow().schedule().clone();
+            self.refit_todo_draft(&schedule);
             self.play_effect(Effect::Delete);
+        }
+    }
+
+    /// Delete in the panel: the line it's about, wherever that is now.
+    pub(super) fn delete_edited_todo(&self) {
+        let line = self.todo_draft.borrow().as_ref().and_then(|d| d.line.clone());
+        self.clear_todo_draft();
+        let source = line.and_then(|line| line.find(&self.state.borrow().semesters));
+        if let Some(source) = source {
+            self.delete_todo(source);
         }
     }
 
@@ -222,23 +239,37 @@ impl Controller {
     }
 
     fn source_text(&self, source: Source) -> String {
-        let st = self.state.borrow();
-        match source {
-            Source::Todo(i) => st.semesters.todos[i].text.clone(),
-            Source::Assignment(i) => self.event_subject(&st.schedule().events[i]),
+        match Line::at(source, &self.state.borrow().semesters) {
+            Some(Line::Todo(todo)) => todo.text,
+            Some(Line::Assignment(event)) => self.event_subject(&event),
+            None => String::new(),
         }
     }
 
-    /// Ticks a line of the checklist, or unticks it. The last one for today gets confetti.
+    /// Ticks a line of the checklist, or unticks it. It's saved right away; what follows waits
+    /// until the line is crossed out: the short list lets go of it, and the last one for today
+    /// gets confetti.
     pub(super) fn tick_todo(&self, index: i32) {
         let Some(entry) = self.entry(index) else { return };
+        let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
+        let pause = if motion { CROSS_OUT } else { Duration::from_millis(60) };
+        self.tick_timer.start(slint::TimerMode::SingleShot, pause, || {
+            if let Some(c) = current() {
+                c.after_tick();
+            }
+        });
         self.tick_source(entry.source);
-        let for_today = |e: &Entry| matches!(e.group, Group::Overdue | Group::Today);
-        if entry.ticked || !for_today(&entry) {
-            return;
+        if entry.ticked {
+            self.last_tick.set(false);
+        } else if is_for_today(&entry) {
+            self.last_tick.set(true);
         }
+    }
+
+    fn after_tick(&self) {
+        self.show_next_todos();
         let left = self.state.borrow().semesters.checklist(self.moment_now());
-        if !left.iter().any(|e| for_today(e) && !e.ticked) {
+        if self.last_tick.replace(false) && !left.iter().any(|e| is_for_today(e) && !e.ticked) {
             self.celebrate_list();
         }
     }
@@ -253,20 +284,29 @@ impl Controller {
     fn tick_source(&self, source: Source) {
         let now = self.moment_now();
         let mut ticked = false;
+        let before = Line::at(source, &self.state.borrow().semesters);
         self.commit(|s| {
             match source {
                 Source::Todo(i) => {
                     let schedule = s.current().schedule.clone();
-                    ticked = s.todos[i].toggle(&schedule, now);
+                    let Some(todo) = s.todos.get_mut(i) else { return false };
+                    ticked = todo.toggle(&schedule, now);
                 }
                 Source::Assignment(i) => {
-                    let event = &mut s.current_mut().schedule.events[i];
+                    let Some(event) = s.current_mut().schedule.events.get_mut(i) else { return false };
                     ticked = event.done.is_none();
                     event.done = ticked.then_some(now.date());
                 }
             }
             true
         });
+        // Ticked while it's in the panel: that's still the same line.
+        if let Some(draft) = self.todo_draft.borrow_mut().as_mut()
+            && draft.line.is_some()
+            && draft.line == before
+        {
+            draft.line = Line::at(source, &self.state.borrow().semesters);
+        }
         if ticked {
             self.show_toast(ToastKind::Ticked, "", true);
         }
@@ -298,26 +338,29 @@ impl Controller {
         let schedule = st.schedule();
         let entries = st.semesters.checklist(now);
         let colors = view::color_indices(schedule);
+        let mut ids = Vec::with_capacity(entries.len());
         let todos: Vec<TodoView> = entries
             .iter()
             .enumerate()
-            .map(|(i, entry)| {
+            .filter_map(|(i, entry)| {
                 let first = i == 0 || entries[i - 1].group != entry.group;
-                let (text, code, repeat, days) = match entry.source {
-                    Source::Todo(i) => {
-                        let todo = &st.semesters.todos[i];
+                let (text, code, repeat, days) = match Line::at(entry.source, &st.semesters)? {
+                    Line::Todo(todo) => {
                         let (repeat, days) = match &todo.due {
                             dili_core::Due::Date { .. } => (0, Vec::new()),
                             dili_core::Due::BeforeClass { .. } => (1, Vec::new()),
                             dili_core::Due::Weekly { days, .. } => (2, days.iter().map(|d| d.index() as i32).collect()),
                             dili_core::Due::Someday => (3, Vec::new()),
                         };
-                        (todo.text.clone(), todo.course.clone(), repeat, days)
+                        // The same line, ticked or not.
+                        ids.push(format!("{:?}", Todo { ticked: None, ticked_for: None, ..todo.clone() }));
+                        (todo.text, todo.course, repeat, days)
                     }
-                    Source::Assignment(i) => {
-                        let event = &schedule.events[i];
-                        let text = event.title.clone().unwrap_or_else(|| self.event_kind_name(event));
-                        (text, event.course.clone(), 0, Vec::new())
+                    Line::Assignment(event) => {
+                        let text = event.title.clone().unwrap_or_else(|| self.event_kind_name(&event));
+                        let event = dili_core::Event { done: None, ..event };
+                        ids.push(format!("{event:?}"));
+                        (text, event.course, 0, Vec::new())
                     }
                 };
                 let color = schedule.courses.iter().position(|c| Some(&c.code) == code.as_ref());
@@ -332,46 +375,55 @@ impl Controller {
                     days: view::model(days),
                     ..Default::default()
                 };
-                let Some((date, time)) = entry.deadline else { return base };
-                TodoView {
+                let Some((date, time)) = entry.deadline else { return Some(base) };
+                Some(TodoView {
                     offset: days_between(now.date(), date) as i32,
                     weekday: dili_core::weekday_of(date).index() as i32,
                     date: fmt.day_month(date.month() as u8, date.day() as u8).into(),
                     time: time.map(|t| fmt.time(t.minutes().into())).unwrap_or_default().into(),
                     ..base
-                }
+                })
             })
             .collect();
         drop(st);
-        // The models inside compare by identity, so the lines are compared as text.
-        let key = format!(
-            "{}|{}",
-            fmt.language.code,
-            todos
-                .iter()
-                .map(|t| {
-                    let days: Vec<i32> = t.days.iter().collect();
-                    format!("{t:?}{days:?}")
-                })
-                .collect::<String>()
-        );
-        if *self.todos_key.borrow() == key {
-            return;
+        let count = |group: i32| todos.iter().filter(|t| !t.ticked && t.group == group).count() as i32;
+        let (open, late, today) = (todos.iter().filter(|t| !t.ticked).count() as i32, count(0), count(1));
+        let same_lines = self.todos_shown.borrow().iter().map(|s| &s.id).eq(&ids);
+        if !same_lines {
+            // The short list points into the long one.
+            self.todos_next.set_vec(Vec::new());
         }
-        *self.todos_key.borrow_mut() = key;
-        let open: Vec<usize> = (0..todos.len()).filter(|&i| !todos[i].ticked).collect();
-        let count = |group: i32| open.iter().filter(|&&i| todos[i].group == group).count() as i32;
-        let (late, today) = (count(0), count(1));
+        sync_lines(&self.todo_rows, &mut self.todos_shown.borrow_mut(), todos, ids);
         self.with_ui(|ui| {
             let app = ui.global::<App>();
-            // The short list points into the long one.
-            app.set_todos_next(view::model(Vec::new()));
-            app.set_todos_open(open.len() as i32);
+            app.set_todos_open(open);
             app.set_todos_late(late);
             app.set_todos_today(today);
-            app.set_todos(view::model(todos));
-            app.set_todos_next(view::model(open.iter().take(NEXT).map(|i| *i as i32).collect()));
         });
+        // While a line is being crossed out it stays.
+        if !same_lines || !self.tick_timer.running() {
+            self.show_next_todos();
+        }
+    }
+
+    /// The side panel's short list: the first few that aren't ticked.
+    fn show_next_todos(&self) {
+        let next: Vec<i32> =
+            self.todo_rows.iter().enumerate().filter(|(_, t)| !t.ticked).take(NEXT).map(|(i, _)| i as i32).collect();
+        let model = &self.todos_next;
+        for i in (0..model.row_count()).rev() {
+            if model.row_data(i).is_some_and(|old| !next.contains(&old)) {
+                model.remove(i);
+            }
+        }
+        for (i, line) in next.iter().enumerate() {
+            if model.row_data(i) != Some(*line) {
+                model.insert(i, *line);
+            }
+        }
+        while model.row_count() > next.len() {
+            model.remove(model.row_count() - 1);
+        }
     }
 
     pub(super) fn send_todo_reminder(&self, todo: &Todo) {
@@ -419,4 +471,85 @@ impl Controller {
 /// Fits a line's text into a message.
 fn shorten(text: &str) -> String {
     if text.chars().count() <= 40 { text.to_owned() } else { text.chars().take(38).chain(['…']).collect() }
+}
+
+fn is_for_today(entry: &Entry) -> bool {
+    matches!(entry.group, Group::Overdue | Group::Today)
+}
+
+/// Puts `new` in the place of what's there. False when that's the same.
+fn replace_at<T: PartialEq>(list: &mut Vec<T>, i: usize, new: T) -> bool {
+    match list.get_mut(i) {
+        Some(old) if *old == new => return false,
+        Some(old) => *old = new,
+        None => list.push(new),
+    }
+    true
+}
+
+fn remove_line(semesters: &mut Semesters, source: Source) {
+    match source {
+        Source::Todo(i) if i < semesters.todos.len() => drop(semesters.todos.remove(i)),
+        Source::Assignment(i) if i < semesters.current().schedule.events.len() => {
+            drop(semesters.current_mut().schedule.events.remove(i));
+        }
+        _ => {}
+    }
+}
+
+/// Updates the lines in place, like `sync_chips`: a line that stays keeps its row (and what's
+/// moving in it), so ticking one doesn't disturb the others.
+fn sync_lines(model: &VecModel<TodoView>, shown: &mut Vec<Shown>, new: Vec<TodoView>, ids: Vec<String>) {
+    for i in (0..shown.len()).rev() {
+        if !ids.contains(&shown[i].id) {
+            model.remove(i);
+            shown.remove(i);
+        }
+    }
+    let count = new.len();
+    for (i, (line, id)) in new.into_iter().zip(ids).enumerate() {
+        // The model of days inside compares by identity, so lines are compared as text.
+        let looks = format!("{line:?}{:?}", line.days.iter().collect::<Vec<_>>());
+        match shown.get_mut(i) {
+            Some(old) if old.id == id => {
+                if old.looks != looks {
+                    model.set_row_data(i, line);
+                    old.looks = looks;
+                }
+            }
+            _ => {
+                model.insert(i, line);
+                shown.insert(i, Shown { id, looks });
+            }
+        }
+    }
+    while shown.len() > count {
+        model.remove(count);
+        shown.remove(count);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sync(model: &VecModel<TodoView>, shown: &mut Vec<Shown>, lines: &[(&str, bool)]) {
+        let new = lines.iter().map(|(text, ticked)| TodoView { text: (*text).into(), ticked: *ticked, ..Default::default() });
+        sync_lines(model, shown, new.collect(), lines.iter().map(|(text, _)| (*text).to_owned()).collect());
+        let now: Vec<_> = model.iter().map(|t| (t.text.to_string(), t.ticked)).collect();
+        assert_eq!(now, lines.iter().map(|(text, ticked)| ((*text).to_owned(), *ticked)).collect::<Vec<_>>());
+        assert_eq!(shown.len(), lines.len());
+    }
+
+    #[test]
+    fn lines_update_in_place() {
+        let (model, mut shown) = (VecModel::default(), Vec::new());
+        sync(&model, &mut shown, &[("A", false), ("B", false), ("C", false)]);
+        sync(&model, &mut shown, &[("A", false), ("B", true), ("C", false)]);
+        sync(&model, &mut shown, &[("C", false), ("A", true)]);
+        // Two lines can be exactly alike.
+        sync(&model, &mut shown, &[("A", false), ("A", false), ("C", false), ("A", false)]);
+        sync(&model, &mut shown, &[("A", true)]);
+        sync(&model, &mut shown, &[]);
+    }
 }
