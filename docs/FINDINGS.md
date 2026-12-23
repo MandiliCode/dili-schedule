@@ -36,7 +36,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 11 | Making a class online every week puts this week's class back in its room | Online | High | Small | Seen |
 | 12 | A cancelled class comes back when its time or the study week changes | Courses | High | Small | Tested (week), Read (time) |
 | 13 | "Pause for today" never shows that reminders are paused | Settings | High | Small | Seen |
-| 14 | After a headset or speaker disconnects, alarms can be silent until a restart | Sounds | High | Small | Read, check on Windows |
+| 14 | After a headset or speaker disconnects, alarms can be silent until a restart | Sounds | High | Small | Read; disconnecting seemed fine on Windows |
 | 15 | With Arabic digits on, + turns 3 credit hours into 1 | Settings | High | Small | Seen |
 | 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Large | Read |
 | 17 | A typo in schedule.toml plus Reload empties the app | Files | Medium | Small | Seen |
@@ -165,7 +165,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Small · Tested (same identity), Read (rest)
 
-- **What happens:** "Assignment 3" and "Lab report" for CS 230, both due 11:59 PM (the default). Done on one notification ticks the first one, whichever it names. Windows also replaces a notification that has the same tag, so one of the two is probably never seen.
+- **What happens:** "Assignment 3" and "Lab report" for CS 230, both due 11:59 PM (the default). Done on one notification ticks the first one, whichever it names. Both notifications do appear: the owner tried it on Windows on 23 December 2026 with two identical assignments. So the problem is only which one Done and Snooze act on.
 - **Cause:** `crates/core/src/event.rs:98-102`: the event's own name is left out of its key when it has a course.
 - **Fix:** Put course and title in the key. Convert the keys already stored in `event_reminders_sent`, or every coming event announces itself again after the update. `quick_quiz` (`controller.rs:2633`) compares keys too.
 
@@ -200,6 +200,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 - **What happens:** The app opens the sound device once and keeps it. If a Bluetooth headset goes away later, the app thinks it's still playing and tells Windows to keep the notification silent, so an alarm may make no sound. If there was no device at the first sound, it never tries again.
 - **Cause:** `app/src/sound.rs:452-460` (`tried`), `ring()` at `controller.rs:2229-2239`.
 - **Fix:** Open the device with an error callback that sets a "broken" flag; reopen when it's broken or missing, at most once per sound. If that fails, return an error so Windows' own sound is used.
+- **Tried on Windows:** the owner disconnected a headset before an alarm on 23 December 2026, and it seemed fine. What's left is the smaller case: if there was no sound device at the first sound, the app never tries again until a restart.
 
 ### 15. With Arabic digits on, + turns 3 credit hours into 1
 
@@ -700,8 +701,8 @@ Size: Medium. A button "Load the worst case" beside "Load the test schedule" (`a
 
 These can't be judged outside Windows:
 
-- **Sound:** play a sound on a headset, disconnect it, then send a test alarm (14)
-- **Notifications:** Done, Join and Snooze for plans and the checklist; two assignments due at the same time (10)
+- **Sound:** start the app with no sound device, let a reminder come, plug one in, then send a test alarm (14)
+- **Notifications:** Done, Join and Snooze for plans and the checklist; Done on one of two assignments due at the same time (10)
 - **Blocked notifications** with the Alarm style, and Do not disturb (48)
 - **Start with Windows** after moving the portable folder (49)
 - **Animations off** in Windows' settings (40)
