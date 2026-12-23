@@ -71,7 +71,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 46 | Paused reminders all arrive at midnight | Reminders | Medium | Small | Read |
 | 47 | An old snooze fires hours later | Reminders | Medium | Small | Read |
 | 48 | With notifications blocked, an alarm rings with nothing to stop it | Reminders | Medium | Medium | Read, check on Windows |
-| 49 | "Start with Windows" shows On although the app won't start | Settings | Medium | Small | Read, check on Windows |
+| 49 | "Start with Windows" shows On although the app won't start | Settings | Medium | Small | Seen on Windows, Read (moved folder) |
 | 50 | "Try the sample" also deletes holidays, quizzes and own events | Settings | Medium | Small | Read |
 | 51 | In Indonesian the message's draining border and the hold ring don't draw | Languages | Medium | Small | Seen (border), Read (ring) |
 | 52 | In Arabic, days and chips run backwards in four places | Languages | Medium | Small | Seen (card), Read (rest) |
@@ -481,9 +481,9 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 ### 49. "Start with Windows" shows On although the app won't start
 
-**Settings** · Size: Small · Read, check on Windows
+**Settings** · Size: Small · Seen on Windows by the owner (Task Manager), Read (moved folder)
 
-- **What happens:** After moving the portable folder, or switching the app off in Task Manager, the switch still shows On.
+- **What happens:** After moving the portable folder, or switching the app off in Task Manager, the switch still shows On. The owner confirmed the Task Manager case with the portable app on 23 December 2026.
 - **Cause:** `crates/platform/src/win.rs:145` only checks that the entry exists.
 - **Fix:** Fix the path at start when it's wrong, and read Task Manager's own switch.
 
