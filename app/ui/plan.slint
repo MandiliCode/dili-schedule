@@ -4,7 +4,7 @@ import { Theme } from "theme.slint";
 import { App, Days, Words, LeadView } from "state.slint";
 import { TimePicker, TimeChip } from "picker.slint";
 import { Icon, Icons, Button, TextField, Field, Chip, ColorPicker, DayToggle, Segmented, DashedBox, Spring } from "widgets.slint";
-import { Dialog, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
+import { Dialog, DialogBody, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
 import { Emoji } from "emoji.slint";
 import { DatePicker } from "dates.slint";
 
@@ -180,21 +180,18 @@ export component PlanEditorView inherits Dialog {
     property <bool> is-open: PlanEditor.open;
     changed is-open => {
         if is-open {
+            body.to-top();
             root.focus-keys();
         }
     }
 
-    DialogHeader {
+    head := DialogHeader {
         title: PlanEditor.is-new ? @tr("New plan") : @tr("Edit plan");
         close => { PlanEditor.cancel(); }
     }
 
-    VerticalLayout {
-        padding-left: 24px;
-        padding-right: 24px;
-        padding-top: 10px;
-        padding-bottom: 4px;
-        spacing: 16px;
+    body := DialogBody {
+        room: root.height - 40px - head.preferred-height - notices.preferred-height - foot.preferred-height;
 
         // Emoji 100 and 101 are the burger and the weights, 0 the books, 74 the briefcase
         // (a test in plans.rs keeps these numbers right).
@@ -308,7 +305,16 @@ export component PlanEditorView inherits Dialog {
                 }
             }
         }
+    }
 
+    // Below the middle, so they're in sight in a low window too.
+    notices := VerticalLayout {
+        property <bool> any: PlanEditor.clash != "" || PlanEditor.problem != PlanProblem.none;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: any ? 12px : 0px;
+        padding-bottom: any ? 4px : 0px;
+        spacing: 16px;
         if PlanEditor.clash != "": Notice {
             warning: true;
             text: @tr("Overlaps with {}", PlanEditor.clash) + (PlanEditor.clash-more > 0 ? "  " + @tr("(and {} more)", App.format-number(PlanEditor.clash-more)) : "");
@@ -324,7 +330,7 @@ export component PlanEditorView inherits Dialog {
         }
     }
 
-    VerticalLayout {
+    foot := VerticalLayout {
         padding-left: 24px;
         padding-right: 24px;
         padding-top: 14px;

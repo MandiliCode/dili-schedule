@@ -262,6 +262,7 @@ export component CoursePopup inherits Rectangle {
     changed watched => {
         if watched >= 0 {
             shown-course = watched;
+            middle.content-y = 0;
         }
     }
     property <CourseView> course: App.courses[shown-course];
@@ -314,7 +315,7 @@ export component CoursePopup inherits Rectangle {
             : App.anchor-x;
 
         width: 340px;
-        height: content.preferred-height;
+        height: min(content.preferred-height, root.height - 2 * margin);
         property <length> want-x: clamp(App.anchor-below ? below-x : side-x, margin, root.width - self.width - margin);
         property <length> want-y: clamp(App.anchor-below ? App.anchor-y + App.anchor-h + gap : App.anchor-y, margin, root.height - self.height - margin);
         glide-x := Spring { target: card.want-x / 1px; stiffness: Theme.quick-k; damping: Theme.quick-d; precision: 0.2; }
@@ -342,7 +343,7 @@ export component CoursePopup inherits Rectangle {
             spacing: 14px;
 
             // Color, code, close (above the rest, for the emoji's speech bubble)
-            HorizontalLayout {
+            top-row := HorizontalLayout {
                 z: 5;
                 spacing: 9px;
                 if Theme.rtl: CloseButton { }
@@ -357,98 +358,112 @@ export component CoursePopup inherits Rectangle {
                 if !Theme.rtl: CloseButton { }
             }
 
-            Text {
-                text: root.course.name;
-                color: Theme.text;
-                font-size: 24px;
-                font-weight: Theme.rtl ? 700 : 800;
-                letter-spacing: Theme.rtl ? 0px : -0.4px;
-                wrap: word-wrap;
-                horizontal-alignment: Theme.rtl ? right : left;
-            }
+            // Everything between the header and the buttons scrolls when the window is too low.
+            middle := Flickable {
+                height: min(facts.preferred-height, root.height - 2 * card.margin - 36px - 2 * 14px - top-row.preferred-height - actions.preferred-height);
+                content-width: 300px;   // the card without its padding
+                content-height: facts.preferred-height;
+                interactive: facts.preferred-height > self.height;
+                facts := VerticalLayout {
+                    spacing: 14px;
 
-            // A plan's place.
-            if root.course.room != "": HorizontalLayout {
-                alignment: Theme.rtl ? end : start;
-                spacing: 6px;
-                if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
-                Text { text: root.course.room; color: Theme.text-2; font-size: 13.5px; overflow: elide; max-width: 270px; }
-                if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
-            }
+                    Text {
+                        text: root.course.name;
+                        color: Theme.text;
+                        font-size: 24px;
+                        font-weight: Theme.rtl ? 700 : 800;
+                        letter-spacing: Theme.rtl ? 0px : -0.4px;
+                        wrap: word-wrap;
+                        horizontal-alignment: Theme.rtl ? right : left;
+                    }
 
-            // Instructor, units, CRN, section (only the ones filled in).
-            if root.course.instructor != "" || root.course.units != "": DetailPair {
-                a-label: @tr("Instructor"); a: root.course.instructor;
-                b-label: @tr("Credit hours"); b: root.course.units;
-            }
-            if root.course.crn != "" || root.course.section != "": DetailPair {
-                a-label: @tr("CRN"); a: root.course.crn;
-                b-label: @tr("Section"); b: root.course.section;
-            }
+                    // A plan's place.
+                    if root.course.room != "": HorizontalLayout {
+                        alignment: Theme.rtl ? end : start;
+                        spacing: 6px;
+                        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
+                        Text { text: root.course.room; color: Theme.text-2; font-size: 13.5px; overflow: elide; max-width: 270px; }
+                        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
+                    }
 
-            VerticalLayout {
-                Rectangle { height: 1px; background: Theme.line; }
-                for m[i] in root.course.meetings: VerticalLayout {
-                    HorizontalLayout {
-                        height: 42px;
-                        spacing: 10px;
-                        if Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
-                        if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                        if Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                height: 20px;
-                                width: days-text.preferred-width + 12px;
-                                border-radius: 5px;
-                                background: Theme.fill(root.course.color);
-                                days-text := Text {
-                                    text: root.day-list(m.days);
-                                    color: Theme.ink(root.course.color);
-                                    font-size: 11px;
-                                    font-weight: 600;
+                    // Instructor, units, CRN, section (only the ones filled in).
+                    if root.course.instructor != "" || root.course.units != "": DetailPair {
+                        a-label: @tr("Instructor"); a: root.course.instructor;
+                        b-label: @tr("Credit hours"); b: root.course.units;
+                    }
+                    if root.course.crn != "" || root.course.section != "": DetailPair {
+                        a-label: @tr("CRN"); a: root.course.crn;
+                        b-label: @tr("Section"); b: root.course.section;
+                    }
+
+                    VerticalLayout {
+                        Rectangle { height: 1px; background: Theme.line; }
+                        for m[i] in root.course.meetings: VerticalLayout {
+                            HorizontalLayout {
+                                height: 42px;
+                                spacing: 10px;
+                                if Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                                if Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        height: 20px;
+                                        width: days-text.preferred-width + 12px;
+                                        border-radius: 5px;
+                                        background: Theme.fill(root.course.color);
+                                        days-text := Text {
+                                            text: root.day-list(m.days);
+                                            color: Theme.ink(root.course.color);
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                        }
+                                    }
                                 }
+                                if !Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
+                                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                                if !Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                            }
+                            if i < root.course.meetings.length - 1: Rectangle { height: 1px; background: Theme.line; }
+                        }
+                    }
+
+                    // Opened from a list: this week's classes of the course, each one tap to cancel.
+                    if !root.from-block && root.week-count > 0: VerticalLayout {
+                        spacing: 7px;
+                        Caps { text: Words.caps(@tr("This week · tap a class to cancel it")); font-size: Theme.rtl ? 12px : 10px; horizontal-alignment: Theme.rtl ? right : left; }
+                        HorizontalLayout {
+                            alignment: Theme.rtl ? end : start;
+                            // Every block is in the loop; other courses' take no room.
+                            for b[i] in App.blocks: Rectangle {
+                                property <bool> mine: b.course == root.shown-course && !b.hidden;
+                                width: mine ? chip.width + 5px : 0px;
+                                height: mine ? chip.height : 0px;
+                                visible: mine;
+                                chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 3; }
                             }
                         }
-                        if !Theme.rtl: Mono { text: m.time; font-size: 12.5px; }
-                        if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                        if !Theme.rtl: Text { text: m.date != "" ? m.date : Words.place(m.online, m.room); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
                     }
-                    if i < root.course.meetings.length - 1: Rectangle { height: 1px; background: Theme.line; }
                 }
             }
 
-            // Opened from a list: this week's classes of the course, each one tap to cancel.
-            if !root.from-block && root.week-count > 0: VerticalLayout {
-                spacing: 7px;
-                Caps { text: Words.caps(@tr("This week · tap a class to cancel it")); font-size: Theme.rtl ? 12px : 10px; horizontal-alignment: Theme.rtl ? right : left; }
+            actions := VerticalLayout {
+                spacing: 14px;
+                if root.from-block && !root.course.plan && !root.course.online && !App.blocks[App.picked-block].cancelled: OnlineRow { b: App.blocks[App.picked-block]; }
+                if root.can-join: JoinButton {
+                    platform: root.on-block ? App.blocks[App.picked-block].platform : root.course.platform;
+                    clicked => {
+                        App.join(root.shown-course, root.on-block ? App.blocks[App.picked-block].meeting : -1);
+                        App.picked = -1;
+                    }
+                }
+
                 HorizontalLayout {
-                    alignment: Theme.rtl ? end : start;
-                    // Every block is in the loop; other courses' take no room.
-                    for b[i] in App.blocks: Rectangle {
-                        property <bool> mine: b.course == root.shown-course && !b.hidden;
-                        width: mine ? chip.width + 5px : 0px;
-                        height: mine ? chip.height : 0px;
-                        visible: mine;
-                        chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 3; }
-                    }
+                    spacing: 8px;
+                    if Theme.rtl: MoreButton { primary: !root.can-join; }
+                    if root.from-block && App.blocks[App.picked-block].weekly: CancelButton { horizontal-stretch: 1; b: App.blocks[App.picked-block]; }
+                    if !Theme.rtl: MoreButton { primary: !root.can-join; }
                 }
-            }
-
-            if root.from-block && !root.course.plan && !root.course.online && !App.blocks[App.picked-block].cancelled: OnlineRow { b: App.blocks[App.picked-block]; }
-            if root.can-join: JoinButton {
-                platform: root.on-block ? App.blocks[App.picked-block].platform : root.course.platform;
-                clicked => {
-                    App.join(root.shown-course, root.on-block ? App.blocks[App.picked-block].meeting : -1);
-                    App.picked = -1;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                if Theme.rtl: MoreButton { primary: !root.can-join; }
-                if root.from-block && App.blocks[App.picked-block].weekly: CancelButton { horizontal-stretch: 1; b: App.blocks[App.picked-block]; }
-                if !Theme.rtl: MoreButton { primary: !root.can-join; }
             }
         }
         // While it closes, its buttons are done.

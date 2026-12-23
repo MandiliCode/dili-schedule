@@ -99,6 +99,27 @@ export component Dialog inherits Rectangle {
     }
 }
 
+// The middle of a tall window. When the app's window is too low for all of it, it scrolls between
+// the header and the buttons, which stay in sight.
+export component DialogBody inherits Flickable {
+    in property <length> room;             // the most it can take
+    in property <length> pad-bottom: 4px;
+    public function to-top() {
+        self.content-y = 0;
+    }
+    height: min(body.preferred-height, max(80px, root.room));
+    content-height: body.preferred-height;
+    interactive: body.preferred-height > self.height;
+    body := VerticalLayout {
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 10px;
+        padding-bottom: root.pad-bottom;
+        spacing: 16px;
+        @children
+    }
+}
+
 component EscButton inherits VerticalLayout {
     callback clicked;
     alignment: center;

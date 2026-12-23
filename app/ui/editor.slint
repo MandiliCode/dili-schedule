@@ -5,7 +5,7 @@ import { App, Days, Words, ToastKind, LeadView } from "state.slint";
 import { TimePicker, TimeChip } from "picker.slint";
 import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, Toggle, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
-import { Notice, Dialog, DialogHeader, SaveButton, FloatingCard, HueRing, EmojiPicker } from "dialog.slint";
+import { Notice, Dialog, DialogBody, DialogHeader, SaveButton, FloatingCard, HueRing, EmojiPicker } from "dialog.slint";
 import { EventEditor } from "event.slint";
 import { PlanEditor } from "plan.slint";
 import { DateField, DatePicker } from "dates.slint";
@@ -700,7 +700,7 @@ export component CourseEditor inherits Dialog {
     changed is-open => {
         Editor.settled = false;
         // Each opening starts at the top.
-        body-flick.content-y = 0;
+        body.to-top();
     }
     Timer {
         interval: 400ms;
@@ -713,238 +713,229 @@ export component CourseEditor inherits Dialog {
         close => { Editor.cancel(); }
     }
 
-    body-flick := Flickable {
-        content-height: body.preferred-height;
-        interactive: body.preferred-height > self.height;
-        height: min(body.preferred-height, root.height - 40px - 152px - notices.preferred-height);
+    body := DialogBody {
+        pad-bottom: 6px;
+        room: root.height - 40px - 152px - notices.preferred-height;
 
-        body := VerticalLayout {
-            padding-left: 24px;
-            padding-right: 24px;
-            padding-top: 10px;
-            padding-bottom: 6px;
-            spacing: 16px;
-
-            // Code + name
-            if !Theme.rtl: HorizontalLayout {
-                spacing: 12px;
-                Field {
-                    label: @tr("Code");
-                    width: 140px;
-                    CodeInput { }
-                }
-                Field {
-                    label: @tr("Course name");
-                    TextField {
-                        text <=> Editor.name;
-                        placeholder: @tr("e.g. Data Structures");
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
-                    }
-                }
-            }
-            if Theme.rtl: HorizontalLayout {
-                spacing: 12px;
-                Field {
-                    label: @tr("Course name");
-                    TextField {
-                        text <=> Editor.name;
-                        placeholder: @tr("e.g. Data Structures");
-                        invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
-                    }
-                }
-                Field {
-                    label: @tr("Code");
-                    width: 140px;
-                    CodeInput { }
-                }
-            }
-
-            // Optional names in the other languages (folded away until needed).
-            VerticalLayout {
-                spacing: 10px;
-                HorizontalLayout {
-                    alignment: Theme.rtl ? end : start;
-                    Rectangle {
-                        height: 24px;
-                        width: names-row.preferred-width;
-                        accessible-role: button;
-                        accessible-label: @tr("Name in other languages");
-                        names-row := HorizontalLayout {
-                            spacing: 6px;
-                            if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.back; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
-                            Text { text: @tr("Name in other languages"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
-                            if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.forward; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Editor.names-open = !Editor.names-open; }
-                        }
-                    }
-                }
-                if Editor.names-open && App.language != "en": Field {
-                    label: "English";
-                    TextField { text <=> Editor.name-en; align: left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
-                }
-                if Editor.names-open && App.language != "ar": Field {
-                    label: "العربية";
-                    TextField { text <=> Editor.name-ar; align: right; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
-                }
-                if Editor.names-open && App.language != "id": Field {
-                    label: "Bahasa Indonesia";
-                    TextField { text <=> Editor.name-id; align: Theme.rtl ? right : left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
-                }
-            }
-
-            // Colour (9 presets + any hue from the ring) and the optional emoji.
-            HorizontalLayout {
-                spacing: 12px;
-                if Theme.rtl: EmojiField { }
-                Field {
-                    label: @tr("Color");
-                    horizontal-stretch: 1;
-                    ColorPicker {
-                        selected: Editor.hue >= 0 ? 9 : Editor.color;
-                        custom-on: Editor.hue >= 0;
-                        picked(i) => {
-                            Editor.hue = -1;
-                            Editor.color = i;
-                            Editor.field-changed();
-                        }
-                        custom-clicked(x, y, w, h) => { HueRing.show(0, x, y, w, h); }
-                    }
-                }
-                if !Theme.rtl: EmojiField { }
-            }
-            if Editor.twin != "": Label {
-                property <string> a: Editor.twin;
-                text: [@tr("{} already wears this colour. Twinning?", a),
-                    @tr("Same colour as {}. Hope they get along.", a),
-                    @tr("{} called dibs on this colour, but go ahead.", a),
-                    @tr("Matching outfits with {}? Cute.", a)][Math.mod(Editor.twin-v, 4)];
-                color: Theme.text-2;
-                font-size: 12.5px;
-                wrap: word-wrap;
-            }
-
-            Rectangle { height: 1px; background: Theme.line; }
-
+        // Code + name
+        if !Theme.rtl: HorizontalLayout {
+            spacing: 12px;
             Field {
-                label: @tr("Class times");
-                VerticalLayout {
-                    spacing: 8px;
-                    for m[i] in Editor.meetings: MeetingRow {
-                        index: i;
-                        m: m;
-                        removable: Editor.meetings.length > 1;
-                    }
-                    AddMeetingButton { }
+                label: @tr("Code");
+                width: 140px;
+                CodeInput { }
+            }
+            Field {
+                label: @tr("Course name");
+                TextField {
+                    text <=> Editor.name;
+                    placeholder: @tr("e.g. Data Structures");
+                    invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
+                    edited => { Editor.field-changed(); }
+                    accepted => { Editor.save(); }
                 }
             }
+        }
+        if Theme.rtl: HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: @tr("Course name");
+                TextField {
+                    text <=> Editor.name;
+                    placeholder: @tr("e.g. Data Structures");
+                    invalid: Editor.show-problem && Editor.problem == EditorProblem.missing-name;
+                    edited => { Editor.field-changed(); }
+                    accepted => { Editor.save(); }
+                }
+            }
+            Field {
+                label: @tr("Code");
+                width: 140px;
+                CodeInput { }
+            }
+        }
 
-            // Online classes: the course, its link, and a different link for each class time.
+        // Optional names in the other languages (folded away until needed).
+        VerticalLayout {
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: Theme.rtl ? end : start;
+                Rectangle {
+                    height: 24px;
+                    width: names-row.preferred-width;
+                    accessible-role: button;
+                    accessible-label: @tr("Name in other languages");
+                    names-row := HorizontalLayout {
+                        spacing: 6px;
+                        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.back; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+                        Text { text: @tr("Name in other languages"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
+                        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Editor.names-open ? Icons.chevron-down : Icons.forward; color: Theme.text-2; width: 14px; height: 14px; stroke-width: 2px; } }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Editor.names-open = !Editor.names-open; }
+                    }
+                }
+            }
+            if Editor.names-open && App.language != "en": Field {
+                label: "English";
+                TextField { text <=> Editor.name-en; align: left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+            }
+            if Editor.names-open && App.language != "ar": Field {
+                label: "العربية";
+                TextField { text <=> Editor.name-ar; align: right; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+            }
+            if Editor.names-open && App.language != "id": Field {
+                label: "Bahasa Indonesia";
+                TextField { text <=> Editor.name-id; align: Theme.rtl ? right : left; placeholder: @tr("Optional: the main name is used if empty"); edited => { Editor.field-changed(); } }
+            }
+        }
+
+        // Colour (9 presets + any hue from the ring) and the optional emoji.
+        HorizontalLayout {
+            spacing: 12px;
+            if Theme.rtl: EmojiField { }
+            Field {
+                label: @tr("Color");
+                horizontal-stretch: 1;
+                ColorPicker {
+                    selected: Editor.hue >= 0 ? 9 : Editor.color;
+                    custom-on: Editor.hue >= 0;
+                    picked(i) => {
+                        Editor.hue = -1;
+                        Editor.color = i;
+                        Editor.field-changed();
+                    }
+                    custom-clicked(x, y, w, h) => { HueRing.show(0, x, y, w, h); }
+                }
+            }
+            if !Theme.rtl: EmojiField { }
+        }
+        if Editor.twin != "": Label {
+            property <string> a: Editor.twin;
+            text: [@tr("{} already wears this colour. Twinning?", a),
+                @tr("Same colour as {}. Hope they get along.", a),
+                @tr("{} called dibs on this colour, but go ahead.", a),
+                @tr("Matching outfits with {}? Cute.", a)][Math.mod(Editor.twin-v, 4)];
+            color: Theme.text-2;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+
+        Rectangle { height: 1px; background: Theme.line; }
+
+        Field {
+            label: @tr("Class times");
             VerticalLayout {
                 spacing: 8px;
-                HorizontalLayout {
-                    spacing: 9px;
-                    if Theme.rtl: Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Label { text: @tr("Online course"); font-size: 13.5px; font-weight: 600; }
-                        Label {
-                            text: Editor.online ? @tr("Every class shows a Join button.") : @tr("Off: turn single classes online from their card.");
-                            color: Theme.text-2;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
-                    }
-                    if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } } }
+                for m[i] in Editor.meetings: MeetingRow {
+                    index: i;
+                    m: m;
+                    removable: Editor.meetings.length > 1;
                 }
-                Rectangle {
-                    height: 40px;
-                    TextField {
-                        text <=> Editor.link;
-                        align: left;
-                        invalid: !Editor.link-ok;
-                        placeholder: @tr("Link to the class (Teams, Zoom, Blackboard…)");
-                        edited => { Editor.field-changed(); }
-                        accepted => { Editor.save(); }
-                    }
-                    // Which platform it is, once it's recognised.
-                    if Editor.link-platform != "": Rectangle {
-                        x: parent.width - self.width - 6px;
-                        width: platform-text.preferred-width + 18px;
-                        height: 28px;
-                        border-radius: 7px;
-                        background: Theme.surface-2;
-                        platform-text := Text { text: Editor.link-platform; color: Theme.text; font-size: 12.5px; font-weight: 700; }
-                    }
-                }
-                if Editor.some-online && Editor.meetings.length > 1 && !Editor.own-links: HorizontalLayout {
-                    alignment: Theme.rtl ? end : start;
-                    Rectangle {
-                        width: own-text.preferred-width;
-                        height: 24px;
-                        accessible-role: button;
-                        accessible-label: own-text.text;
-                        own-text := Text { text: @tr("A different link for each class time"); color: own-ta.has-hover ? Theme.text : Theme.text-2; font-size: 12.5px; font-weight: 600; }
-                        own-ta := TouchArea { mouse-cursor: pointer; clicked => { Editor.own-links = true; } }
-                    }
-                }
+                AddMeetingButton { }
             }
+        }
 
-            Field {
-                label: @tr("Reminders");
+        // Online classes: the course, its link, and a different link for each class time.
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 9px;
+                if Theme.rtl: Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } }
                 VerticalLayout {
-                    spacing: 8px;
-                    Segmented {
-                        options: [@tr("Default ({} min)", App.default-reminder-text), @tr("Custom"), @tr("Off")];
-                        selected: Editor.reminder-mode;
-                        picked(i) => {
-                            Editor.reminder-mode = i;
-                            Editor.field-changed();
-                        }
-                    }
-                    if Editor.reminder-mode == 1: HorizontalLayout {
-                        spacing: 6px;
-                        alignment: Theme.rtl ? end : start;
-                        if Theme.rtl: OtherReminderChip { }
-                        // Already in reading order (reversed for Arabic by Rust).
-                        for lead in Editor.reminder-chips: ReminderChip { lead: lead; }
-                        if !Theme.rtl: OtherReminderChip { }
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: @tr("Online course"); font-size: 13.5px; font-weight: 600; }
+                    Label {
+                        text: Editor.online ? @tr("Every class shows a Join button.") : @tr("Off: turn single classes online from their card.");
+                        color: Theme.text-2;
+                        font-size: 12px;
+                        wrap: word-wrap;
                     }
                 }
+                if !Theme.rtl: VerticalLayout { alignment: center; Toggle { checked: Editor.online; toggled(on) => { Editor.online = on; Editor.field-changed(); } } }
             }
-
-            Rectangle { height: 1px; background: Theme.line; }
-
-            // Optional details
-            if !Theme.rtl: HorizontalLayout {
-                spacing: 12px;
-                Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
-                Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
-                Field {
-                    label: @tr("Credit hours");
-                    HoursStepper { }
+            Rectangle {
+                height: 40px;
+                TextField {
+                    text <=> Editor.link;
+                    align: left;
+                    invalid: !Editor.link-ok;
+                    placeholder: @tr("Link to the class (Teams, Zoom, Blackboard…)");
+                    edited => { Editor.field-changed(); }
+                    accepted => { Editor.save(); }
+                }
+                // Which platform it is, once it's recognised.
+                if Editor.link-platform != "": Rectangle {
+                    x: parent.width - self.width - 6px;
+                    width: platform-text.preferred-width + 18px;
+                    height: 28px;
+                    border-radius: 7px;
+                    background: Theme.surface-2;
+                    platform-text := Text { text: Editor.link-platform; color: Theme.text; font-size: 12.5px; font-weight: 700; }
                 }
             }
-            if Theme.rtl: HorizontalLayout {
-                spacing: 12px;
-                Field {
-                    label: @tr("Credit hours");
-                    HoursStepper { }
+            if Editor.some-online && Editor.meetings.length > 1 && !Editor.own-links: HorizontalLayout {
+                alignment: Theme.rtl ? end : start;
+                Rectangle {
+                    width: own-text.preferred-width;
+                    height: 24px;
+                    accessible-role: button;
+                    accessible-label: own-text.text;
+                    own-text := Text { text: @tr("A different link for each class time"); color: own-ta.has-hover ? Theme.text : Theme.text-2; font-size: 12.5px; font-weight: 600; }
+                    own-ta := TouchArea { mouse-cursor: pointer; clicked => { Editor.own-links = true; } }
                 }
-                Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
-                Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
             }
+        }
+
+        Field {
+            label: @tr("Reminders");
+            VerticalLayout {
+                spacing: 8px;
+                Segmented {
+                    options: [@tr("Default ({} min)", App.default-reminder-text), @tr("Custom"), @tr("Off")];
+                    selected: Editor.reminder-mode;
+                    picked(i) => {
+                        Editor.reminder-mode = i;
+                        Editor.field-changed();
+                    }
+                }
+                if Editor.reminder-mode == 1: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: Theme.rtl ? end : start;
+                    if Theme.rtl: OtherReminderChip { }
+                    // Already in reading order (reversed for Arabic by Rust).
+                    for lead in Editor.reminder-chips: ReminderChip { lead: lead; }
+                    if !Theme.rtl: OtherReminderChip { }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.line; }
+
+        // Optional details
+        if !Theme.rtl: HorizontalLayout {
+            spacing: 12px;
+            Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+            Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
             Field {
-                label: @tr("Instructor");
-                TextField { text <=> Editor.instructor; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } }
+                label: @tr("Credit hours");
+                HoursStepper { }
             }
+        }
+        if Theme.rtl: HorizontalLayout {
+            spacing: 12px;
+            Field {
+                label: @tr("Credit hours");
+                HoursStepper { }
+            }
+            Field { label: @tr("Section"); TextField { text <=> Editor.section; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+            Field { label: @tr("CRN"); TextField { text <=> Editor.crn; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } } }
+        }
+        Field {
+            label: @tr("Instructor");
+            TextField { text <=> Editor.instructor; placeholder: @tr("Optional"); edited => { Editor.field-changed(); } }
         }
     }
 

@@ -4,7 +4,7 @@ import { Theme } from "theme.slint";
 import { App, Days, Words } from "state.slint";
 import { TimePicker } from "picker.slint";
 import { Icon, Icons, Button, TextField, Field, Label, Chip, Mono, ColorPicker } from "widgets.slint";
-import { Dialog, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
+import { Dialog, DialogBody, DialogHeader, Notice, SaveButton, HueRing, EmojiPicker } from "dialog.slint";
 import { Emoji } from "emoji.slint";
 import { DateField, DatePicker } from "dates.slint";
 
@@ -168,21 +168,18 @@ export component EventEditorView inherits Dialog {
     property <bool> is-open: EventEditor.open;
     changed is-open => {
         if is-open {
+            body.to-top();
             root.focus-keys();
         }
     }
 
-    DialogHeader {
+    head := DialogHeader {
         title: EventEditor.is-new ? @tr("New event") : @tr("Edit event");
         close => { EventEditor.cancel(); }
     }
 
-    VerticalLayout {
-        padding-left: 24px;
-        padding-right: 24px;
-        padding-top: 10px;
-        padding-bottom: 4px;
-        spacing: 16px;
+    body := DialogBody {
+        room: root.height - 40px - head.preferred-height - notices.preferred-height - foot.preferred-height;
 
         kind-grid := Rectangle {
             property <length> gap: 6px;
@@ -305,6 +302,16 @@ export component EventEditorView inherits Dialog {
             font-size: 13px;
             wrap: word-wrap;
         }
+    }
+
+    // Below the middle, so they're in sight in a low window too.
+    notices := VerticalLayout {
+        property <bool> any: EventEditor.problem != EventProblem.none;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: any ? 12px : 0px;
+        padding-bottom: any ? 4px : 0px;
+        spacing: 16px;
         if EventEditor.problem == EventProblem.no-course: Notice { text: @tr("Pick the course it's for."); }
         if EventEditor.problem == EventProblem.past: Notice {
             text: [@tr("That moment is already gone. My time machine is at the workshop."),
@@ -313,7 +320,7 @@ export component EventEditorView inherits Dialog {
         }
     }
 
-    VerticalLayout {
+    foot := VerticalLayout {
         padding-left: 24px;
         padding-right: 24px;
         padding-top: 14px;
