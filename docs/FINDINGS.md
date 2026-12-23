@@ -1,6 +1,6 @@
 # Findings: full test of v0.7.1
 
-Tested on 23 December 2026 at commit `0ee2c78`. Nothing here is fixed yet and no version is assigned. We spread these over the roadmap later.
+Tested on 23 December 2026 at commit `0ee2c78`. The most serious ones were fixed before v0.7.1 was published; they say so and keep their numbers. The rest has no version yet: we spread it over the roadmap later.
 
 **16 High, 43 Medium, 45 Low, 9 about the code, 7 ideas.** All 154 existing tests pass.
 
@@ -23,26 +23,26 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 | # | Finding | Area | Severity | Size | How I know |
 |---|---|---|---|---|---|
-| 1 | A schedule file the app can't read is overwritten with an empty one | Files | High | Medium | Seen |
-| 2 | Undo while editing a checklist line: Save crashes the app or overwrites another line | Checklist | High | Small | Seen (crash), Read (overwrite) |
-| 3 | Tab leaves an open window, and keys then act on the timetable behind it | Editors | High | Small | Seen |
-| 4 | Ticks on the checklist get lost | Checklist | High | Medium | Seen |
-| 5 | Save is cut off in the event and plan windows on laptop screens | Editors | High | Medium | Seen |
-| 6 | A fast double-click on Delete deletes the next thing too | Editors | High | Small | Seen (menu), Read (windows) |
-| 7 | Deleting one of two courses with the same code deletes the other one's exams | Courses | High | Small | Seen |
-| 8 | A weekly checklist item on two days in a row reminds at midnight | Reminders | High | Medium | Tested |
-| 9 | Snooze never comes back for a weekly item that was ticked before | Reminders | High | Small | Read |
-| 10 | Two assignments of one course due at the same time count as one | Reminders | High | Small | Tested (same identity), Read (rest) |
-| 11 | Making a class online every week puts this week's class back in its room | Online | High | Small | Seen |
-| 12 | A cancelled class comes back when its time or the study week changes | Courses | High | Small | Tested (week), Read (time) |
-| 13 | "Pause for today" never shows that reminders are paused | Settings | High | Small | Seen |
-| 14 | After a headset or speaker disconnects, alarms can be silent until a restart | Sounds | High | Small | Read; disconnecting seemed fine on Windows |
-| 15 | With Arabic digits on, + turns 3 credit hours into 1 | Settings | High | Small | Seen |
+| 1 | A schedule file the app can't read is overwritten with an empty one **(fixed)** | Files | High | Medium | Seen |
+| 2 | Undo while editing a checklist line: Save crashes the app or overwrites another line **(fixed)** | Checklist | High | Small | Seen (crash), Read (overwrite) |
+| 3 | Tab leaves an open window, and keys then act on the timetable behind it **(fixed)** | Editors | High | Small | Seen |
+| 4 | Ticks on the checklist get lost **(fixed)** | Checklist | High | Medium | Seen |
+| 5 | Save is cut off in the event and plan windows on laptop screens **(fixed)** | Editors | High | Medium | Seen |
+| 6 | A fast double-click on Delete deletes the next thing too **(fixed)** | Editors | High | Small | Seen (menu), Read (windows) |
+| 7 | Deleting one of two courses with the same code deletes the other one's exams **(fixed)** | Courses | High | Small | Seen |
+| 8 | A weekly checklist item on two days in a row reminds at midnight **(fixed)** | Reminders | High | Medium | Tested |
+| 9 | Snooze never comes back for a weekly item that was ticked before **(fixed)** | Reminders | High | Small | Read |
+| 10 | Two assignments of one course due at the same time count as one **(fixed)** | Reminders | High | Small | Tested (same identity), Read (rest) |
+| 11 | Making a class online every week puts this week's class back in its room **(fixed)** | Online | High | Small | Seen |
+| 12 | A cancelled class comes back when its time or the study week changes **(fixed)** | Courses | High | Small | Tested (week), Read (time) |
+| 13 | "Pause for today" never shows that reminders are paused **(fixed)** | Settings | High | Small | Seen |
+| 14 | After a headset or speaker disconnects, alarms can be silent until a restart **(fixed)** | Sounds | High | Small | Read; disconnecting seemed fine on Windows |
+| 15 | With Arabic digits on, + turns 3 credit hours into 1 **(fixed)** | Settings | High | Small | Seen |
 | 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Large | Read |
 | 17 | A typo in schedule.toml plus Reload empties the app | Files | Medium | Small | Seen |
 | 18 | Changes made to the file by hand are overwritten | Files | Medium | Medium | Seen |
 | 19 | No backup, and a power cut can leave an empty file | Files | Medium | Small | Read |
-| 20 | Going back to v0.7.0 erases plans and the checklist without a warning | Files | Medium | Small | Read |
+| 20 | Going back to v0.7.0 erases plans and the checklist without a warning **(fixed)** | Files | Medium | Small | Read |
 | 21 | A crash leaves no trace | App | Medium | Small | Read |
 | 22 | The message's Undo can undo something else | Undo | Medium | Small | Seen |
 | 23 | After "Keep both", one Undo takes back several edits | Undo | Medium | Small | Read |
@@ -71,7 +71,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 46 | Paused reminders all arrive at midnight | Reminders | Medium | Small | Read |
 | 47 | An old snooze fires hours later | Reminders | Medium | Small | Read |
 | 48 | With notifications blocked, an alarm rings with nothing to stop it | Reminders | Medium | Medium | Read, check on Windows |
-| 49 | "Start with Windows" shows On although the app won't start | Settings | Medium | Small | Seen on Windows, Read (moved folder) |
+| 49 | "Start with Windows" shows On although the app won't start **(fixed)** | Settings | Medium | Small | Seen on Windows, Read (moved folder) |
 | 50 | "Try the sample" also deletes holidays, quizzes and own events | Settings | Medium | Small | Read |
 | 51 | In Indonesian the message's draining border and the hold ring don't draw | Languages | Medium | Small | Seen (border), Read (ring) |
 | 52 | In Arabic, days and chips run backwards in four places | Languages | Medium | Small | Seen (card), Read (rest) |
@@ -89,6 +89,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Files** · Size: Medium · Seen
 
+**Fixed in v0.7.1.** A file that another program holds is tried for a second; one that can't be read is copied to `schedule.broken-N.toml` before the first save.
+
 - **What happens:** If `schedule.toml` can't be read at start, the app opens empty with a yellow warning. The first change after that saves the empty schedule **over the real file**, with no copy kept. I saved the sample as UTF-16 (what Notepad calls "UTF-16 LE"), added one checklist line, and all 7 courses were gone from the file. A file that's locked by another program, or an online-only OneDrive file, takes the same path.
 - **Cause:** `crates/storage/src/lib.rs:171-176`: only a *parse* error puts the old file aside; a *read* error just returns the default. The comment at line 8 promises the opposite.
 - **Fix:** Retry a failed read for about a second. Then remember in `Store` that a file existed but wasn't read; before the next save, copy it to `schedule.broken-N.toml`, and refuse to save if that copy fails. If the window is hidden in the tray, show it. Test with a file that isn't UTF-8.
@@ -97,6 +99,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Checklist** · Size: Small · Seen (crash), Read (overwrite)
 
+**Fixed in v0.7.1.** The panel keeps a copy of its line and finds it again. Undo, another semester and Reload leave it open only when the line is still there.
+
 - **What happens:** The "Change it" panel isn't a window, so Undo stays clickable. *Crash:* add a line, click it, press Undo in the nav bar, press Save or Delete: the app closes, and reminders stop with it. *Overwrite:* delete line A, click line B, press Undo, press Save: B is written over A. Switching semester or pressing Reload with an assignment open can overwrite an exam in the other semester.
 - **Cause:** `app/src/controller/checklist.rs:157-169, 205, 227` use the remembered position (`s.todos[i]`), and nothing resets `todo_draft` in `undo()`, the semester switch, `reload_schedule`, `set_testing` or the midnight clean-up. Release builds use `panic = "abort"`.
 - **Fix:** Keep a copy of the original `Todo`/`Event` in `TodoDraft` and find it again by equality on Save and Delete; if it's gone, add a new line. Call `clear_todo_draft()` in the five places above when a line is being edited. Never index with `[i]` here. Add tests for both cases.
@@ -104,6 +108,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 3. Tab leaves an open window, and keys then act on the timetable behind it
 
 **Editors** · Size: Small · Seen
+
+**Fixed in v0.7.1.** The Hide window takes the keyboard too now (first half of 37).
 
 - **What happens:** Press Tab about 10 times in the course editor: the keyboard is now on the timetable behind it. Esc opens Settings behind the editor, Tab flips Week/Day, and **Ctrl+Z undoes while the editor is open**. I deleted CS 201, opened STAT 210, tabbed out, pressed Ctrl+Z and then Save: STAT 210 was written over ENG 101, which was lost.
 - **Cause:** `app/ui/app.slint:142-217`: the main `keys` FocusScope is always enabled and its guards only check the tour and Settings. `save_draft` (`controller.rs:1468`) saves by position.
@@ -115,6 +121,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Checklist** · Size: Medium · Seen
 
+**Fixed in v0.7.1.** Saved on the click. The rows stay in place, so 75 is gone too.
+
 - **What happens:** A tick is only saved about half a second after the click. Tick a line and press Tab, or click Schedule, right away: it's not ticked. Tick two lines quickly: only the first is saved, the second springs back.
 - **Cause:** `app/ui/checklist.slint:51-65` saves from a 480 ms Timer inside the row. Leaving the page destroys the row, and so does the first tick, because `refresh_todos` (`controller/checklist.rs:372`) replaces the whole list.
 - **Fix:** Save on the click and let the animation only show it. Keep one lasting `VecModel` and update changed rows with `set_row_data`, as `sync_chips` does. A line then also keeps its place and can fold away smoothly.
@@ -122,6 +130,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 5. Save is cut off in the event and plan windows on laptop screens
 
 **Editors** · Size: Medium · Seen
+
+**Fixed in v0.7.1.** The class card scrolls the same way.
 
 - **What happens:** These windows don't scroll. At 640 px of height (a 1080p laptop at 150 %) the event window has no Cancel or Save at all, and the plan window loses them too. At 688 px (a 768p laptop) Save is cut in half. A custom event with 9 or more courses doesn't even fit the default window size (computed).
 - **Cause:** `app/ui/dialog.slint:60, 72` cap and clip the box. Only the course editor scrolls its middle (`editor.slint:706`).
@@ -133,6 +143,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Editors** · Size: Small · Seen (menu), Read (windows)
 
+**Fixed in v0.7.1.** Also Create, Hide and Link, and nothing in a closing window or card can be clicked any more.
+
 - **What happens:** Right-click a checklist line and double-click Delete: two lines are deleted. It happened with 60 and 90 ms between the clicks, not with 120 ms. By the code the same goes for plans, events, "Delete CS 201?", semesters, and Create (makes two semesters). The message only mentions the last one.
 - **Cause:** A closing window or menu stays clickable for about 0.13 s, and its actions don't check whether it's still open: `menu.slint:120-164`, `editor.slint:161-171` (`Confirm.yes`), `controller.rs:1156` (`confirm_name_dialog`).
 - **Fix:** First line of `Confirm.yes()`, `Confirm.discard()`, the menu's `run()` and `HideDialog.confirm()`: return if it isn't open. Better: a click blocker inside every closing box (see "Clicks are swallowed").
@@ -140,6 +152,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 7. Deleting one of two courses with the same code deletes the other one's exams
 
 **Courses** · Size: Small · Seen
+
+**Fixed in v0.7.1.** Without the note about a taken code: that's a new text, still open.
 
 - **What happens:** A lecture and its lab can both be "CS 201". I gave the lecture a midterm and deleted the lab: the midterm was gone. Renaming the lab moves the lecture's quizzes, exams, checklist lines and cancellations along.
 - **Cause:** `controller.rs:921-928` removes events by code without checking for another course (the checklist right below does check). The rename at `:1475-1487` has no check.
@@ -149,6 +163,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Medium · Tested
 
+**Fixed in v0.7.1.** Of a weekly line's days, each gets its own reminders. Done on a notification ticks the day it was about.
+
 - **What happens:** "Every week" on Sunday and Monday, with no time: Saturday 8 PM is right for Sunday, but Monday's reminder came at **11:59 PM on Sunday** instead of 8 PM. An "every day" item does it every night, and with the Alarm style it rings.
 - **Cause:** `crates/core/src/todo.rs:212-226` only looks at the nearest deadline, so Monday isn't considered until Sunday is over.
 - **Fix:** For weekly items, go through each of the next 8 days that's in `days` and not ticked, and check that date's reminders. "Ticked today" should only silence the date it was ticked for. Test Sun+Mon and every day.
@@ -156,6 +172,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 9. Snooze never comes back for a weekly item that was ticked before
 
 **Reminders** · Size: Small · Read
+
+**Fixed in v0.7.1.**
 
 - **What happens:** Tick "Lab coat" one week. The next week its reminder comes; press Snooze: nothing comes back.
 - **Cause:** `controller.rs:2025` asks for `t.ticked.is_none()`, but a weekly item keeps the date of its last tick for good.
@@ -165,6 +183,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Small · Tested (same identity), Read (rest)
 
+**Fixed in v0.7.1.** Reminders already sent are converted once, so nothing comes twice after the update. Snooze skips what's done (half of 79).
+
 - **What happens:** "Assignment 3" and "Lab report" for CS 230, both due 11:59 PM (the default). Done on one notification ticks the first one, whichever it names. Both notifications do appear: the owner tried it on Windows on 23 December 2026 with two identical assignments. So the problem is only which one Done and Snooze act on.
 - **Cause:** `crates/core/src/event.rs:98-102`: the event's own name is left out of its key when it has a course.
 - **Fix:** Put course and title in the key. Convert the keys already stored in `event_reminders_sent`, or every coming event announces itself again after the update. `quick_quiz` (`controller.rs:2633`) compares keys too.
@@ -172,6 +192,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 11. Making a class online every week puts this week's class back in its room
 
 **Online** · Size: Small · Seen
+
+**Fixed in v0.7.1.**
 
 - **What happens:** Tuesday's class is "Online this week". Turn on "Online every week" in the editor and save: this week's class now shows **B11-204** and has no Join. Next week is right.
 - **Cause:** `crates/core/src/model.rs:391-395`: the week's entry means "the opposite of usual", so changing the usual flips it. `save_draft` keeps the entry.
@@ -181,6 +203,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Courses** · Size: Small · Tested (week), Read (time)
 
+**Fixed in v0.7.1.** Dragging a cancelled class keeps it cancelled, too.
+
 - **What happens:** Cancel Wednesday's 9:00, then change it to 9:30 in the editor: it's on again this week, with reminders. Changing the study week from Sun–Thu to Mon–Fri brings back every class cancelled this week, and the entries are deleted for good.
 - **Cause:** Entries are found by exact code, day, start and `week_of` (`model.rs:418`). `save_draft` only carries the code along; the week setting (`controller.rs:349`) doesn't rewrite `week_of`.
 - **Fix:** When a class time keeps its day but changes its start, move its `cancelled` and `switched` entries. When the study week changes, rewrite `week_of` before saving.
@@ -188,6 +212,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 13. "Pause for today" never shows that reminders are paused
 
 **Settings** · Size: Small · Seen
+
+**Fixed in v0.7.1.**
 
 - **What happens:** Press it: reminders really pause, but the button still says "Pause for today". Press again, because nothing seemed to happen, and reminders quietly come back on. Pausing from the tray doesn't show in Settings either.
 - **Cause:** Nothing in Rust ever sets `App.reminders-paused` (`state.slint:411`); `tick()` only tells the tray (`controller.rs:1899-1903`).
@@ -197,6 +223,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Sounds** · Size: Small · Read, check on Windows
 
+**Fixed in v0.7.1.** Only the case that was left: no device at the first sound.
+
 - **What happens:** The app opens the sound device once and keeps it. If a Bluetooth headset goes away later, the app thinks it's still playing and tells Windows to keep the notification silent, so an alarm may make no sound. If there was no device at the first sound, it never tries again.
 - **Cause:** `app/src/sound.rs:452-460` (`tried`), `ring()` at `controller.rs:2229-2239`.
 - **Fix:** Open the device with an error callback that sets a "broken" flag; reopen when it's broken or missing, at most once per sound. If that fails, return an error so Windows' own sound is used.
@@ -205,6 +233,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 15. With Arabic digits on, + turns 3 credit hours into 1
 
 **Settings** · Size: Small · Seen
+
+**Fixed in v0.7.1.**
 
 - **What happens:** Arabic, Arabic-Indic digits on, edit a 3-hour course, press +: it becomes 1, and that's what gets saved. Pressing − gives 0.
 - **Cause:** `editor.slint:550-570` reads the number back with `is-float()`, which doesn't know ٣.
@@ -248,6 +278,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Files** · Size: Small · Read
 
+**Fixed in v0.7.1.** The file says version 3 now. v0.7.0 still drops plans when it saves, but it warns first.
+
 - **What happens:** Opening the data once with the older version and changing anything drops plans, checklist and links.
 - **Cause:** v0.7.1 still writes `SCHEDULE_VERSION = 2` (`crates/storage/src/lib.rs:32`), so the "saved by a newer version" warning never shows.
 - **Fix:** Raise the number with every version that adds data. This matters more once attendance exists.
@@ -267,6 +299,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 - **What happens:** Delete a checklist line, then add a new one while the message is still there. Pressing Undo on "Return the library book is gone" removed the **new** line; the book stayed gone.
 - **Cause:** `commit()` (`controller.rs:836`) leaves an older message up, and Undo always takes the latest step.
 - **Fix:** Hide the message in `commit()`; `commit_with_toast` shows its own right after.
+- **Also:** "Ticked!" stays when you untick the line, and a double-click on the message's Undo undoes two things.
 
 ### 23. After "Keep both", one Undo takes back several edits
 
@@ -484,6 +517,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Settings** · Size: Small · Seen on Windows by the owner (Task Manager), Read (moved folder)
 
+**Fixed in v0.7.1.** If another copy of the app is still where the entry points (installed next to portable), that entry stays, and this copy shows Off.
+
 - **What happens:** After moving the portable folder, or switching the app off in Task Manager, the switch still shows On. The owner confirmed the Task Manager case with the portable app on 23 December 2026.
 - **Cause:** `crates/platform/src/win.rs:145` only checks that the entry exists.
 - **Fix:** Fix the path at start when it's wrong, and read Task Manager's own switch.
@@ -572,7 +607,9 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 ## The known issue: text jumps when you point at a class
 
-Low · Small · **Seen, and the fix tested in a throwaway copy**
+Low · Small · Seen
+
+**Fixed in v0.7.1**, with the two changes below. The rounding at 125 % is still open.
 
 I filmed the hover at 60 fps and followed every text line. There are two causes:
 
@@ -604,7 +641,7 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 72 | On a touch screen, the invisible "+" still takes taps | Calendar | `calendar.slint:218-236` | Ignore it when it wasn't visible | Read |
 | 73 | A colour wheel dot, "Esc", bins and several chips are small targets (15 to 26 px) | Calendar | list in `editor.slint:1188`, `dialog.slint:99`, `editor.slint:330` | Bigger touch areas, as `TickBox` has | Read |
 | 74 | Half-written lines are thrown away when the page is reopened | Checklist | `controller/checklist.rs`, `open_checklist` | Keep unsaved new text | Read |
-| 75 | Unticking in time still draws the line, then it vanishes | Checklist | `checklist.slint:55` | Use a Spring that runs back | Read |
+| 75 | Unticking in time still draws the line, then it vanishes **(fixed)** | Checklist | `checklist.slint:55` | Use a Spring that runs back | Read |
 | 76 | Deleting a line says it's "gone from your schedule" | Checklist | toast phrases in `editor.slint` | Own phrases for the checklist | Seen |
 | 77 | Deleting a semester leaves its to-dos behind | Checklist | `controller.rs:584` | One clean-up helper for all four places | Read |
 | 78 | Turning on an earlier reminder fires it at once | Reminders | `controller.rs:856-878` | Mark passed ones as sent when the choices change | Read |
@@ -649,7 +686,7 @@ The crates, dependencies and installer are in good shape. Users never see these,
 | 108 | One place that gives the keyboard back | Small | The same list is written five times in `app.slint:383-487`, and they already differ. One `keys-back()` function. |
 | 109 | Rows written twice for Arabic | Large | 137 pairs. Slint 1.19's `FlexboxLayout` can run backwards; try it on one row first (`checklist.slint:533`), don't convert everything. |
 | 110 | The `App` global has 221 names | Medium | Move settings, messages and the calendar month into their own globals (about 80 names). |
-| 111 | Documents that are no longer true | Small | `SECURITY.md` says web pages only open from About, but Join opens class links; **fix this before publishing v0.7.1**. `README.md:92-102` describes the old card and Settings. `CONTRIBUTING.md` undersells what a new language needs. |
+| 111 | Documents that are no longer true | Small | `SECURITY.md` says web pages only open from About, but Join opens class links; fixed in v0.7.1. `README.md:92-102` describes the old card and Settings. `CONTRIBUTING.md` undersells what a new language needs. |
 | 112 | Dead code and misleading comments | Small | About 20 unused names (`Editor.set-start`, `App.clash-count`, `Course::problems`…), 12 wrong comments, two `__pycache__` folders in Git. |
 | 113 | Copies worth joining when you're next in there | Medium | The hour grid in Week and Day view, "one tap waits, a double-click edits", and the toast and small windows living inside `editor.slint`. |
 

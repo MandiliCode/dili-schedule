@@ -14,7 +14,7 @@ Include what you found, how to reproduce it, and which version you used. You'll 
 
 - It works **offline**. It sends no data anywhere and has no telemetry or accounts.
 - It only reads and writes its own files: `schedule.toml`, `settings.toml` and its icon in `%APPDATA%\Dili Schedule` (or the `data` folder in portable mode).
-- In the registry it writes only under your user (no admin rights): its name and icon for notifications (`HKCU\Software\Classes\AppUserModelId\MandiliCode.DiliSchedule`) and, if you turn on Start with Windows, one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Uninstalling removes both.
-- It opens web pages only when you press a link in Settings → About.
+- In the registry it writes only under your user (no admin rights): its name and icon for notifications (`HKCU\Software\Classes\AppUserModelId\MandiliCode.DiliSchedule`) and, if you turn on Start with Windows, one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Uninstalling removes both. It also reads whether Task Manager switched that entry off (`…\Explorer\StartupApproved\Run`), and removes that mark when you turn Start with Windows back on.
+- It opens web pages only when you press something: a link in Settings → About, or **Join** on an online class (its card, the Now card or its reminder). Join opens the link you saved for that class, and only if it starts with `https://`. The app never opens or checks a link by itself.
 - Every release is built from this repository by GitHub Actions; `SHA256SUMS.txt` on each release lets you verify the files.
 - Dependencies are checked for known vulnerabilities on every change ([cargo-deny](https://github.com/EmbarkStudios/cargo-deny)) and kept up to date by Dependabot.
