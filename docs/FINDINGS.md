@@ -38,7 +38,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 13 | "Pause for today" never shows that reminders are paused | Settings | High | Small | Seen |
 | 14 | After a headset or speaker disconnects, alarms can be silent until a restart | Sounds | High | Small | Read, check on Windows |
 | 15 | With Arabic digits on, + turns 3 credit hours into 1 | Settings | High | Small | Seen |
-| 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Medium | Read |
+| 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Large | Read |
 | 17 | A typo in schedule.toml plus Reload empties the app | Files | Medium | Small | Seen |
 | 18 | Changes made to the file by hand are overwritten | Files | Medium | Medium | Seen |
 | 19 | No backup, and a power cut can leave an empty file | Files | Medium | Small | Read |
@@ -211,11 +211,11 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 ### 16. Opening another semester silently stops this semester's exam reminders
 
-**Reminders** · Size: Medium · Read
+**Reminders** · Size: Large · Read
 
 - **What happens:** In finals week, add next term's semester: the app switches to it, and from then on nothing reminds about this term's finals. Nothing says so.
 - **Cause:** `controller.rs:2013` only looks at the semester on screen; `Semesters::add` makes the new one active. Semester dates are optional, so the app can't know which semester is the current one.
-- **Fix:** **Decided (23 Dec 2026):** a semester's start and end dates become required instead of recommended. The current semester is the one whose dates include today, and only that one works and reminds, whichever semester is on screen. Still to settle before building: exams after the last day of classes, the time between semesters, and older semesters without dates.
+- **Fix:** **Decided (23 Dec 2026).** Semester dates become required, and only the current semester works and reminds. The rules are under "Decisions".
 
 ## Medium
 
@@ -671,8 +671,20 @@ Two that challenge your choices:
 
 Decided on 23 December 2026:
 
-- **Semester dates are required** (finding 16). Only the current semester works and reminds.
-- **Hidden courses:** a course hidden as "Classes finished" keeps its exam and assignment reminders. One hidden as "Dropped" doesn't, and leaves the countdown too. Today both still remind (`due_events` and `next_exam` don't look at `hidden`). Size: Small.
+**Semesters** (finding 16):
+
+- The start and end dates are required. The end date is still the last day of classes.
+- The **current semester** is found by date. It lasts until its last exam is over, or until the next semester starts.
+- Only the current semester feeds the Now card, the countdown, class moments and reminders. The app always starts on it.
+- Another semester can be opened and edited. A small label says it isn't the current one, and nothing else changes.
+- Semesters can't overlap. The editor explains which one is in the way.
+- Between semesters: a break message with the next start ("Semester break. Fall starts in 12 days"). No class reminders; plans and the checklist keep working.
+- Semesters saved without dates: a window asks at start for the one in use. If it's closed, that semester keeps working as today, and the app asks again next time.
+- The welcome tour fills in the dates on the study week step: this week until 16 weeks later, changed with a tap.
+
+**Hidden courses:**
+
+- A course hidden as "Classes finished" keeps its exam and assignment reminders. One hidden as "Dropped" doesn't, and leaves the countdown too. Today both still remind (`due_events` and `next_exam` don't look at `hidden`). Size: Small.
 
 ## Future task: a worst-case schedule in Dev options
 
