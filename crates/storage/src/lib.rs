@@ -286,7 +286,9 @@ fn read_patiently(path: &Path) -> io::Result<String> {
     loop {
         match fs::read_to_string(path) {
             // It isn't there, or it isn't UTF-8: waiting doesn't change that.
-            Err(e) if tries < READ_TRIES && !matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) => {
+            Err(e)
+                if tries < READ_TRIES && !matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) =>
+            {
                 tries += 1;
                 std::thread::sleep(READ_PAUSE);
             }
@@ -522,7 +524,9 @@ mod tests {
     fn a_newer_file_says_so_and_version_2_does_not() {
         let store = temp_store("versions");
         fs::create_dir_all(store.dir()).unwrap();
-        let file = |version: u32| format!("version = {version}\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n");
+        let file = |version: u32| {
+            format!("version = {version}\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n")
+        };
         for (version, warns) in [(2, false), (SCHEDULE_VERSION, false), (SCHEDULE_VERSION + 1, true)] {
             fs::write(store.schedule_path(), file(version)).unwrap();
             let loaded = store.load_semesters();

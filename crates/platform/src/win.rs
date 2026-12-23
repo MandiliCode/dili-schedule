@@ -181,8 +181,13 @@ pub fn starts_with_windows() -> bool {
 }
 
 pub fn repair_start_with_windows() -> Result<(), String> {
-    // Another copy that's still there (installed, beside a portable one) keeps its entry.
-    let moved = run_entry().is_some_and(|program| !is_this_app(&program) && !Path::new(&program).exists());
+    // Another copy that's still there (installed, beside a portable one) keeps its entry, and so
+    // does one on a USB stick that isn't plugged in now.
+    let is_gone = |program: &str| {
+        let path = Path::new(program);
+        !path.exists() && path.ancestors().last().is_some_and(Path::exists)
+    };
+    let moved = run_entry().is_some_and(|program| !is_this_app(&program) && is_gone(&program));
     if !moved {
         return Ok(());
     }

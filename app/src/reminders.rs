@@ -151,6 +151,15 @@ impl Engine {
         ready.into_iter().filter(|(due, _)| due.date() >= yesterday).map(|(_, s)| s).collect()
     }
 
+    /// An event got another name while its reminder is snoozed.
+    pub fn rename_event(&mut self, old: &str, new: String) {
+        for (_, subject) in &mut self.snoozed {
+            if matches!(subject, Subject::Event(key) if key == old) {
+                *subject = Subject::Event(new.clone());
+            }
+        }
+    }
+
     /// Reminds about it again after `minutes`.
     pub fn snooze(&mut self, now: DateTime, minutes: u16, subject: Subject) {
         let Ok(due) = now.checked_add(Span::new().minutes(i64::from(minutes))) else { return };

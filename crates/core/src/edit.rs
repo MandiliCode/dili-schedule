@@ -66,6 +66,14 @@ impl Course {
     }
 }
 
+/// A class of a course that starts at another time after an edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClassMove {
+    pub day: Weekday,
+    pub from: TimeOfDay,
+    pub to: TimeOfDay,
+}
+
 impl Schedule {
     /// Moves one class (the `from` day of one meeting) to another day and/or time.
     /// The meeting's other days stay where they are. Returns false if nothing matched
@@ -120,7 +128,7 @@ impl Schedule {
 
     /// Changes what's stored for single weeks along with course `index`, which is still the old
     /// one here.
-    fn follow_course(&mut self, index: usize, new: &Course) {
+    fn follow_course(&mut self, index: usize, new: &Course, moves: &[ClassMove]) {
         let Some(old) = self.courses.get(index) else { return };
         let shared = self.is_shared(&old.code, index);
         // The classes of a course that shares the code keep theirs.
@@ -139,7 +147,7 @@ impl Schedule {
                 return true;
             };
             c.code.clone_from(&new.code);
-            let Some(start) = new_start(old, new, c.day, c.start) else { return true };
+            let Some(start) = new_start(old, new, moves, c.day, c.start) else { return true };
             c.start = start;
             // It means "not as usual": with another usual, the week follows that.
             !is_switch || meeting_at(new, c.day, start).is_none_or(|m| m.online == was.online)
@@ -155,15 +163,22 @@ fn meeting_at(course: &Course, day: Weekday, start: TimeOfDay) -> Option<&Meetin
     course.meetings.iter().find(|m| m.days.contains(&day) && m.start == start)
 }
 
-/// When the class that was on `day` at `start` starts now. The classes that aren't at their old
-/// time are matched in order; `None` when it can't be told which one became which.
-fn new_start(old: &Course, new: &Course, day: Weekday, start: TimeOfDay) -> Option<TimeOfDay> {
+/// When the class that was on `day` at `start` starts now. `moves` knows; without a word there,
+/// the classes that aren't at their old time are matched in order. `None` when it can't be told
+/// which one became which.
+fn new_start(old: &Course, new: &Course, moves: &[ClassMove], day: Weekday, start: TimeOfDay) -> Option<TimeOfDay> {
+    let known = |m: &&ClassMove| m.day == day;
+    if let Some(m) = moves.iter().filter(known).find(|m| m.from == start) {
+        return Some(m.to);
+    }
     let starts = |c: &Course| {
         let mut all: Vec<_> = c.meetings.iter().filter(|m| m.days.contains(&day)).map(|m| m.start).collect();
         all.sort_unstable();
         all
     };
-    let (was, is) = (starts(old), starts(new));
+    let (mut was, mut is) = (starts(old), starts(new));
+    was.retain(|s| !moves.iter().filter(known).any(|m| m.from == *s));
+    is.retain(|s| !moves.iter().filter(known).any(|m| m.to == *s));
     if is.contains(&start) {
         return Some(start);
     }
@@ -178,10 +193,11 @@ fn new_start(old: &Course, new: &Course, day: Weekday, start: TimeOfDay) -> Opti
 impl Semesters {
     /// Puts `course` in the place of the current semester's course `index`, with everything
     /// that's about it: cancelled and online classes, quizzes and exams, and the checklist.
-    pub fn replace_course(&mut self, index: usize, course: Course) {
+    /// `moves`: which of its classes start at another time (or the same), as far as that's known.
+    pub fn replace_course(&mut self, index: usize, course: Course, moves: &[ClassMove]) {
         let schedule = &mut self.current_mut().schedule;
         let Some(old) = schedule.courses.get(index).cloned() else { return };
-        schedule.follow_course(index, &course);
+        schedule.follow_course(index, &course, moves);
         let code = course.code.clone();
         let rename = code != old.code && !schedule.is_shared(&old.code, index);
         // Editing keeps the course hidden if it was.
@@ -352,14 +368,14 @@ mod tests {
         let mut s = lecture_and_lab();
         // Deleting or renaming the lab leaves the lecture's exam alone.
         let lab = s.current().schedule.courses[1].clone();
-        s.replace_course(1, Course { code: "CS 1L".into(), ..lab });
+        s.replace_course(1, Course { code: "CS 1L".into(), ..lab }, &[]);
         assert_eq!(about(&s), (vec!["CS 1"], vec!["CS 1"]));
         let mut s = lecture_and_lab();
         assert!(s.remove_course(1));
         assert_eq!(about(&s), (vec!["CS 1"], vec!["CS 1"]));
         // Now it's the only one: its things go along.
         let lecture = s.current().schedule.courses[0].clone();
-        s.replace_course(0, Course { code: "CS 2".into(), ..lecture });
+        s.replace_course(0, Course { code: "CS 2".into(), ..lecture }, &[]);
         assert_eq!(about(&s), (vec!["CS 2"], vec!["CS 2"]));
         assert!(s.remove_course(0) && !s.remove_course(0));
         assert_eq!(about(&s), (vec![], vec![]));
@@ -372,7 +388,7 @@ mod tests {
         schedule.toggle_cancelled("CS 1", Wed, t("09:00"), "2026-12-20");
         schedule.toggle_cancelled("CS 1", Tue, t("13:00"), "2026-12-20");
         let lab = schedule.courses[1].clone();
-        s.replace_course(1, Course { code: "CS 1L".into(), hidden: Some("break".into()), ..lab });
+        s.replace_course(1, Course { code: "CS 1L".into(), hidden: Some("break".into()), ..lab }, &[]);
         let schedule = &s.current().schedule;
         assert!(schedule.is_cancelled("CS 1", Wed, t("09:00"), "2026-12-20"));
         assert!(schedule.is_cancelled("CS 1L", Tue, t("13:00"), "2026-12-20"));
@@ -386,18 +402,34 @@ mod tests {
         s.current_mut().schedule.toggle_cancelled("CS 1", Wed, t("09:00"), "2026-12-20");
         let mut later = s.current().schedule.courses[0].clone();
         later.meetings = vec![meeting(&[Sun], "09:00", "09:50"), meeting(&[Wed], "09:30", "10:20")];
-        s.replace_course(0, later.clone());
+        s.replace_course(0, later.clone(), &[]);
         assert!(s.current().schedule.is_cancelled("CS 1", Wed, t("09:30"), "2026-12-20"));
         // Two classes that day, both moved: in order.
         later.meetings = vec![meeting(&[Wed], "10:00", "10:50"), meeting(&[Wed], "15:00", "15:50")];
-        s.replace_course(0, later.clone());
+        s.replace_course(0, later.clone(), &[]);
         s.current_mut().schedule.toggle_cancelled("CS 1", Wed, t("15:00"), "2026-12-27");
         later.meetings = vec![meeting(&[Wed], "16:00", "16:50"), meeting(&[Wed], "11:00", "11:50")];
-        s.replace_course(0, later);
+        s.replace_course(0, later, &[]);
         assert!(s.current().schedule.is_cancelled("CS 1", Wed, t("16:00"), "2026-12-27"));
-        // Dragged, too.
+        // The editor knows better: the first one took the second one's old time.
+        let mut s = lecture_and_lab();
+        let mut both = s.current().schedule.courses[0].clone();
+        both.meetings = vec![meeting(&[Wed], "09:00", "09:50"), meeting(&[Wed], "11:00", "11:50")];
+        s.replace_course(0, both.clone(), &[]);
+        s.current_mut().schedule.toggle_cancelled("CS 1", Wed, t("09:00"), "2026-12-20");
+        both.meetings = vec![meeting(&[Wed], "11:00", "11:50"), meeting(&[Wed], "13:00", "13:50")];
+        let to = |from: &str, to: &str| ClassMove { day: Wed, from: t(from), to: t(to) };
+        s.replace_course(0, both, &[to("09:00", "11:00"), to("11:00", "13:00")]);
+        let cancelled = |at: &str| s.current().schedule.is_cancelled("CS 1", Wed, t(at), "2026-12-20");
+        assert!(cancelled("11:00") && !cancelled("13:00"));
+    }
+
+    #[test]
+    fn a_dragged_class_stays_cancelled() {
+        let mut s = lecture_and_lab();
+        s.current_mut().schedule.toggle_cancelled("CS 1", Tue, t("13:00"), "2026-12-27");
         let schedule = &mut s.current_mut().schedule;
-        assert!(schedule.move_class(0, 0, Wed, Thu, t("12:00"), t("12:50")));
+        assert!(schedule.move_class(1, 0, Tue, Thu, t("12:00"), t("12:50")));
         assert!(schedule.is_cancelled("CS 1", Thu, t("12:00"), "2026-12-27"));
     }
 
@@ -413,12 +445,12 @@ mod tests {
         assert!(online(&s, "2026-12-20") && !online(&s, "2026-12-27"));
         let mut lab = s.current().schedule.courses[1].clone();
         lab.meetings[0].online = true;
-        s.replace_course(1, lab.clone());
+        s.replace_course(1, lab.clone(), &[]);
         assert!(online(&s, "2026-12-20") && online(&s, "2026-12-27"));
         // One week in its room after all; a change that has nothing to do with it keeps that.
         s.current_mut().schedule.toggle_switched("CS 1", Tue, t("13:00"), "2026-12-20");
         lab.meetings[0].start = t("13:10");
-        s.replace_course(1, lab);
+        s.replace_course(1, lab, &[]);
         assert!(!online(&s, "2026-12-20") && online(&s, "2026-12-27"));
     }
 

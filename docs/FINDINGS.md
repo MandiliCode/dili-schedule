@@ -121,7 +121,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Checklist** · Size: Medium · Seen
 
-**Fixed in v0.7.1.** Saved on the click. The rows stay in place, so 75 is gone too.
+**Fixed in v0.7.1.** Saved on the click. The rows stay in place, so 75 is gone too. Changing a ticked line's text keeps its tick, unless its date changes.
 
 - **What happens:** A tick is only saved about half a second after the click. Tick a line and press Tab, or click Schedule, right away: it's not ticked. Tick two lines quickly: only the first is saved, the second springs back.
 - **Cause:** `app/ui/checklist.slint:51-65` saves from a 480 ms Timer inside the row. Leaving the page destroys the row, and so does the first tick, because `refresh_todos` (`controller/checklist.rs:372`) replaces the whole list.
@@ -517,7 +517,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Settings** · Size: Small · Seen on Windows by the owner (Task Manager), Read (moved folder)
 
-**Fixed in v0.7.1.** If another copy of the app is still where the entry points (installed next to portable), that entry stays, and this copy shows Off.
+**Fixed in v0.7.1.** If another copy of the app is still where the entry points (installed next to portable), that entry stays, and this copy shows Off. The same goes for a USB stick that isn't plugged in.
 
 - **What happens:** After moving the portable folder, or switching the app off in Task Manager, the switch still shows On. The owner confirmed the Task Manager case with the portable app on 23 December 2026.
 - **Cause:** `crates/platform/src/win.rs:145` only checks that the entry exists.

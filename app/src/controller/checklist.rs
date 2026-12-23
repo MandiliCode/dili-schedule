@@ -96,7 +96,7 @@ impl Controller {
         self.set_todo_draft(TodoDraft::new(self.moment_now()), "");
     }
 
-    /// The lists changed under the panel (Undo, another semester, a reload): what's in it stays,
+    /// The lists changed under the panel (any change, Undo, another semester, a reload): what's in it stays,
     /// unless it's about a line that's gone. `before` is the schedule it was filled in with.
     pub(super) fn refit_todo_draft(&self, before: &Schedule) {
         let fits = {
@@ -216,9 +216,6 @@ impl Controller {
             &shorten(&text),
         );
         if deleted {
-            // What's being written about another line stays.
-            let schedule = self.state.borrow().schedule().clone();
-            self.refit_todo_draft(&schedule);
             self.play_effect(Effect::Delete);
         }
     }
@@ -305,15 +302,15 @@ impl Controller {
                     event.done = ticked.then_some(now.date());
                 }
             }
+            // Ticked while it's in the panel: that's still the same line.
+            if let Some(draft) = self.todo_draft.borrow_mut().as_mut()
+                && draft.line.is_some()
+                && draft.line == before
+            {
+                draft.line = Line::at(source, s);
+            }
             true
         });
-        // Ticked while it's in the panel: that's still the same line.
-        if let Some(draft) = self.todo_draft.borrow_mut().as_mut()
-            && draft.line.is_some()
-            && draft.line == before
-        {
-            draft.line = Line::at(source, &self.state.borrow().semesters);
-        }
         if ticked {
             self.show_toast(ToastKind::Ticked, "", true);
         }
@@ -538,7 +535,12 @@ mod tests {
     use super::*;
 
     fn sync(model: &VecModel<TodoView>, shown: &mut Vec<Shown>, lines: &[(&str, bool)]) {
-        let new = lines.iter().map(|(text, ticked)| TodoView { text: (*text).into(), ticked: *ticked, ..Default::default() });
+        let new = lines.iter().map(|(text, ticked)| TodoView {
+            text: (*text).into(),
+            ticked: *ticked,
+            days: view::model(vec![1]),
+            ..Default::default()
+        });
         sync_lines(model, shown, new.collect(), lines.iter().map(|(text, _)| (*text).to_owned()).collect());
         let now: Vec<_> = model.iter().map(|t| (t.text.to_string(), t.ticked)).collect();
         assert_eq!(now, lines.iter().map(|(text, ticked)| ((*text).to_owned(), *ticked)).collect::<Vec<_>>());
@@ -551,6 +553,11 @@ mod tests {
         sync(&model, &mut shown, &[("A", false), ("B", false), ("C", false)]);
         sync(&model, &mut shown, &[("A", false), ("B", true), ("C", false)]);
         sync(&model, &mut shown, &[("C", false), ("A", true)]);
+        // Ticking one leaves the others alone: they're the very same rows (models inside compare by identity).
+        let days = |i: usize| model.row_data(i).unwrap().days;
+        let (first, second) = (days(0), days(1));
+        sync(&model, &mut shown, &[("C", true), ("A", true)]);
+        assert!(days(0) != first && days(1) == second);
         // Two lines can be exactly alike.
         sync(&model, &mut shown, &[("A", false), ("A", false), ("C", false), ("A", false)]);
         sync(&model, &mut shown, &[("A", true)]);

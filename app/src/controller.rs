@@ -770,8 +770,13 @@ impl Controller {
         on!(editor.on_add_meeting, |c| {
             // Start the new row with the same days and times as the last one; usually only the day changes.
             let copy = c.draft.borrow().as_ref().and_then(|d| d.meetings.last().cloned());
-            let row =
-                DraftMeeting { days: [false; 7], room: String::new(), link: String::new(), ..copy.unwrap_or_default() };
+            let row = DraftMeeting {
+                days: [false; 7],
+                room: String::new(),
+                link: String::new(),
+                was: None,
+                ..copy.unwrap_or_default()
+            };
             if let Some(d) = c.draft.borrow_mut().as_mut() {
                 d.meetings.push(row.clone());
             }
@@ -874,6 +879,7 @@ impl Controller {
             (true, st.save_semesters().err())
         };
         self.settle_event_reminders(&snapshot);
+        self.refit_todo_draft(&snapshot.current().schedule);
         self.undo.borrow_mut().push(snapshot);
         self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
@@ -887,6 +893,18 @@ impl Controller {
         let mut st = self.state.borrow_mut();
         let now = st.clock.now();
         let known: Vec<String> = before.semesters.iter().flat_map(|s| &s.schedule.events).map(|e| e.key()).collect();
+        // Only its name changed: a snoozed reminder is still about it.
+        let is_same = |a: &dili_core::Event, b: &dili_core::Event| {
+            (a.kind, &a.course, a.date, a.time) == (b.kind, &b.course, b.date, b.time)
+        };
+        let events = || st.semesters.semesters.iter().flat_map(|s| &s.schedule.events);
+        for old in before.semesters.iter().flat_map(|s| &s.schedule.events).filter(|old| !events().any(|e| e == *old)) {
+            let gone = !events().any(|e| e.key() == old.key());
+            let new = events().find(|e| is_same(old, e) && !known.contains(&e.key()));
+            if let Some(new) = new.filter(|_| gone) {
+                self.reminders.borrow_mut().rename_event(&old.key(), new.key());
+            }
+        }
         let at = moment(now.date, now.time);
         let mut passed: Vec<String> = st
             .semesters
@@ -938,6 +956,8 @@ impl Controller {
         };
         if on {
             self.speaker.borrow_mut().effect(crate::sound::effect(which), volume);
+            // It may just have found the speakers.
+            self.with_ui(|ui| ui.global::<App>().set_can_play(!self.speaker.borrow().unavailable()));
         }
     }
 
@@ -1459,7 +1479,8 @@ impl Controller {
             let st = self.state.borrow();
             let draft = self.draft.borrow();
             let Some(draft) = draft.as_ref() else { return };
-            draft.build(&fields, lang, &st.schedule().week).map(|course| (draft.place(st.schedule()), course))
+            let built = draft.build(&fields, lang, &st.schedule().week);
+            built.map(|course| (draft.place(st.schedule()), course, draft.moves()))
         };
         match result {
             Err(problem) => self.with_ui(|ui| {
@@ -1467,7 +1488,7 @@ impl Controller {
                 e.set_problem(problem);
                 e.set_show_problem(true);
             }),
-            Ok((index, course)) => {
+            Ok((index, course, moves)) => {
                 // 0 credit hours is allowed, but asked about first (with a silly line).
                 if course.units == Some(0) {
                     let ask = self.ui.upgrade().is_some_and(|ui| !ui.global::<Editor>().get_zero_hours_ok());
@@ -1492,7 +1513,7 @@ impl Controller {
                     |s| {
                         saved_at = index.unwrap_or(s.current().schedule.courses.len());
                         match index {
-                            Some(i) => s.replace_course(i, course),
+                            Some(i) => s.replace_course(i, course, &moves),
                             None => s.current_mut().schedule.courses.push(course),
                         }
                         true
@@ -1544,6 +1565,8 @@ impl Controller {
         self.undo.borrow_mut().clear();
         self.week_shift.set(0);
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        // The file may not have been readable at start.
+        self.upgrade_sent_reminders();
         self.refit_todo_draft(&before.current().schedule);
         self.refresh_schedule();
         self.refresh_warning();
@@ -2642,7 +2665,9 @@ impl Controller {
             quiz
         };
         // It's there already: show that one instead of adding it twice.
-        let is_it = |e: &dili_core::Event| (e.kind, e.date, e.time) == (quiz.kind, quiz.date, quiz.time) && e.course == quiz.course;
+        let is_it = |e: &dili_core::Event| {
+            (e.kind, e.date, e.time) == (quiz.kind, quiz.date, quiz.time) && e.course == quiz.course
+        };
         let same = self.state.borrow().schedule().events.iter().position(is_it);
         if let Some(i) = same {
             return self.edit_event(i);
@@ -2829,13 +2854,11 @@ impl Controller {
 
     fn load_test_schedule(&self) {
         let now = self.test_now();
-        let before = self.state.borrow().schedule().clone();
         self.commit(|s| {
             let semester = s.current_mut();
             semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, now.date());
             true
         });
-        self.refit_todo_draft(&before);
         self.add_extras();
     }
 

@@ -81,7 +81,9 @@ impl Todo {
                     return self.ticked_for.map(|d| (d, *time));
                 }
                 let ahead = (0..=14).map(|n| (days_after(now.date(), n), *time));
-                ahead.filter(|&d| moment(d) > now && !self.is_done_for(d.0)).find(|(d, _)| days.contains(&weekday_of(*d)))
+                ahead
+                    .filter(|&d| moment(d) > now && !self.is_done_for(d.0))
+                    .find(|(d, _)| days.contains(&weekday_of(*d)))
             }
         }
     }
@@ -530,7 +532,8 @@ mod tests {
 
     #[test]
     fn a_reminder_finds_its_line_again() {
-        let mut s = semesters(vec![weekly("Coat", vec![Sun], None), todo("Report", Due::Date { date: date(22), time: None })]);
+        let mut s =
+            semesters(vec![weekly("Coat", vec![Sun], None), todo("Report", Due::Date { date: date(22), time: None })]);
         let schedule = s.current().schedule.clone();
         // Ticked last week, reminded and snoozed this week.
         s.todos[0].toggle(&schedule, at(12, "10:00"));

@@ -1,7 +1,7 @@
 //! The course editor's draft: what's in the form while the user types, and
 //! turning it into a `Course` (or saying what's missing).
 
-use dili_core::{Course, CourseColor, LocalizedText, Meeting, Schedule, TimeOfDay, Weekday, clashes};
+use dili_core::{ClassMove, Course, CourseColor, LocalizedText, Meeting, Schedule, TimeOfDay, Weekday, clashes};
 use dili_i18n::Format;
 
 use crate::{EditorProblem, MeetingDraft};
@@ -17,6 +17,8 @@ pub struct DraftMeeting {
     pub link: String,
     /// Online every week.
     pub online: bool,
+    /// Which of the course's class times it was when the editor opened; `None` for a new row.
+    pub was: Option<usize>,
 }
 
 impl DraftMeeting {
@@ -32,6 +34,7 @@ impl DraftMeeting {
             room: m.room.clone().unwrap_or_default(),
             link: m.link.clone().unwrap_or_default(),
             online: m.online,
+            was: None,
         }
     }
 
@@ -129,6 +132,19 @@ impl Draft {
         self.index.filter(|i| schedule.courses.get(*i).is_some_and(same)).or(schedule.courses.iter().position(same))
     }
 
+    /// When the classes the course had start now, for the days their row still has.
+    pub fn moves(&self) -> Vec<ClassMove> {
+        let Some(original) = &self.original else { return Vec::new() };
+        let mut moves = Vec::new();
+        for row in &self.meetings {
+            let Some(old) = row.was.and_then(|i| original.meetings.get(i)) else { continue };
+            let Some(to) = row.times().0 else { continue };
+            let days = old.days.iter().filter(|d| row.days[d.index()]);
+            moves.extend(days.map(|&day| ClassMove { day, from: old.start, to }));
+        }
+        moves
+    }
+
     pub fn new_course() -> Draft {
         Draft { index: None, original: None, meetings: vec![DraftMeeting::default()] }
     }
@@ -137,7 +153,12 @@ impl Draft {
         let draft = Draft {
             index: Some(index),
             original: Some(course.clone()),
-            meetings: course.meetings.iter().map(|m| DraftMeeting::from_meeting(m, fmt)).collect(),
+            meetings: course
+                .meetings
+                .iter()
+                .enumerate()
+                .map(|(i, m)| DraftMeeting { was: Some(i), ..DraftMeeting::from_meeting(m, fmt) })
+                .collect(),
         };
         let fields = DraftFields {
             code: course.code.clone(),
@@ -457,6 +478,7 @@ fn digits_to_ascii(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::{WEEK_PRESETS, sample_for_week};
     use Weekday::*;
 
     fn meeting(start: &str) -> DraftMeeting {
@@ -467,6 +489,7 @@ mod tests {
             room: String::new(),
             link: String::new(),
             online: false,
+            was: None,
         }
     }
 
@@ -770,5 +793,47 @@ mod tests {
         // A custom hue right next to a preset counts too.
         let near = c0.color.hue().map(|h| (h + 5) % 360);
         assert!(color_twin(&schedule, None, CourseColor::Gray, near).is_some());
+    }
+
+    #[test]
+    fn the_edited_course_is_found_again() {
+        let fmt = Format::new("en", None, false);
+        let mut s = sample_for_week(WEEK_PRESETS[0]);
+        let (draft, _) = Draft::edit_course(2, &s.courses[2], &fmt);
+        assert_eq!(draft.place(&s), Some(2));
+        // Another one was deleted: it stands earlier.
+        s.courses.remove(0);
+        assert_eq!(draft.place(&s), Some(1));
+        // Two exactly alike: the one that was opened.
+        let copy = s.courses[1].clone();
+        s.courses.insert(0, copy);
+        assert_eq!(draft.place(&s), Some(2));
+        // Gone, or never there.
+        s.courses.retain(|c| Some(c) != draft.original.as_ref());
+        assert_eq!(draft.place(&s), None);
+        assert_eq!(Draft::new_course().place(&s), None);
+    }
+
+    #[test]
+    fn rows_know_where_their_classes_went() {
+        let fmt = Format::new("en", None, false);
+        let mut course = sample_for_week(WEEK_PRESETS[0]).courses[0].clone();
+        let t = |s: &str| s.parse::<TimeOfDay>().unwrap();
+        let on = |days: &[Weekday], start: &str, end: &str| Meeting {
+            days: days.to_vec(),
+            start: t(start),
+            end: t(end),
+            ..course.meetings[0].clone()
+        };
+        course.meetings = vec![on(&[Mon, Wed], "09:00", "09:50"), on(&[Wed], "11:00", "11:50")];
+        let (mut draft, _) = Draft::edit_course(0, &course, &fmt);
+        // Both two hours later, Monday not any more, and a new row at the old time.
+        (draft.meetings[0].start, draft.meetings[0].end) = ("11:00".into(), "11:50".into());
+        (draft.meetings[1].start, draft.meetings[1].end) = ("13:00".into(), "13:50".into());
+        draft.meetings[0].days[Mon.index()] = false;
+        draft.meetings.push(DraftMeeting { was: None, ..draft.meetings[0].clone() });
+        let moves = [("09:00", "11:00"), ("11:00", "13:00")].map(|(a, b)| ClassMove { day: Wed, from: t(a), to: t(b) });
+        assert_eq!(draft.moves(), moves);
+        assert_eq!(Draft::new_course().moves(), []);
     }
 }

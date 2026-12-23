@@ -17,7 +17,7 @@ mod time;
 mod todo;
 
 pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
-pub use edit::CourseProblem;
+pub use edit::{ClassMove, CourseProblem};
 pub use event::{DueEvent, Event, EventKind, EventLead, due_events, upgrade_sent};
 pub use link::{Platform, clean_link};
 pub use model::{
