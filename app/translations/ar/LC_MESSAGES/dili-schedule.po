@@ -66,6 +66,9 @@ msgstr[5] "‏باقي {n} اليوم"
 msgid "Nothing left for today"
 msgstr "‏ما بقى شي اليوم"
 
+msgid "Add"
+msgstr "‏أضف"
+
 msgid "Checklist"
 msgstr "‏المهام"
 
@@ -1118,9 +1121,6 @@ msgstr "‏نبهني قبل المحاضرة"
 
 msgid "min"
 msgstr "‏دقيقة"
-
-msgid "Add"
-msgstr "‏إضافة"
 
 msgid "Outing"
 msgstr "‏طلعة"

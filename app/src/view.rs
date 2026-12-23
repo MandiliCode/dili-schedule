@@ -495,17 +495,20 @@ fn place(blocks: &mut [BlockView]) {
     }
 }
 
-/// The hours the timetable needs: the whole week's classes, and the plans on screen.
+/// The hours the timetable needs: the whole week's classes, and the plans on screen. At least
+/// eight, so there's room to add something around a single plan.
 pub fn hours(agenda: Agenda, with_hidden: bool, shown: &Shown) -> (u16, u16) {
     let schedule = agenda.schedule;
     let classes = if with_hidden { schedule.all_blocks() } else { schedule.blocks() };
     let on_screen = agenda.plans.iter().filter(|p| shown.week.iter().chain(&shown.window).any(|d| p.falls_on(*d)));
-    dili_core::hour_range_of_spans(
+    let (first, last) = dili_core::hour_range_of_spans(
         classes
             .iter()
             .map(|b| (b.start.minutes(), b.end_minutes()))
             .chain(on_screen.map(|p| (p.start.minutes(), p.end_minutes()))),
-    )
+    );
+    let last = last.max((first + 8).min(24));
+    (first.min(last - 8), last)
 }
 
 /// A dashed line around a rounded box, as SVG path commands: `w`×`h`, corner radius `r`.
@@ -861,6 +864,31 @@ mod tests {
         plans[0].skipped = vec![on(Sun)];
         let all = seen(&plans);
         assert!(find(&all, 7).cancelled && !find(&all, 0).clash && find(&all, 0).lanes == 2);
+    }
+
+    #[test]
+    fn a_single_plan_still_gets_eight_hours() {
+        let schedule = Schedule::default();
+        let hours_of = |start: &str, end: &str| {
+            let plans = [dili_core::Plan {
+                name: "Gym".into(),
+                emoji: None,
+                color: dili_core::CourseColor::Red,
+                hue: None,
+                days: vec![Weekday::Sat],
+                dates: Vec::new(),
+                start: start.parse().unwrap(),
+                end: end.parse().unwrap(),
+                place: None,
+                reminders: None,
+                skipped: Vec::new(),
+            }];
+            let agenda = Agenda { schedule: &schedule, plans: &plans };
+            hours(agenda, false, &shown(agenda, jiff::civil::date(2026, 12, 22), "11:20".parse().unwrap(), 0))
+        };
+        assert_eq!(hours_of("10:00", "11:00"), (10, 18));
+        assert_eq!(hours_of("17:00", "18:30"), (16, 24));
+        assert_eq!(hours_of("23:00", "01:00"), (17, 25));
     }
 
     #[test]

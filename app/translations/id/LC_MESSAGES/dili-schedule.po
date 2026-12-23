@@ -56,6 +56,9 @@ msgstr[0] "{n} lagi untuk hari ini"
 msgid "Nothing left for today"
 msgstr "Tidak ada lagi untuk hari ini"
 
+msgid "Add"
+msgstr "Tambah"
+
 msgid "Checklist"
 msgstr "Daftar tugas"
 
@@ -1108,9 +1111,6 @@ msgstr "Ingatkan aku sebelum kelas"
 
 msgid "min"
 msgstr "menit"
-
-msgid "Add"
-msgstr "Tambah"
 
 msgid "Outing"
 msgstr "Jalan-jalan"

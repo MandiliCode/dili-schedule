@@ -191,6 +191,8 @@ export component ChecklistPage inherits VerticalLayout {
     HorizontalLayout {
         height: 58px;
         spacing: 10px;
+        // In a narrow window the panel is folded away.
+        if Theme.rtl && App.narrow: VerticalLayout { horizontal-stretch: 0; alignment: end; padding-bottom: 2px; Button { horizontal-stretch: 0; primary: true; height: 36px; font-size: 13px; icon: Icons.plus; text: @tr("Add"); clicked => { App.open-checklist(true); } } }
         if Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
         if Theme.rtl: Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
@@ -207,6 +209,7 @@ export component ChecklistPage inherits VerticalLayout {
         }
         if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
         if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; } }
+        if !Theme.rtl && App.narrow: VerticalLayout { horizontal-stretch: 0; alignment: end; padding-bottom: 2px; Button { horizontal-stretch: 0; primary: true; height: 36px; font-size: 13px; icon: Icons.plus; text: @tr("Add"); clicked => { App.open-checklist(true); } } }
     }
 
     Rectangle {
