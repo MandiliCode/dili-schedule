@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+Plans for everything that isn't a class, a checklist, and links to online classes.
+
+### Added
+- **Plans**: gym, work, studying, an outing. They're hollow blocks with a dashed line, every week or just on the days you pick, with their own colour, emoji, place and reminders. Four templates fill in the usual things. Press **Plan** in the side panel, or double-click an empty spot in the timetable. Drag them like classes, and call a weekly one off for this week only.
+- **The weekend shows up when you have a plan there**, behind a dashed line, and disappears again when you don't.
+- Plans count like classes: on the Now card, in "2 classes and 1 plan left today", in the calendar (weekly ones as small hollow squares, one-time ones by name) and in clash warnings.
+- **Checklist** (a new button in the bar on the right, and the next three things in the side panel): write what you need to do, pick a course if it's about one, and when it's due. "Before next class" finds the class by itself and moves on when that class is cancelled; "Every week" comes back after you tick it. Late things come first, with a red dot on the button. Ticking the last thing for today gets confetti.
+- Assignments from the calendar are on the checklist too, and a checklist item with a course and a date can be made an assignment, so it shows in the calendar.
+- Checklist reminders have **Done** and Snooze.
+- **Online classes**: mark a course as online and paste its link once (Teams, Zoom, Google Meet, Blackboard, Moodle, Canvas or any other). Its classes say "Online" and get a **Join** button on their card, on the Now card from 10 minutes before, and on the reminder.
+- An in-person course can go online too: one class this week from its card, or a class time every week in the editor. If there's no link yet, the app asks for it once. Class times can have links of their own.
+- Ten more emoji, and tests for all of this in the dev options.
+
+### Changed
+- Classes and plans at the same time stand side by side instead of on top of each other.
+- Double-clicking an empty spot adds a plan. Courses have the Add course button (or Ctrl+N).
+- Deleting a course takes its checklist items with it (Undo brings everything back).
+- Calendar dots are a little smaller, so five fit beside the "+".
+
+### Fixed
+- The hint beside a class is no longer cut off at the timetable's edge.
+
 ## [0.7.0] - 2026-12-22
 
 A calendar with your quizzes, exams and holidays, and classes that can run past midnight.
@@ -256,7 +280,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.0...v0.6.1

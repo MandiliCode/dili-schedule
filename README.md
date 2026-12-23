@@ -30,12 +30,15 @@
 - 🧭 **Lives in the tray.** Close the window and it keeps waiting there; it can start with Windows too.
 - ⏱️ **Now and next.** The Now card shows the class you're in with a countdown and what comes after, the next class, or a friendly "that's it for today".
 - ☀️ **Today in one line.** "2 classes left today · free after 1:50 PM".
-- ✏️ **Edit right in the app.** Add and change courses with tap-friendly time pickers, hold a class to move it, double-click a class to edit it or an empty spot to add one, right-click for everything else (like adding a quiz to that very class), and undo anything.
+- ✏️ **Edit right in the app.** Add and change courses with tap-friendly time pickers, hold a class to move it, double-click a class to edit it or an empty spot to add a plan, right-click for everything else (like adding a quiz to that very class), and undo anything.
 - 🔎 **Course details on tap.** Tap a class or a course in the side panel to see its CRN, section, instructor, rooms and times in a popup.
 - 🙈 **Hide a course for a while,** e.g. when its classes have finished. It stays in your course list, one click brings it back.
 - 🚫 **Cancel a class this week** when it isn't happening: it's marked "Cancelled", reminders and the Now card skip it, and next week it's back by itself.
 - 🎨 **Your colours and emoji.** Nine bright colours or any colour from the hue ring, plus an optional emoji per course.
 - 🗓️ **A calendar for the big days.** Quizzes, exams, assignments, holidays and your own events on a month view, with their own reminders and a countdown to the next one. Double-click a date to open its week.
+- 🏋️ **Plans, too.** Gym, work, studying or an outing, every week or just once, as dashed blocks beside your classes. The weekend shows up only when you have something on.
+- ✅ **A checklist that knows your classes.** "Before next class" finds the date by itself, assignments show up on their own, and ticking the last thing for today gets confetti.
+- 💻 **Online classes.** Paste the Teams, Zoom, Meet or Blackboard link once, and Join is one click away: on the class, on the Now card and on the reminder.
 - 🌙 **Classes past midnight.** 23:30 to 01:00 is fine: it stays one block, with a line and a small moon at midnight.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them. Add the first and last day, and the app leaves you alone in the break.
 - ⚠️ **Clash detection.** Overlapping classes are marked in red, also while you drag one, and you're told when a change makes two classes overlap.
@@ -50,6 +53,10 @@
   <img src="docs/screenshots/day-dark.png" width="49%" alt="Day view in dark mode">
 </p>
 <p align="center">
+  <img src="docs/screenshots/plans.png" width="49%" alt="Classes and plans side by side, with a weekend column">
+  <img src="docs/screenshots/checklist.png" width="49%" alt="The checklist">
+</p>
+<p align="center">
   <img src="docs/screenshots/overnight.png" width="49%" alt="A class that runs past midnight">
   <img src="docs/screenshots/hidden-course.png" width="49%" alt="A hidden course in the course list">
 </p>
@@ -62,7 +69,7 @@
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
-Coming next: plans for things other than classes, a checklist and links to online classes, attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
+Coming next: attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
 
 ## Download
 
@@ -82,9 +89,13 @@ Works on Windows 10 (1809) and newer, 64-bit. Designed for Windows 11.
 
 On first launch, a short tour asks for your language, look and study week. You can start with a sample schedule to try things out.
 
-**Adding your courses:** press **Add course** (or Ctrl+N), or double-click an empty spot in the timetable. Tap a class to see it, then **Edit** or **Delete**. Hold a class for a second to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
+**Adding your courses:** press **Add course** (or Ctrl+N). Tap a class to see it, then **Edit** or **Delete**. Hold a class for a second to pick it up and move it, or hold its bottom edge to change when it ends. Made a mistake? **Undo** or Ctrl+Z. Press Esc to show or hide Settings.
 
 **Reminders:** on by default, 10 minutes before each class. In **Settings → Reminders** choose how early, notification or alarm, the sound and the snooze length. Each course can have its own reminder times (or none) in the course editor. Reminders arrive while Dili Schedule is running: closing the window keeps it in the tray, and **Settings → Windows → Start with Windows** starts it quietly when you sign in. Right-click the tray icon to pause reminders for today or quit.
+
+**Plans and the checklist:** press **Plan**, or double-click an empty spot in the timetable. The checklist button in the bar on the right opens the whole list; the side panel shows the next three things. Right-click a class to add something about it.
+
+**Online classes:** turn on **Online course** in the course editor and paste the link. For a single class, tap it and switch on **Online this week**.
 
 **Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 

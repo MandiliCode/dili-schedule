@@ -162,6 +162,7 @@ component ClassBlock inherits Rectangle {
     in property <bool> wide;       // Day view: one wide block with more details
     in property <bool> fixed-column;  // Day view: dragging only changes the time
     in property <length> col-w;
+    in property <length> area-w: 100000px;   // the whole timetable's width
     in property <length> hour-h;
     in property <int> columns;
     in property <float> day-fade: 1;   // Day view: fading in after changing day
@@ -781,7 +782,10 @@ component ClassBlock inherits Rectangle {
 
     if root.tip-shown: Tooltip {
         text: @tr("Tap for details · hold to move");
-        x: root.demo ? root.width / 2 - self.width / 2 : Theme.rtl ? ta.mouse-x - self.width - 4px : ta.mouse-x + 4px;
+        // Beside the pointer, but never cut off by the timetable's edge.
+        x: root.demo ? root.width / 2 - self.width / 2
+            : Theme.rtl ? max(4px - root.x, ta.mouse-x - self.width - 4px)
+            : min(root.area-w - root.x - self.width - 4px, ta.mouse-x + 4px);
         y: root.demo ? root.height + 6px : ta.mouse-y + 20px;
     }
 }
@@ -1134,6 +1138,7 @@ export component Timetable inherits Rectangle {
             index: i;
             col-w: root.col-w;
             hour-h: root.hour-h;
+            area-w: root.width;
             columns: root.columns;
             passed: self.since;
             done: !b.hidden && !b.cancelled && b.end <= self.since;
@@ -1303,6 +1308,7 @@ export component DayTimetable inherits Rectangle {
             index: k;
             wide: true;
             fixed-column: true;
+            area-w: root.width;
             col-w: root.col-w;
             hour-h: root.hour-h;
             columns: 1;

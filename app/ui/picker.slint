@@ -308,7 +308,7 @@ export component TimePickerView inherits Rectangle {
 
                 Caps {
                     text: Words.caps(TimePicker.mode == 1 ? @tr("Remind me before class")
-                        : TimePicker.which == 0 ? @tr("Starts") : @tr("Ends"));
+                        : TimePicker.row == -4 ? @tr("Time") : TimePicker.which == 0 ? @tr("Starts") : @tr("Ends"));
                     horizontal-alignment: center;
                 }
 

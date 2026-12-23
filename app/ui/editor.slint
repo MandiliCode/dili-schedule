@@ -1365,7 +1365,7 @@ export component ConfirmDialogView inherits Dialog {
            @tr("The whole semester, courses and all? If you change your mind, undo is right there."),
            @tr("Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case.", s)][Math.mod(v, 3)]
         : k == ConfirmKind.delete-course
-        ? [@tr("Its class times, quizzes and exams go with it. You can still undo right after."),
+        ? [@tr("Its class times, quizzes, exams and checklist items go with it. You can still undo right after."),
            @tr("Breaking up with {}? No hard feelings, and undo is right there.", s),
            @tr("{} off the schedule, just like that? Wish it were this easy at the registrar.", s)][Math.mod(v, 3)]
         : k == ConfirmKind.load-sample

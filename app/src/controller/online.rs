@@ -41,13 +41,19 @@ impl Controller {
         };
         let course = self.link_course.get();
         dialog.set_open(false);
-        let changed = self.commit(|s| match s.current_mut().schedule.courses.get_mut(course) {
-            Some(c) => {
-                c.link = Some(link);
-                true
-            }
-            None => false,
-        });
+        let code = String::from(dialog.get_code());
+        // Its own message, so Undo there takes back the link and not the switch before it.
+        let changed = self.commit_with_toast(
+            |s| match s.current_mut().schedule.courses.get_mut(course) {
+                Some(c) => {
+                    c.link = Some(link);
+                    true
+                }
+                None => false,
+            },
+            ToastKind::Saved,
+            &code,
+        );
         if changed {
             self.play_effect(Effect::Save);
         }

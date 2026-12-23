@@ -141,10 +141,12 @@ Split into two releases, so each part can be tried on its own.
 - [x] Class card with two buttons and "More options", the same menu on right-click (classes, course list, events)
 - [x] Settings in foldable groups that remember what was left open
 
-### v0.7.1: plans, checklist and online links
-- [ ] Plans: dashed blocks for things other than classes (study, gym, work, outings), weekly or once, with templates; they count like classes
-- [ ] Checklist in the sidebar and on its own page: deadlines, assignments (also on the calendar), "before my next class", repeating items
-- [ ] Online class links (Blackboard, Moodle, Canvas, Teams, Zoom, Meet), per course or per class time
+### v0.7.1: plans, checklist and online classes
+- [x] Plans: hollow, dashed blocks for things other than classes (study, gym, work, outings), weekly or on chosen dates, with templates; they count like classes
+- [x] Weekend columns that appear only when there's a plan, behind a dashed line
+- [x] Overlapping classes and plans side by side
+- [x] Checklist in the side panel and on its own page: deadlines, assignments (also on the calendar), "before next class", every week; Done and Snooze on its reminders
+- [x] Online courses and classes (this week or every week) with links per course or per class time, and Join on the card, the Now card and the reminder
 
 Later: `.ics` import and export
 
@@ -157,7 +159,7 @@ Later: `.ics` import and export
 ## M9 — v0.9: Themes
 
 - [ ] Theme files and built-ins: Default (paper & ink), Mica, OLED Black, High Contrast, Retro Pixel (Konami code)
-- [ ] Windows accent color, title bar blended into the app, in-app theme editor
+- [ ] Windows accent color, the app's own title bar instead of Windows', in-app theme editor
 
 ## M10 — v1.0: Extras and release
 

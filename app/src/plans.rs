@@ -17,7 +17,7 @@ struct Template {
 
 /// In the order of their numbers in the UI: outing, study, gym, work.
 const TEMPLATES: [Template; 4] = [
-    Template { emoji: "🍔", color: CourseColor::Magenta, start: 17 * 60 + 30, end: 23 * 60, weekly: false },
+    Template { emoji: "🍔", color: CourseColor::Magenta, start: 18 * 60, end: 21 * 60, weekly: false },
     Template { emoji: "📚", color: CourseColor::Blue, start: 18 * 60, end: 19 * 60 + 30, weekly: true },
     Template { emoji: "🏋️", color: CourseColor::Red, start: 17 * 60, end: 18 * 60 + 30, weekly: true },
     Template { emoji: "💼", color: CourseColor::Violet, start: 16 * 60, end: 20 * 60, weekly: true },
@@ -232,11 +232,11 @@ mod tests {
         assert_eq!(d.pick(2), Some("🏋️"));
         assert_eq!((d.start, d.end, d.weekly), (t("17:00"), t("18:30"), true));
         d.pick(0);
-        assert_eq!((d.start, d.end, d.weekly), (t("17:30"), t("23:00"), false));
+        assert_eq!((d.start, d.end, d.weekly), (t("18:00"), t("21:00"), false));
         // Double-clicked on Friday at 20:00: the time and the day stay, the length is the outing's.
         let mut d = PlanDraft::new(Some(on(25)), Some(t("20:00")), &[10], now());
         d.pick(0);
-        assert_eq!((d.start, d.end), (t("20:00"), t("01:30")));
+        assert_eq!((d.start, d.end), (t("20:00"), t("23:00")));
         assert_eq!((d.dates.clone(), d.days[5]), (vec![on(25)], true));
         d.set_time(true, 23 * 60);
         d.set_weekly(true);

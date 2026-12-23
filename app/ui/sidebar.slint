@@ -261,14 +261,15 @@ export component NowCard inherits Rectangle {
             if Theme.rtl && root.st.join: VerticalLayout { alignment: center; JoinSmall { course: root.st.course; meeting: root.st.meeting; platform: root.st.platform; } }
             if Theme.rtl && root.live && !root.st.join: VerticalLayout { alignment: end; Mono { text: root.st.percent; color: Theme.muted; font-size: 11px; } }
             if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-            if Theme.rtl: VerticalLayout { alignment: end; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
+            // Beside "Join" there is no room, and the line above says it too.
+            if Theme.rtl && (root.live || !root.st.join): VerticalLayout { alignment: end; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
             Mono {
                 text: root.live ? root.st.minutes-left : root.st.start;
                 font-size: root.live ? 44px : 30px;
                 font-weight: 500;
                 letter-spacing: root.live ? -1.5px : -0.5px;
             }
-            if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
+            if !Theme.rtl && (root.live || !root.st.join): VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.live ? @tr("min left") : @tr("in {}", root.until); color: Theme.text-2; font-size: 12.5px; } }
             if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
             if !Theme.rtl && root.live && !root.st.join: VerticalLayout { alignment: end; padding-bottom: 6px; Mono { text: root.st.percent; color: Theme.muted; font-size: 11px; } }
             if !Theme.rtl && root.st.join: VerticalLayout { alignment: center; JoinSmall { course: root.st.course; meeting: root.st.meeting; platform: root.st.platform; } }

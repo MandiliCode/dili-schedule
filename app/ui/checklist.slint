@@ -578,16 +578,20 @@ export component SideChecklist inherits VerticalLayout {
         if !Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: Icons.plus; label: @tr("Add to the checklist"); clicked => { App.open-checklist(true); } } }
     }
     for i in App.todos-next: SideTodo { index: i; }
-    if App.todos-next.length == 0: Text {
-        height: 32px;
-        text: App.todos.length > 0
-            ? [@tr("All done. Show-off."), @tr("Everything's ticked. Nice!")][Math.mod(root.v, 2)]
-            : [@tr("Nothing here yet. Lucky you."), @tr("Nothing to do. Enjoy it.")][Math.mod(root.v, 2)];
-        color: Theme.muted;
-        font-size: 12.5px;
-        vertical-alignment: center;
-        overflow: elide;
-        horizontal-alignment: Theme.rtl ? right : left;
+    if App.todos-next.length == 0: HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        Text {
+            height: 32px;
+            text: App.todos.length > 0
+                ? [@tr("All done. Show-off."), @tr("Everything's ticked. Nice!")][Math.mod(root.v, 2)]
+                : [@tr("Nothing here yet. Lucky you."), @tr("Nothing to do. Enjoy it.")][Math.mod(root.v, 2)];
+            color: Theme.muted;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
     }
 }
 

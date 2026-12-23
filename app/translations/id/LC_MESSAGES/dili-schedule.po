@@ -680,8 +680,8 @@ msgstr "Satu semester penuh, sama semua mata kuliahnya? Kalau berubah pikiran, a
 msgid "Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case."
 msgstr "Dadah, {}? Mata kuliahnya ikut pergi. Tenang, masih bisa diurungkan setelahnya."
 
-msgid "Its class times, quizzes and exams go with it. You can still undo right after."
-msgstr "Jam kelas, kuis, dan ujiannya ikut terhapus. Kamu masih bisa mengurungkannya langsung setelah ini."
+msgid "Its class times, quizzes, exams and checklist items go with it. You can still undo right after."
+msgstr "Jadwal kelas, kuis, ujian, dan tugasnya ikut terhapus. Kamu masih bisa mengurungkannya setelah ini."
 
 msgid "Breaking up with {}? No hard feelings, and undo is right there."
 msgstr "Putus sama {}? Nggak dendam kok, tombol urungkan ada di situ."
@@ -1564,7 +1564,7 @@ msgid "Nothing on this day."
 msgstr "Tidak ada kelas hari ini."
 
 msgid "Add course"
-msgstr "Tambah mata kuliah"
+msgstr "Tambah matkul"
 
 msgid "Sun"
 msgstr "Min"

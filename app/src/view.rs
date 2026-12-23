@@ -433,6 +433,7 @@ pub fn blocks(agenda: Agenda, fmt: &Format, with_hidden: bool, shown: &Shown, to
             meeting: b.meeting as i32,
             column: column as i32,
             offset: days_between(today, date) as i32,
+            weekly: true,
             room: course.meetings[b.meeting].room.as_deref().unwrap_or("").into(),
             clash: clashing.contains(&(b.course, b.meeting, b.day)),
             hidden: course.is_hidden(),

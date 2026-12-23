@@ -690,8 +690,8 @@ msgstr "‏الفصل كامل بمواده؟ لو غيّرت رأيك، الت�
 msgid "Bye bye, {}? Its courses are leaving too. Undo is there right after, just in case."
 msgstr "‏مع السلامة يا {}؟ المواد بعد بتمشي معه. التراجع موجود بعدها، احتياط."
 
-msgid "Its class times, quizzes and exams go with it. You can still undo right after."
-msgstr "‏محاضراتها وكويزاتها واختباراتها بتروح معها. وتقدر تتراجع بعدها على طول."
+msgid "Its class times, quizzes, exams and checklist items go with it. You can still undo right after."
+msgstr "‏محاضراتها وكويزاتها واختباراتها ومهامها بتروح معها. وتقدر تتراجع بعدها على طول."
 
 msgid "Breaking up with {}? No hard feelings, and undo is right there."
 msgstr "‏بتنفصل عن {}؟ بدون زعل، وزر التراجع موجود."

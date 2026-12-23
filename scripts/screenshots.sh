@@ -54,6 +54,18 @@ shot calendar-arabic ar dark  sample "Tue 11:20" --calendar
 shot new-event       en light sample "Tue 11:20" --calendar --new-event
 shot next-week       en light sample "Tue 11:20" --week 1
 shot semester        ar light sample "Tue 11:20" --semester
+shot plans           en light sample "Tue 11:20" --extras
+shot plans-arabic    ar dark  sample "Tue 11:20" --extras
+shot new-plan        en light sample "Tue 11:20" --extras --new-plan
+shot edit-plan-ar    ar dark  sample "Tue 11:20" --extras --edit-plan 1
+shot checklist       en light sample "Tue 11:20" --extras --checklist
+shot checklist-ar    ar dark  sample "Tue 11:20" --extras --checklist
+shot join            en light sample "Thu 08:52" --extras
+shot join-arabic     ar light sample "Thu 08:52" --extras
+shot online-card     en light sample "Tue 11:20" --extras --open-course 1
+shot online-editor   ar dark  sample "Tue 11:20" --extras --edit-course 1
+shot plans-day       en light sample "Thu 11:20" --extras --day-view
+shot plans-calendar  ar light sample "Tue 11:20" --extras --calendar
 shot day-dark        en dark  sample "Tue 11:20" --day-view
 shot day-arabic      ar light sample "Mon 10:40" --day-view
 shot hidden-course   en light sample "Tue 11:20" --hide-course 6
