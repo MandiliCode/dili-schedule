@@ -471,11 +471,16 @@ component ClassBlock inherits Rectangle {
         // Flat: no outline, except a ring for the class happening now, while dragging, or on a clash.
         border-width: root.mode != 0 || root.live ? 2px : root.block.clash && !root.plan ? 1.5px : 0px;
         border-color: root.drag-clash ? Theme.danger : root.mode != 0 || root.live ? Theme.accent : Theme.danger;
-        drop-shadow-blur: root.mode != 0 ? 22px : root.live ? 20px : ta.has-hover || root.focused ? 12px : 0px;
+        // Always there, only its colour fades: a shadow that grows pushes the text about.
+        drop-shadow-blur: root.mode != 0 ? 22px : root.live ? 20px : 12px;
         drop-shadow-offset-y: root.mode != 0 ? 10px : root.live ? 8px : 4px;
         drop-shadow-color: root.mode != 0 || root.live || ta.has-hover || root.focused ? Theme.shadow : transparent;
         clip: true;
         animate background, drop-shadow-blur, drop-shadow-color { duration: Theme.medium; }
+
+        // Pins the corner of the picture the card is drawn as. Otherwise it follows whatever
+        // sticks out the most, and a wiggling emoji shifts the text by parts of a pixel.
+        Rectangle { background: root.paper; }
 
         if root.plan && root.mode == 0 && !root.live: DashedOutline {
             radius: card.border-radius;

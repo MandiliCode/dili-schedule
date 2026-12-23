@@ -105,6 +105,7 @@ export global Editor {
     callback set-row-online(int, bool);
     callback set-row-link(int, string);
     callback add-meeting();
+    callback step-units(int);   // the credit hours, one more or less (they can be Arabic digits)
     callback toggle-reminder(int /* minutes */);
     callback remove-meeting(int);
     callback save();
@@ -557,9 +558,6 @@ component OtherReminderChip inherits Rectangle {
 // Credit hours: − [3] +, and the number can still be typed.
 component HoursStepper inherits HorizontalLayout {
     spacing: 4px;
-    pure function value() -> int {
-        return Editor.units.is-float() ? round(Editor.units.to-float()) : 0;
-    }
     for k in 3: Rectangle {
         // In Arabic the + sits on the left (start of the reading line is on the right).
         property <int> kind: Theme.rtl ? 2 - k : k;   // 0 = −, 1 = the number, 2 = +
@@ -576,8 +574,7 @@ component HoursStepper inherits HorizontalLayout {
             enabled: parent.kind != 1;
             mouse-cursor: pointer;
             clicked => {
-                Editor.units = "" + clamp(root.value() + (parent.kind == 2 ? 1 : -1), 0, 30);
-                Editor.field-changed();
+                Editor.step-units(parent.kind == 2 ? 1 : -1);
             }
         }
         if kind == 1: TextInput {

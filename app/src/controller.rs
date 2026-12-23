@@ -818,6 +818,15 @@ impl Controller {
             });
             c.check_draft();
         });
+        on!(editor.on_step_units, |c, by| {
+            let fmt = c.format();
+            c.with_ui(|ui| {
+                let e = ui.global::<Editor>();
+                let hours = i64::from(crate::editor::course_hours(&e.get_units()));
+                e.set_units(fmt.number((hours + i64::from(by)).clamp(0, 30)).into());
+            });
+            c.check_draft();
+        });
         on!(editor.on_toggle_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, None));
         on!(picker.on_add_reminder, |c, minutes| c.set_reminder_chip(minutes.clamp(1, 1440) as u16, Some(true)));
         on!(picker.on_changed_time, |c, row, which, minutes| {
@@ -1892,6 +1901,10 @@ impl Controller {
         let class_moment = self.class_moment(schedule, &now);
         let moments_on = st.settings.class_moments && motion;
         drop(st);
+        self.with_ui(|ui| ui.global::<App>().set_reminders_paused(paused));
+        if self.ui.upgrade().is_some_and(|ui| ui.global::<App>().get_settings_open()) {
+            self.refresh_start_with_windows();
+        }
         self.refresh_tray(&status, &code, paused);
         self.refresh_todos();
         self.check_reminders(&now);
