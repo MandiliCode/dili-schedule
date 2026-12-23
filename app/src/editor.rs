@@ -116,20 +116,27 @@ pub struct DraftFields {
 pub struct Draft {
     /// The course being edited, or `None` for a new one.
     pub index: Option<usize>,
-    /// The original name, so other languages' names are kept when one is edited.
-    pub original_name: Option<LocalizedText>,
+    /// That course as it was. It's found again by this when saving, wherever it is by then; and
+    /// its names in other languages are kept when one is edited.
+    pub original: Option<Course>,
     pub meetings: Vec<DraftMeeting>,
 }
 
 impl Draft {
+    /// Where the course being edited is now; `None` for a new one, or when it's gone.
+    pub fn place(&self, schedule: &Schedule) -> Option<usize> {
+        let same = |c: &Course| Some(c) == self.original.as_ref();
+        self.index.filter(|i| schedule.courses.get(*i).is_some_and(same)).or(schedule.courses.iter().position(same))
+    }
+
     pub fn new_course() -> Draft {
-        Draft { index: None, original_name: None, meetings: vec![DraftMeeting::default()] }
+        Draft { index: None, original: None, meetings: vec![DraftMeeting::default()] }
     }
 
     pub fn edit_course(index: usize, course: &Course, fmt: &Format) -> (Draft, DraftFields) {
         let draft = Draft {
             index: Some(index),
-            original_name: Some(course.name.clone()),
+            original: Some(course.clone()),
             meetings: course.meetings.iter().map(|m| DraftMeeting::from_meeting(m, fmt)).collect(),
         };
         let fields = DraftFields {
@@ -179,7 +186,7 @@ impl Draft {
         };
         let others: Vec<(&str, &str)> =
             f.other_names.iter().filter(|(l, _)| l != lang).map(|(l, n)| (l.as_str(), n.as_str())).collect();
-        let name = LocalizedText::with_names(self.original_name.as_ref(), lang, f.name.trim(), &others);
+        let name = LocalizedText::with_names(self.original.as_ref().map(|c| &c.name), lang, f.name.trim(), &others);
         let reminders = match f.reminder_mode {
             1 => Some(parse_minutes(&f.reminder_custom).ok_or(EditorProblem::BadReminders)?),
             2 => Some(Vec::new()),

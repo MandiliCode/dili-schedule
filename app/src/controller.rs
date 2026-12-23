@@ -360,7 +360,7 @@ impl Controller {
         on!(app.on_set_week_preset, |c, i| {
             if let Some(week) = view::WEEK_PRESETS.get(i as usize) {
                 c.commit(|s| {
-                    s.current_mut().schedule.week = week.to_vec();
+                    s.current_mut().schedule.change_week(week.to_vec());
                     true
                 });
             }
@@ -829,7 +829,7 @@ impl Controller {
         });
         on!(editor.on_cancel, |c| c.close_editor());
         on!(editor.on_delete, |c| {
-            let index = c.draft.borrow().as_ref().and_then(|d| d.index);
+            let index = c.draft.borrow().as_ref().and_then(|d| d.place(c.state.borrow().schedule()));
             c.close_editor();
             if let Some(i) = index {
                 c.delete_course(i);
@@ -922,21 +922,9 @@ impl Controller {
     fn delete_course(&self, index: usize) {
         let code = self.state.borrow().schedule().courses.get(index).map(|c| c.code.clone()).unwrap_or_default();
         let deleted = self.commit_with_toast(
-            |s| {
-                let schedule = &mut s.current_mut().schedule;
-                if index >= schedule.courses.len() {
-                    return false;
-                }
-                let gone = schedule.courses.remove(index);
-                // Its quizzes and exams go with it, and what's about it on the checklist (Undo
-                // brings everything back). Unless another semester has it too.
-                schedule.events.retain(|e| e.course.as_ref() != Some(&gone.code));
-                let elsewhere = s.semesters.iter().any(|s| s.schedule.courses.iter().any(|c| c.code == gone.code));
-                if !elsewhere {
-                    s.todos.retain(|t| t.course.as_ref() != Some(&gone.code));
-                }
-                true
-            },
+            // Its quizzes and exams go with it, and what's about it on the checklist (Undo brings
+            // everything back).
+            |s| s.remove_course(index),
             ToastKind::Deleted,
             &code,
         );
@@ -1449,7 +1437,7 @@ impl Controller {
             let st = self.state.borrow();
             let draft = self.draft.borrow();
             let Some(draft) = draft.as_ref() else { return };
-            draft.build(&fields, lang, &st.schedule().week).map(|course| (draft.index, course))
+            draft.build(&fields, lang, &st.schedule().week).map(|course| (draft.place(st.schedule()), course))
         };
         match result {
             Err(problem) => self.with_ui(|ui| {
@@ -1480,33 +1468,10 @@ impl Controller {
                 let mut saved_at = 0;
                 let changed = self.commit_with_toast(
                     |s| {
-                        let schedule = &mut s.current_mut().schedule;
+                        saved_at = index.unwrap_or(s.current().schedule.courses.len());
                         match index {
-                            // Editing keeps the course hidden if it was.
-                            Some(i) if i < schedule.courses.len() => {
-                                // A new code keeps this week's cancelled classes.
-                                let old_code = schedule.courses[i].code.clone();
-                                let weekly = schedule.cancelled.iter_mut().chain(&mut schedule.switched);
-                                for c in weekly.filter(|c| c.code == old_code) {
-                                    c.code = course.code.clone();
-                                }
-                                // …and its quizzes and exams.
-                                for e in schedule.events.iter_mut().filter(|e| e.course.as_ref() == Some(&old_code)) {
-                                    e.course = Some(course.code.clone());
-                                }
-                                // …and what's about it on the checklist.
-                                for t in s.todos.iter_mut().filter(|t| t.course.as_ref() == Some(&old_code)) {
-                                    t.course = Some(course.code.clone());
-                                }
-                                let schedule = &mut s.current_mut().schedule;
-                                let hidden = schedule.courses[i].hidden.take();
-                                schedule.courses[i] = dili_core::Course { hidden, ..course };
-                                saved_at = i;
-                            }
-                            _ => {
-                                schedule.courses.push(course);
-                                saved_at = schedule.courses.len() - 1;
-                            }
+                            Some(i) => s.replace_course(i, course),
+                            None => s.current_mut().schedule.courses.push(course),
                         }
                         true
                     },
