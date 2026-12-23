@@ -308,7 +308,10 @@ export component ChecklistSide inherits VerticalLayout {
     property <bool> timed: dated || TodoEditor.when == 4;
     property <string> next-day: Words.day-name(TodoEditor.next-offset, TodoEditor.next-weekday, TodoEditor.next-date);
 
+    // Out of reach of Tab while something is open on top.
+    property <bool> reachable: !App.covered && !App.settings-open;
     keys := FocusScope {
+        enabled: root.reachable;
         key-pressed(e) => {
             if e.text == Key.Escape {
                 // Leaves the text box first; on the page itself, Esc works as everywhere.
@@ -344,6 +347,7 @@ export component ChecklistSide inherits VerticalLayout {
                     Field {
                         label: @tr("What do you need to do?");
                         box := TextField {
+                            enabled: root.reachable;
                             text <=> TodoEditor.text;
                             placeholder: @tr("e.g. Bring the lab coat");
                             invalid: TodoEditor.problem == TodoProblem.no-text;

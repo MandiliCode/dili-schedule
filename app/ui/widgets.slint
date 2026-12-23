@@ -374,6 +374,7 @@ export component TextField inherits Rectangle {
     in property <bool> invalid;
     in property <bool> mono;      // times
     in property <TextHorizontalAlignment> align: Theme.rtl ? right : left;
+    in property <bool> enabled: true;
     out property <bool> has-focus: input.has-focus;
     // Takes the keyboard focus whenever this turns true (e.g. bind it to "dialog is open").
     in property <bool> autofocus;
@@ -422,6 +423,7 @@ export component TextField inherits Rectangle {
     }
 
     input := TextInput {
+        enabled: root.enabled;
         x: 12px;
         width: parent.width - 24px;
         height: parent.height;

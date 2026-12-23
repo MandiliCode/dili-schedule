@@ -36,6 +36,9 @@ impl Controller {
     pub(super) fn save_link(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let dialog = ui.global::<LinkDialog>();
+        if !dialog.get_open() {
+            return;
+        }
         let Some(link) = dili_core::clean_link(&dialog.get_link()) else {
             return dialog.set_bad(true);
         };

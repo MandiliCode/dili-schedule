@@ -299,6 +299,11 @@ export component TimePickerView inherits Rectangle {
                     TimePicker.open = false;
                     return accept;
                 }
+                // Finishes typing a number, but stays here.
+                if event.text == Key.Tab || event.text == Key.Backtab {
+                    keys.focus();
+                    return accept;
+                }
                 reject
             }
             lay := VerticalLayout {

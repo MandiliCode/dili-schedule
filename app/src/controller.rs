@@ -1165,6 +1165,10 @@ impl Controller {
     fn confirm_name_dialog(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let dialog = ui.global::<NameDialog>();
+        // Closing already: the second click of a double-click.
+        if !dialog.get_open() {
+            return;
+        }
         let typed = dialog.get_name().trim().to_owned();
         let (starts, ends) = self.semester_dates.get();
         // Dates answer the tip about them, too.

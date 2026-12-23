@@ -408,7 +408,8 @@ export global App {
     in property <int> effects-volume: 70;    // their volume, 0–100
     in property <bool> class-moments;        // notes when a class starts or ends
     in property <int> snooze-minutes;
-    in property <bool> reminders-paused;     // paused for today (from the tray)
+    in-out property <bool> covered;         // a window, picker, question or menu is open on top
+    in property <bool> reminders-paused;     // paused for today (here or from the tray)
     in property <bool> notifications-blocked;
     in property <bool> on-windows;
     in property <bool> close-to-tray;

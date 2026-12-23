@@ -32,6 +32,8 @@ export component Notice inherits Rectangle {
 export component Dialog inherits Rectangle {
     in property <bool> open;
     in property <length> dialog-width: 560px;
+    // Tab does nothing in it: there's no text box to go to, and maybe one in the window below.
+    in property <bool> no-tab;
     // Placed as if it were at least this tall, so its top stays put while its contents change.
     in property <length> steady-height;
     callback dismissed();
@@ -83,12 +85,17 @@ export component Dialog inherits Rectangle {
                     root.save-key();
                     return accept;
                 }
+                if root.no-tab && (event.text == Key.Tab || event.text == Key.Backtab) {
+                    return accept;
+                }
                 reject
             }
             inner := VerticalLayout {
                 @children
             }
         }
+        // While it closes, its buttons are done: a second click must not do it again.
+        TouchArea { enabled: !root.open; }
     }
 }
 
@@ -190,6 +197,10 @@ export component FloatingCard inherits Rectangle {
             key-pressed(event) => {
                 if event.text == Key.Escape || event.text == Key.Return {
                     root.close();
+                    return accept;
+                }
+                // Not to the window below.
+                if event.text == Key.Tab || event.text == Key.Backtab {
                     return accept;
                 }
                 reject

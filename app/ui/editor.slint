@@ -159,6 +159,10 @@ export global Confirm {
         open = true;
     }
     public function yes() {
+        // Answered already: the second click of a double-click.
+        if !open {
+            return;
+        }
         open = false;
         if kind == ConfirmKind.delete-semester {
             App.delete-semester(index);
@@ -182,6 +186,9 @@ export global Confirm {
     }
     // The third choice of "Save your changes?": close the editor without saving.
     public function discard() {
+        if !open {
+            return;
+        }
         open = false;
         Editor.cancel();
     }
@@ -203,6 +210,9 @@ export global HideDialog {
         open = true;
     }
     public function confirm() {
+        if !open {
+            return;
+        }
         App.hide-course(course, choice == 0 ? "finished" : choice == 1 ? "dropped" : choice == 2 ? "break" : choice == 3 ? custom : "");
         open = false;
     }
@@ -1103,6 +1113,12 @@ export component HideDialogView inherits Dialog {
     open: HideDialog.open;
     dialog-width: 460px;
     dismissed => { HideDialog.open = false; }
+    property <bool> is-open: HideDialog.open;
+    changed is-open => {
+        if is-open {
+            root.focus-keys();
+        }
+    }
 
     DialogHeader {
         title: @tr("Hide {} for now?", HideDialog.code);
@@ -1337,6 +1353,7 @@ export component EmojiPickerView inherits FloatingCard {
 // The "are you sure?" dialog.
 export component ConfirmDialogView inherits Dialog {
     open: Confirm.open;
+    no-tab: true;
     dialog-width: 440px;
     dismissed => { Confirm.open = false; }
     save-key => { Confirm.yes(); }

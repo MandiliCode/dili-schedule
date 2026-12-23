@@ -139,11 +139,16 @@ export component AppWindow inherits Window {
         running: root.tab-cooling;
         triggered => { root.tab-cooling = false; }
     }
+    // Something is open on top: a window, a picker, a question or a menu. The keyboard stays in
+    // it, instead of reaching what's behind (Tab would walk there, and Ctrl+Z undo).
+    property <bool> covered: dialog-open || Confirm.open || TimePicker.open || DatePicker.open || HueRing.open || EmojiPicker.open || ActionMenu.open;
+    changed covered => { App.covered = covered; }
     keys := FocusScope {
+        enabled: !root.covered;
         init => { self.focus(); }
         key-pressed(event) => {
-            // The language card can't be skipped.
-            if App.language-moment {
+            // The language card can't be skipped, and what's open on top comes first.
+            if App.language-moment || root.covered {
                 return accept;
             }
             if event.modifiers.control && (event.text == "z" || event.text == "Z") {

@@ -451,5 +451,7 @@ export component CoursePopup inherits Rectangle {
                 if !Theme.rtl: MoreButton { primary: !root.can-join; }
             }
         }
+        // While it closes, its buttons are done.
+        TouchArea { enabled: !root.open; }
     }
 }

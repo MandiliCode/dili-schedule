@@ -162,7 +162,8 @@ export component ActionMenuView inherits Rectangle {
             : Icons.trash;
     }
     function run(id: int) {
-        if id == 1 && !ActionMenu.can-quiz {
+        // Closing already: this is the second click of a double-click.
+        if !ActionMenu.open || (id == 1 && !ActionMenu.can-quiz) {
             return;
         }
         let i = ActionMenu.index;
@@ -305,5 +306,6 @@ export component ActionMenuView inherits Rectangle {
                 clicked => { root.run(id); }
             }
         }
+        TouchArea { enabled: !ActionMenu.open; }
     }
 }
