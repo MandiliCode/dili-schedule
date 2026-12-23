@@ -80,11 +80,38 @@ impl Todo {
                 if self.is_ticked(now.date()) {
                     return self.ticked_for.map(|d| (d, *time));
                 }
-                (0..=14).map(|n| (days_after(now.date(), n), *time)).find(|&(date, time)| {
-                    days.contains(&weekday_of(date)) && moment((date, time)) > now && self.ticked_for != Some(date)
-                })
+                let ahead = (0..=14).map(|n| (days_after(now.date(), n), *time));
+                ahead.filter(|&d| moment(d) > now && !self.is_done_for(d.0)).find(|(d, _)| days.contains(&weekday_of(*d)))
             }
         }
+    }
+
+    /// The deadlines its reminders can be about now, ticked or not. A weekly one has several:
+    /// tomorrow's evening-before reminder doesn't wait until today's is over.
+    fn upcoming(&self, schedule: &Schedule, now: DateTime) -> Vec<Deadline> {
+        match &self.due {
+            Due::Weekly { days, time } => (0..=REMIND_AHEAD)
+                .map(|n| (days_after(now.date(), n), *time))
+                .filter(|&d| days.contains(&weekday_of(d.0)) && moment(d) > now)
+                .collect(),
+            _ => self.deadline(schedule, now).into_iter().collect(),
+        }
+    }
+
+    /// Ticked for that date. A weekly one is ticked for one of its days at a time, and that
+    /// settles the days before, too.
+    fn is_done_for(&self, date: Date) -> bool {
+        if self.is_weekly() { self.ticked_for.is_some_and(|d| date <= d) } else { self.ticked.is_some() }
+    }
+
+    /// The deadline a reminder's `key` is about, when it still has to be done.
+    pub fn find(&self, key: &str, schedule: &Schedule, now: DateTime) -> Option<Deadline> {
+        self.upcoming(schedule, now).into_iter().find(|&d| !self.is_done_for(d.0) && self.key(d) == key)
+    }
+
+    /// Ticks a weekly one for one of its days.
+    pub fn tick_for(&mut self, date: Date, today: Date) {
+        (self.ticked, self.ticked_for) = (Some(today), Some(date));
     }
 
     /// Ticks it, or unticks it. Returns whether it's ticked now.
@@ -109,23 +136,33 @@ impl Todo {
         self.reminders.as_deref().unwrap_or(if self.is_weekly() { &WEEKLY } else { &USUAL })
     }
 
-    /// Names it in the list of reminders already sent, like [`crate::Event::key`]. `None`
-    /// without a deadline.
-    pub fn key(&self, schedule: &Schedule, now: DateTime) -> Option<String> {
-        let (date, time) = self.deadline(schedule, now)?;
+    /// Names one of its deadlines in the list of reminders already sent, like [`crate::Event::key`].
+    pub fn key(&self, (date, time): Deadline) -> String {
         let clock = time.map(|t| t.to_string()).unwrap_or_default();
-        Some(format!("Todo {} {} {date} {clock}", self.course.as_deref().unwrap_or(""), self.text))
+        format!("Todo {} {} {date} {clock}", self.course.as_deref().unwrap_or(""), self.text)
     }
 
-    /// The keys of its reminders whose time has passed (see [`crate::Event::passed_keys`]).
-    pub fn passed_keys(&self, schedule: &Schedule, now: DateTime) -> Vec<String> {
-        let (Some((date, time)), Some(key)) = (self.deadline(schedule, now), self.key(schedule, now)) else {
-            return Vec::new();
-        };
-        let passed = self.leads().iter().filter(|lead| lead.moment_before(date, time).is_some_and(|m| m <= now));
+    /// The keys of everything it can remind about now.
+    pub fn keys(&self, schedule: &Schedule, now: DateTime) -> Vec<String> {
+        self.upcoming(schedule, now).into_iter().map(|d| self.key(d)).collect()
+    }
+
+    /// The keys of its reminders whose time has passed (see [`crate::Event::passed_keys`]),
+    /// about deadlines whose own key isn't `known`.
+    pub fn passed_keys(&self, schedule: &Schedule, now: DateTime, known: impl Fn(&str) -> bool) -> Vec<String> {
+        let new = self.upcoming(schedule, now).into_iter().filter(|&d| !known(&self.key(d)));
+        new.flat_map(|d| self.passed_for(d, now)).collect()
+    }
+
+    fn passed_for(&self, deadline: Deadline, now: DateTime) -> Vec<String> {
+        let key = self.key(deadline);
+        let passed = self.leads().iter().filter(|l| l.moment_before(deadline.0, deadline.1).is_some_and(|m| m <= now));
         passed.map(|lead| format!("{key} {lead}")).collect()
     }
 }
+
+/// How many days ahead a weekly thing can remind.
+const REMIND_AHEAD: i64 = 8;
 
 /// The first class of a course that starts after `since`.
 fn next_class(schedule: &Schedule, code: &str, since: DateTime) -> Option<Deadline> {
@@ -173,6 +210,8 @@ const LATE_ASSIGNMENTS: i64 = 14;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueTodo {
     pub todo: usize,
+    /// Which one of a weekly thing's days it's about.
+    pub deadline: Deadline,
     pub keys: Vec<String>,
 }
 
@@ -208,18 +247,23 @@ impl Semesters {
     }
 
     /// Things whose reminder time has come and that aren't done or late, skipping reminders
-    /// `sent` before. Several due for one thing give one announcement.
+    /// `sent` before. Several due for one deadline give one announcement, and of a weekly thing's
+    /// days only the next one is announced while the others still have a reminder to come.
     pub fn due_todos(&self, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueTodo> {
         let schedule = &self.current().schedule;
-        let mut out = Vec::new();
+        let mut out: Vec<DueTodo> = Vec::new();
         for (todo, t) in self.todos.iter().enumerate() {
-            let ahead = t.deadline(schedule, now).is_some_and(|d| moment(d) > now);
-            if !ahead || t.is_ticked(now.date()) || (!t.is_weekly() && t.ticked.is_some()) {
-                continue;
-            }
-            let keys = t.passed_keys(schedule, now);
-            if keys.iter().any(|k| !sent(k)) {
-                out.push(DueTodo { todo, keys });
+            let ahead = t.upcoming(schedule, now).into_iter().filter(|&d| moment(d) > now && !t.is_done_for(d.0));
+            for deadline in ahead {
+                let keys = t.passed_for(deadline, now);
+                if keys.iter().all(|k| sent(k)) {
+                    continue;
+                }
+                let more = t.leads().iter().any(|l| l.moment_before(deadline.0, deadline.1).is_some_and(|m| m > now));
+                match out.last_mut() {
+                    Some(next) if next.todo == todo && more => next.keys.extend(keys),
+                    _ => out.push(DueTodo { todo, deadline, keys }),
+                }
             }
         }
         out
@@ -439,5 +483,82 @@ mod tests {
         let text = toml::to_string(&s).unwrap();
         assert!(text.contains("due = \"before-class\""), "{text}");
         assert_eq!(toml::from_str::<Semesters>(&text).unwrap(), s);
+    }
+
+    fn weekly(text: &str, days: Vec<Weekday>, time: Option<&str>) -> Todo {
+        todo(text, Due::Weekly { days, time: time.map(t) })
+    }
+
+    /// Checks every 20 minutes, as the app does more often, and gives (when, about which day).
+    fn reminders(s: &Semesters, from: DateTime, hours: i64, sent: &mut Vec<String>) -> Vec<(DateTime, Date)> {
+        let mut out = Vec::new();
+        for n in 0..hours * 3 {
+            let now = from.checked_add(Span::new().minutes(20 * n)).unwrap();
+            for due in s.due_todos(now, |k| sent.iter().any(|x| x == k)) {
+                sent.extend(due.keys);
+                out.push((now, due.deadline.0));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn weekly_things_remind_every_evening_before() {
+        // Two days in a row: both at 8 PM the evening before, not at midnight.
+        let mut s = semesters(vec![weekly("Coat", vec![Sun, Mon], None)]);
+        let from = at(12, "12:00");
+        let sunday_and_monday = [(at(12, "20:00"), date(13)), (at(13, "20:00"), date(14))];
+        assert_eq!(reminders(&s, from, 72, &mut Vec::new()), sunday_and_monday);
+        // Every day, with a time.
+        s.todos[0] = weekly("Water", Weekday::ALL.to_vec(), Some("08:00"));
+        let every = reminders(&s, from, 72, &mut Vec::new());
+        assert_eq!(every, [13, 14, 15].map(|d| (at(d - 1, "20:00"), date(d))));
+        // More reminders for each day: one a day says enough.
+        s.todos[0].reminders = Some(vec![EventLead::Days(3), EventLead::Days(1)]);
+        assert_eq!(reminders(&s, from, 72, &mut Vec::new()).len(), 4);
+        // The PC was off since Saturday noon: on Sunday evening both are announced.
+        let mut s = semesters(vec![weekly("Coat", vec![Sun, Mon], None)]);
+        let late = reminders(&s, at(13, "20:20"), 24, &mut Vec::new());
+        assert_eq!(late, [(at(13, "20:20"), date(13)), (at(13, "20:20"), date(14))]);
+        // A tick only silences the day it's for.
+        let schedule = s.current().schedule.clone();
+        s.todos[0].toggle(&schedule, at(13, "10:00"));
+        assert_eq!(reminders(&s, at(13, "10:20"), 24, &mut Vec::new()), [(at(13, "20:00"), date(14))]);
+        s.todos[0].tick_for(date(14), date(13));
+        assert!(reminders(&s, at(13, "10:20"), 60, &mut Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn a_reminder_finds_its_line_again() {
+        let mut s = semesters(vec![weekly("Coat", vec![Sun], None), todo("Report", Due::Date { date: date(22), time: None })]);
+        let schedule = s.current().schedule.clone();
+        // Ticked last week, reminded and snoozed this week.
+        s.todos[0].toggle(&schedule, at(12, "10:00"));
+        let now = at(19, "20:00");
+        let due = s.due_todos(now, |_| false);
+        assert_eq!(due.iter().map(|d| (d.todo, d.deadline.0)).collect::<Vec<_>>(), [(0, date(20)), (1, date(22))]);
+        for d in &due {
+            let t = &s.todos[d.todo];
+            let key = t.key(d.deadline);
+            assert_eq!(t.find(&key, &schedule, at(19, "20:10")), Some(d.deadline));
+            assert!(t.keys(&schedule, at(19, "20:10")).contains(&key));
+            assert!(d.keys.iter().all(|k| k.starts_with(&key)));
+        }
+        // Done in the meantime: nothing to come back for.
+        let keys: Vec<String> = due.iter().map(|d| s.todos[d.todo].key(d.deadline)).collect();
+        for (i, key) in keys.iter().enumerate() {
+            s.todos[i].toggle(&schedule, at(19, "20:05"));
+            assert_eq!(s.todos[i].find(key, &schedule, at(19, "20:10")), None);
+        }
+    }
+
+    #[test]
+    fn something_new_doesnt_announce_itself() {
+        let schedule = semesters(Vec::new()).current().schedule.clone();
+        let t = weekly("Coat", vec![Sun, Mon], None);
+        // Added on Sunday at 9 PM: both evenings before have passed.
+        assert_eq!(t.passed_keys(&schedule, at(13, "21:00"), |_| false).len(), 2);
+        let known = t.keys(&schedule, at(13, "21:00"));
+        assert!(t.passed_keys(&schedule, at(13, "21:00"), |k| known.iter().any(|x| x == k)).is_empty());
     }
 }

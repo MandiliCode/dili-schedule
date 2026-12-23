@@ -1,6 +1,6 @@
 //! The checklist: its lines on screen, the panel to add or change one, ticking, and reminders.
 
-use dili_core::{Entry, Group, Source, Todo};
+use dili_core::{Deadline, Entry, Group, Source, Todo};
 
 use super::*;
 use crate::todos::Line;
@@ -258,7 +258,7 @@ impl Controller {
                 c.after_tick();
             }
         });
-        self.tick_source(entry.source);
+        self.tick_source(entry.source, None);
         if entry.ticked {
             self.last_tick.set(false);
         } else if is_for_today(&entry) {
@@ -281,7 +281,8 @@ impl Controller {
         }
     }
 
-    fn tick_source(&self, source: Source) {
+    /// `day`: which of a weekly line's days it's done for, when a notification was about that one.
+    fn tick_source(&self, source: Source, day: Option<jiff::civil::Date>) {
         let now = self.moment_now();
         let mut ticked = false;
         let before = Line::at(source, &self.state.borrow().semesters);
@@ -290,7 +291,13 @@ impl Controller {
                 Source::Todo(i) => {
                     let schedule = s.current().schedule.clone();
                     let Some(todo) = s.todos.get_mut(i) else { return false };
-                    ticked = todo.toggle(&schedule, now);
+                    match day.filter(|_| todo.is_weekly()) {
+                        Some(day) => {
+                            todo.tick_for(day, now.date());
+                            ticked = true;
+                        }
+                        None => ticked = todo.toggle(&schedule, now),
+                    }
                 }
                 Source::Assignment(i) => {
                     let Some(event) = s.current_mut().schedule.events.get_mut(i) else { return false };
@@ -312,21 +319,21 @@ impl Controller {
         }
     }
 
-    /// "Done" on a notification: `key` names the line (see [`Todo::key`] and `Event::key`).
+    /// "Done" on a notification: `key` names the line (see [`Todo::key`] and `Event::key`). Two
+    /// lines can be exactly alike: it's the first one that isn't done. Already ticked, or gone:
+    /// nothing happens.
     pub(super) fn done_from_notification(&self, key: &str) {
         let now = self.moment_now();
-        let source = {
+        let found = {
             let st = self.state.borrow();
             let schedule = st.schedule();
-            let todo = st.semesters.todos.iter().position(|t| t.key(schedule, now).as_deref() == Some(key));
-            let event = schedule.events.iter().position(|e| e.key() == key);
-            todo.map(Source::Todo).or(event.map(Source::Assignment))
+            let mut todos = st.semesters.todos.iter().enumerate();
+            let todo = todos.find_map(|(i, t)| t.find(key, schedule, now).map(|(day, _)| (Source::Todo(i), Some(day))));
+            let event = || schedule.events.iter().position(|e| e.key() == key && e.done.is_none());
+            todo.or_else(|| event().map(|i| (Source::Assignment(i), None)))
         };
-        // Already ticked (or gone): leave it so.
-        let open =
-            |s: &Source| self.state.borrow().semesters.checklist(now).iter().any(|e| e.source == *s && !e.ticked);
-        if let Some(source) = source.filter(open) {
-            self.tick_source(source);
+        if let Some((source, day)) = found {
+            self.tick_source(source, day);
         }
     }
 
@@ -426,16 +433,13 @@ impl Controller {
         }
     }
 
-    pub(super) fn send_todo_reminder(&self, todo: &Todo) {
+    /// `date` and `time`: the deadline it's about (a weekly line has several).
+    pub(super) fn send_todo_reminder(&self, todo: &Todo, (date, time): Deadline) {
         let Some(ui) = self.ui.upgrade() else { return };
         let fmt = self.format();
         let now = self.moment_now();
-        let (deadline, key, r) = {
-            let st = self.state.borrow();
-            let schedule = st.schedule();
-            (todo.deadline(schedule, now), todo.key(schedule, now), st.settings.reminders.clone())
-        };
-        let (Some((date, time)), Some(key)) = (deadline, key) else { return };
+        let key = todo.key((date, time));
+        let r = self.state.borrow().settings.reminders.clone();
         let messages = ui.global::<Messages>();
         let days = days_between(now.date(), date) as i32;
         let variant = self.phrases.borrow_mut().next("reminder-todo");
@@ -456,7 +460,7 @@ impl Controller {
             actions.push(Action { label: String::new(), argument: None });
         }
         let toast = Toast {
-            tag: key.chars().take(60).collect(),
+            tag: toast_tag(&key),
             title: messages.invoke_todo_title(todo.text.as_str().into(), days, variant).into(),
             body: body.join("  ·  "),
             launch: "open-checklist".into(),

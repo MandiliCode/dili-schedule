@@ -510,7 +510,8 @@ mod tests {
         assert!(loaded.unusable && store.save_semesters(&loaded.value).is_err());
         assert_eq!(fs::read_to_string(store.schedule_path()).unwrap(), "week = [oops");
         // Repaired by hand and reloaded, it saves again.
-        fs::write(store.schedule_path(), "version = 2\nactive = 0\n").unwrap();
+        let repaired = "version = 2\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n";
+        fs::write(store.schedule_path(), repaired).unwrap();
         let loaded = store.load_semesters();
         assert!(!loaded.unusable);
         store.save_semesters(&loaded.value).unwrap();
@@ -521,7 +522,7 @@ mod tests {
     fn a_newer_file_says_so_and_version_2_does_not() {
         let store = temp_store("versions");
         fs::create_dir_all(store.dir()).unwrap();
-        let file = |version: u32| format!("version = {version}\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\n");
+        let file = |version: u32| format!("version = {version}\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n");
         for (version, warns) in [(2, false), (SCHEDULE_VERSION, false), (SCHEDULE_VERSION + 1, true)] {
             fs::write(store.schedule_path(), file(version)).unwrap();
             let loaded = store.load_semesters();

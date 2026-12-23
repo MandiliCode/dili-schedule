@@ -324,8 +324,19 @@ impl Controller {
         app.set_todos_next(slint::ModelRc::from(c.todos_next.clone()));
         ui.global::<Editor>().set_meetings(slint::ModelRc::from(c.draft_rows.clone()));
         ui.global::<Editor>().set_reminder_chips(slint::ModelRc::from(c.reminder_chips.clone()));
+        c.upgrade_sent_reminders();
         c.refresh_all();
         c
+    }
+
+    /// The reminders an older version sent were named otherwise.
+    fn upgrade_sent_reminders(&self) {
+        let mut st = self.state.borrow_mut();
+        let State { settings, semesters, .. } = &mut *st;
+        let events = semesters.semesters.iter().flat_map(|s| &s.schedule.events);
+        if dili_core::upgrade_sent(&mut settings.event_reminders_sent, events) {
+            let _ = st.save_settings();
+        }
     }
 
     /// Wires every UI action to a method.
@@ -875,10 +886,10 @@ impl Controller {
             .flat_map(|e| e.passed_keys(at))
             .collect();
         let schedule = &before.current().schedule;
-        let known: Vec<String> = before.todos.iter().filter_map(|t| t.key(schedule, at)).collect();
+        let known: Vec<String> = before.todos.iter().flat_map(|t| t.keys(schedule, at)).collect();
         let schedule = st.schedule();
-        let new = st.semesters.todos.iter().filter(|t| t.key(schedule, at).is_some_and(|k| !known.contains(&k)));
-        passed.extend(new.flat_map(|t| t.passed_keys(schedule, at)));
+        let is_known = |key: &str| known.iter().any(|k| k == key);
+        passed.extend(st.semesters.todos.iter().flat_map(|t| t.passed_keys(schedule, at, is_known)));
         if !passed.is_empty() {
             st.settings.event_reminders_sent.extend(passed);
             let _ = st.save_settings();
@@ -1997,22 +2008,26 @@ impl Controller {
             let due_todos = st.semesters.due_todos(at, sent);
             let mut engine = self.reminders.borrow_mut();
             let snoozed = engine.snoozed_events(at);
-            let find = |key: &String| schedule.events.iter().position(|e| e.key() == *key && e.moment() > at);
+            let ahead = |e: &dili_core::Event| e.done.is_none() && e.moment() > at;
+            let find = |key: &String| schedule.events.iter().position(|e| e.key() == *key && ahead(e));
             let mut events: Vec<usize> =
                 due_events.iter().map(|d| d.event).chain(snoozed.iter().filter_map(find)).collect();
             events.dedup();
             let snoozed = engine.snoozed_todos(at);
             let find = |key: &String| {
-                let is = |t: &dili_core::Todo| t.ticked.is_none() && t.key(schedule, at).as_ref() == Some(key);
-                st.semesters.todos.iter().position(is)
+                let mut todos = st.semesters.todos.iter();
+                todos.find_map(|t| t.find(key, schedule, at).map(|deadline| (t.clone(), deadline)))
             };
-            let mut todos: Vec<usize> =
-                due_todos.iter().map(|d| d.todo).chain(snoozed.iter().filter_map(find)).collect();
-            todos.dedup();
+            let due = |d: &dili_core::DueTodo| Some((st.semesters.todos.get(d.todo)?.clone(), d.deadline));
+            let mut todos: Vec<(dili_core::Todo, dili_core::Deadline)> = due_todos.iter().filter_map(due).collect();
+            for todo in snoozed.iter().filter_map(find) {
+                if !todos.contains(&todo) {
+                    todos.push(todo);
+                }
+            }
             let keys: Vec<String> =
                 due_events.into_iter().flat_map(|d| d.keys).chain(due_todos.into_iter().flat_map(|d| d.keys)).collect();
             let events: Vec<_> = events.iter().filter_map(|i| schedule.events.get(*i).cloned()).collect();
-            let todos: Vec<_> = todos.iter().filter_map(|i| st.semesters.todos.get(*i).cloned()).collect();
             (events, todos, keys)
         };
         if !keys.is_empty() {
@@ -2021,7 +2036,7 @@ impl Controller {
             let events = st.semesters.semesters.iter().flat_map(|s| &s.schedule.events);
             let mut ahead: Vec<String> = events.filter(|e| e.moment() > at).map(|e| e.key()).collect();
             let schedule = st.schedule();
-            ahead.extend(st.semesters.todos.iter().filter_map(|t| t.key(schedule, at)));
+            ahead.extend(st.semesters.todos.iter().flat_map(|t| t.keys(schedule, at)));
             let sent = &mut st.settings.event_reminders_sent;
             sent.extend(keys);
             sent.retain(|k| ahead.iter().any(|key| k.starts_with(key.as_str())));
@@ -2035,11 +2050,11 @@ impl Controller {
     }
 
     /// One notification each, or a single one when there are many (the app was closed for a while).
-    fn announce(&self, events: &[dili_core::Event], todos: &[dili_core::Todo], now: &Now) {
+    fn announce(&self, events: &[dili_core::Event], todos: &[(dili_core::Todo, dili_core::Deadline)], now: &Now) {
         let count = events.len() + todos.len();
         if count <= 2 {
             events.iter().for_each(|e| self.send_event_reminder(e, now));
-            todos.iter().for_each(|t| self.send_todo_reminder(t));
+            todos.iter().for_each(|(t, deadline)| self.send_todo_reminder(t, *deadline));
             return;
         }
         let Some(ui) = self.ui.upgrade() else { return };
@@ -2050,11 +2065,7 @@ impl Controller {
             events.iter().map(|e| format!("{} ({})", self.event_subject(e), day(e.date))).collect();
         let r = {
             let st = self.state.borrow();
-            let at = moment(now.date, now.time);
-            lines.extend(todos.iter().map(|t| match t.deadline(st.schedule(), at) {
-                Some((date, _)) => format!("{} ({})", t.text, day(date)),
-                None => t.text.clone(),
-            }));
+            lines.extend(todos.iter().map(|(t, (date, _))| format!("{} ({})", t.text, day(*date))));
             st.settings.reminders.clone()
         };
         let toast = Toast {
@@ -2113,7 +2124,7 @@ impl Controller {
             actions.push(Action { label: String::new(), argument: None });
         }
         let toast = Toast {
-            tag: key.chars().take(60).collect(),
+            tag: toast_tag(&key),
             title: title.into(),
             body: body.join("  ·  "),
             launch: "open".into(),
@@ -2611,7 +2622,8 @@ impl Controller {
             quiz
         };
         // It's there already: show that one instead of adding it twice.
-        let same = self.state.borrow().schedule().events.iter().position(|e| e.key() == quiz.key());
+        let is_it = |e: &dili_core::Event| (e.kind, e.date, e.time) == (quiz.kind, quiz.date, quiz.time) && e.course == quiz.course;
+        let same = self.state.borrow().schedule().events.iter().position(is_it);
         if let Some(i) = same {
             return self.edit_event(i);
         }
@@ -2988,7 +3000,7 @@ impl Controller {
             let open =
                 st.semesters.checklist(self.test_now()).into_iter().filter(|e| !e.ticked && e.deadline.is_some());
             let todo = open.filter(|e| e.group > dili_core::Group::Overdue).find_map(|e| match e.source {
-                dili_core::Source::Todo(i) => st.semesters.todos.get(i).cloned(),
+                dili_core::Source::Todo(i) => st.semesters.todos.get(i).cloned().zip(e.deadline),
                 dili_core::Source::Assignment(_) => None,
             });
             match what {
@@ -3005,8 +3017,8 @@ impl Controller {
                 _ => (None, None, todo),
             }
         };
-        if let Some(todo) = todo {
-            self.send_todo_reminder(&todo);
+        if let Some((todo, deadline)) = todo {
+            self.send_todo_reminder(&todo, deadline);
         } else if let (Some(about), Some(start)) = (about, start) {
             self.send_reminder(&Fire { about, date: now.date, start, minutes_to_start: 10 }, None);
         } else {
@@ -3184,6 +3196,15 @@ fn snoozed_class(argument: &str) -> Option<Subject> {
     let date = parts.next()?.parse().ok()?;
     let start = TimeOfDay::from_minutes(parts.next()?.parse().ok()?)?;
     Some(Subject::Class { code: parts.next()?.to_owned(), date, start })
+}
+
+/// What names a notification in Windows (at most 64 characters): one about the same thing
+/// replaces it, one about something else doesn't, however long their names are.
+fn toast_tag(key: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 /// "30 August – 31 December", or only the end that's set.

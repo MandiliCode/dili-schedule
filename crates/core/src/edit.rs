@@ -330,12 +330,12 @@ mod tests {
         let lab = Course { meetings: vec![meeting(&[Tue], "13:00", "14:50")], ..course() };
         let mut s = Semesters::single(Schedule { courses: vec![lecture, lab], ..Default::default() });
         s.current_mut().schedule.events = toml::from_str::<Schedule>(
-            "[[events]]\nkind = \"midterm\"\ncourse = \"CS 1\"\ndate = \"2026-12-24\"\n",
+            "week = [\"Sun\"]\n[[events]]\nkind = \"midterm\"\ncourse = \"CS 1\"\ndate = \"2026-12-24\"\n",
         )
         .unwrap()
         .events;
         s.todos = toml::from_str::<Semesters>(
-            "active = 0\n[[semesters]]\nname = \"x\"\n[[todos]]\ntext = \"Coat\"\ncourse = \"CS 1\"\ndue = \"someday\"\n",
+            "active = 0\n[[semesters]]\nname = \"x\"\nweek = [\"Sun\"]\n[[todos]]\ntext = \"Coat\"\ncourse = \"CS 1\"\ndue = \"someday\"\n",
         )
         .unwrap()
         .todos;
@@ -397,7 +397,7 @@ mod tests {
         assert!(s.current().schedule.is_cancelled("CS 1", Wed, t("16:00"), "2026-12-27"));
         // Dragged, too.
         let schedule = &mut s.current_mut().schedule;
-        assert!(schedule.move_class(0, 1, Wed, Thu, t("12:00"), t("12:50")));
+        assert!(schedule.move_class(0, 0, Wed, Thu, t("12:00"), t("12:50")));
         assert!(schedule.is_cancelled("CS 1", Thu, t("12:00"), "2026-12-27"));
     }
 

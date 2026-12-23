@@ -97,6 +97,14 @@ impl Event {
     /// moves, so a new date reminds again.
     pub fn key(&self) -> String {
         let time = self.time.map(|t| t.to_string()).unwrap_or_default();
+        let (course, title) = (self.course.as_deref().unwrap_or(""), self.title.as_deref().unwrap_or(""));
+        format!("Event {} {time} {:?} {course}|{title}", self.date, self.kind)
+    }
+
+    /// The key it had until v0.7.0. It left out the name of an event with a course, so two
+    /// assignments due at the same time were one.
+    fn old_key(&self) -> String {
+        let time = self.time.map(|t| t.to_string()).unwrap_or_default();
         let name = self.course.as_deref().or(self.title.as_deref()).unwrap_or("");
         format!("{:?} {name} {} {time}", self.kind, self.date)
     }
@@ -213,6 +221,28 @@ pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> boo
     out
 }
 
+/// Renames the reminders an older version sent to the keys of today, so an update doesn't
+/// send them again. Returns whether there were any.
+pub fn upgrade_sent<'a>(sent: &mut Vec<String>, events: impl Iterator<Item = &'a Event> + Clone) -> bool {
+    let mut renamed = false;
+    let old = std::mem::take(sent);
+    for reminder in old {
+        let is_lead = |rest: &str| rest.strip_prefix(' ').is_some_and(|lead| lead.parse::<EventLead>().is_ok());
+        let new = events.clone().filter_map(|e| {
+            let lead = reminder.strip_prefix(&e.old_key()).filter(|rest| is_lead(rest))?;
+            Some(format!("{}{lead}", e.key()))
+        });
+        let before = sent.len();
+        sent.extend(new);
+        if sent.len() == before {
+            sent.push(reminder);
+        } else {
+            renamed = true;
+        }
+    }
+    renamed
+}
+
 impl Schedule {
     /// Keeps events in date order (a day's holiday first, then by time).
     pub fn sort_events(&mut self) {
@@ -305,5 +335,47 @@ mod tests {
         assert_eq!(s.next_exam(noon(16), 7), None);
         assert_eq!(s.next_exam(noon(17), 7), Some(2));
         assert_eq!(s.next_exam(date(2026, 12, 24).at(19, 0, 0, 0), 7), Some(0));
+    }
+
+    fn assignment(title: &str) -> Event {
+        Event { kind: EventKind::Assignment, title: Some(title.into()), ..exam(24, Some("23:59")) }
+    }
+
+    #[test]
+    fn assignments_due_together_are_told_apart() {
+        let s = with(vec![assignment("Assignment 3"), assignment("Lab report")]);
+        assert_ne!(s.events[0].key(), s.events[1].key());
+        let now = date(2026, 12, 23).at(20, 0, 0, 0);
+        let due = due_events(&s, now, |_| false);
+        assert_eq!(due.len(), 2);
+        // One of them announced: the other one still comes.
+        let left = due_events(&s, now, |k| due[0].keys.iter().any(|x| x == k));
+        assert_eq!(left, due[1..]);
+    }
+
+    #[test]
+    fn an_update_sends_nothing_twice() {
+        let mut own = assignment("Move the car");
+        (own.kind, own.course) = (EventKind::Custom, None);
+        let s = with(vec![assignment("Assignment 3"), assignment("Lab report"), own, exam(26, None)]);
+        let now = date(2026, 12, 23).at(20, 0, 0, 0);
+        // As v0.7.0 wrote them.
+        let passed = |e: &Event| -> Vec<String> {
+            let leads = e.leads().iter().filter(|l| l.moment(e).is_some_and(|m| m <= now));
+            leads.map(|l| format!("{} {l}", e.old_key())).collect()
+        };
+        let mut sent: Vec<String> = s.events.iter().flat_map(passed).collect();
+        sent.push("Todo CS 1 Report 2026-12-24  1d".into());
+        assert!(sent.contains(&"Assignment CS 1 2026-12-24 23:59 1d".to_owned()), "{sent:?}");
+        assert!(sent.contains(&"Midterm CS 1 2026-12-26  3d".to_owned()), "{sent:?}");
+        assert!(!due_events(&s, now, |k| sent.iter().any(|x| x == k)).is_empty());
+        assert!(upgrade_sent(&mut sent, s.events.iter()));
+        assert_eq!(due_events(&s, now, |k| sent.iter().any(|x| x == k)), []);
+        // The next reminder still comes, the rest stays, and a second time changes nothing.
+        assert_eq!(due_events(&s, date(2026, 12, 25).at(20, 0, 0, 0), |k| sent.iter().any(|x| x == k)).len(), 1);
+        assert!(sent.contains(&"Todo CS 1 Report 2026-12-24  1d".to_owned()));
+        let once = sent.clone();
+        assert!(!upgrade_sent(&mut sent, s.events.iter()));
+        assert_eq!(sent, once);
     }
 }
