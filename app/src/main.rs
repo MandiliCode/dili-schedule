@@ -155,6 +155,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let settings = store.load_settings();
     let semesters = store.load_semesters();
+    // Defaults instead of what the student had: say so, also when starting quietly in the tray.
+    let unusable = settings.unusable || semesters.unusable;
     let warning = [settings.warning, semesters.warning].into_iter().flatten().collect::<Vec<_>>().join("\n");
 
     let ui = AppWindow::new()?;
@@ -323,7 +325,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let (width, height) = options.size.unwrap_or((1280.0, 820.0));
     ui.window().set_size(slint::LogicalSize::new(width, height));
-    if !options.background || tray.is_none() {
+    if !options.background || tray.is_none() || unusable {
         ui.show()?;
         controller.after_show();
     }
