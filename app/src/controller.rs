@@ -494,6 +494,8 @@ impl Controller {
             c.report(dili_platform::set_start_with_windows(on).err());
             c.refresh_all();
         });
+        // It can be changed in Task Manager while the app is open.
+        on!(app.on_settings_opened, |c| c.refresh_start_with_windows());
 
         // Editing the schedule
         on!(app.on_new_course, |c| c.open_editor(None));
@@ -1685,6 +1687,10 @@ impl Controller {
         self.refresh_warning();
     }
 
+    fn refresh_start_with_windows(&self) {
+        self.with_ui(|ui| ui.global::<App>().set_start_with_windows(dili_platform::starts_with_windows()));
+    }
+
     fn refresh_schedule(&self) {
         let lang = self.language();
         let fmt = self.format();
@@ -2233,6 +2239,7 @@ impl Controller {
         let played = self.speaker.borrow_mut().play(&Play { sound, file, volume: r.volume, looping: alarm });
         match played {
             Ok(()) => {
+                self.with_ui(|ui| ui.global::<App>().set_can_play(true));
                 self.reminder_sounding.set(true);
                 if alarm {
                     self.alarm_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(600), || {

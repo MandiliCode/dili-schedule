@@ -4,6 +4,8 @@
 //! Every function has a do-nothing fallback on other systems, so the rest of
 //! the app (and its tests) build and run anywhere.
 
+#[cfg(any(windows, test))]
+mod autostart;
 mod toast_xml;
 #[cfg(windows)]
 mod win;
@@ -87,6 +89,14 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
     imp::set_start_with_windows(enabled)
 }
 
+/// After the app was moved, its startup entry still points to the old place: corrects it. It
+/// never switches anything on.
+pub fn repair_start_with_windows() -> Result<(), String> {
+    imp::repair_start_with_windows()
+}
+
+/// Whether Windows really starts this copy of the app: the entry is there, points to it, and
+/// isn't switched off in Task Manager.
 pub fn starts_with_windows() -> bool {
     imp::starts_with_windows()
 }

@@ -29,6 +29,10 @@ pub fn set_start_with_windows(_enabled: bool) -> Result<(), String> {
     Err("Starting with the system is only available on Windows".into())
 }
 
+pub fn repair_start_with_windows() -> Result<(), String> {
+    Ok(())
+}
+
 pub fn starts_with_windows() -> bool {
     false
 }

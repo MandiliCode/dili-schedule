@@ -153,6 +153,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("could not register the app with Windows: {e}");
     }
 
+    if instance.is_some()
+        && let Err(e) = dili_platform::repair_start_with_windows()
+    {
+        eprintln!("could not correct the startup entry: {e}");
+    }
+
     let settings = store.load_settings();
     let semesters = store.load_semesters();
     // Defaults instead of what the student had: say so, also when starting quietly in the tray.

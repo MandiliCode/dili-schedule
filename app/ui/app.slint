@@ -104,6 +104,13 @@ export component AppWindow inherits Window {
         }
     }
 
+    property <bool> in-settings: App.settings-open;
+    changed in-settings => {
+        if in-settings {
+            App.settings-opened();
+        }
+    }
+
     // Narrow windows fold the sidebar away; even narrower ones show the Day view.
     property <length> nav-w: 64px;
     property <length> side-w: App.sidebar-width;

@@ -6,7 +6,12 @@
 //! If the computer has no sound device, nothing plays and [`Speaker::available`] says so
 //! (reminders then fall back to Windows' own notification sound).
 
-use std::{f32::consts::TAU, fs::File, num::NonZero, time::Duration};
+use std::{
+    f32::consts::TAU,
+    fs::File,
+    num::NonZero,
+    time::{Duration, Instant},
+};
 
 use dili_storage::ReminderSound;
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source, buffer::SamplesBuffer};
@@ -436,11 +441,16 @@ pub struct Play<'a> {
     pub looping: bool,
 }
 
-/// The app's sound output. Opened on first use and kept open.
+/// After a failure, the little effects wait this long before looking for a device again.
+const LOOK_AGAIN: Duration = Duration::from_secs(10);
+
+/// The app's sound output. Opened on first use and kept open; without a device, the next sound
+/// looks for one again (speakers plugged in, a headset switched on).
 #[derive(Default)]
 pub struct Speaker {
     sink: Option<MixerDeviceSink>,
-    tried: bool,
+    /// When opening it failed last.
+    failed: Option<Instant>,
     /// Reminders, alarms and previews: one at a time.
     main: Option<Player>,
     /// Little effects (interaction sounds, the clash sound), mixed on top. A few can
@@ -450,19 +460,19 @@ pub struct Speaker {
 
 impl Speaker {
     fn sink(&mut self) -> Option<&MixerDeviceSink> {
-        if !self.tried {
-            self.tried = true;
+        if self.sink.is_none() {
             self.sink = DeviceSinkBuilder::open_default_sink().ok().map(|mut sink| {
                 sink.log_on_drop(false);
                 sink
             });
+            self.failed = self.sink.is_none().then(Instant::now);
         }
         self.sink.as_ref()
     }
 
-    /// True once opening the sound device has failed (until then it's assumed to work).
+    /// True while there's no sound device (until the first sound it's assumed there is one).
     pub fn unavailable(&self) -> bool {
-        self.tried && self.sink.is_none()
+        self.failed.is_some()
     }
 
     /// Plays a reminder, alarm or preview, replacing whatever was playing.
@@ -509,7 +519,9 @@ impl Speaker {
 
     /// Plays a short effect on top of anything else.
     pub fn effect(&mut self, samples: Vec<f32>, volume: u8) {
-        if volume == 0 || samples.is_empty() {
+        // Looking for a device takes a moment, and these come with every click.
+        let just_failed = self.failed.is_some_and(|at| at.elapsed() < LOOK_AGAIN);
+        if volume == 0 || samples.is_empty() || just_failed {
             return;
         }
         let Some(sink) = self.sink() else { return };

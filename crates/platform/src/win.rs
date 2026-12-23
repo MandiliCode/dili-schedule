@@ -22,12 +22,17 @@ use windows::{
     },
     core::{BOOL, HSTRING, IInspectable, Interface, PCWSTR, Ref},
 };
-use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+use winreg::{
+    RegKey,
+    enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE},
+};
 
-use crate::{APP_ID, OnActivated, Toast, toast_xml};
+use crate::{APP_ID, OnActivated, Toast, autostart, toast_xml};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Dili Schedule";
+/// Task Manager's own switch for the entry, under the same name (see [`autostart::switched_off`]).
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 /// Signalled by a second copy of the app to bring this one forward.
 const SHOW_EVENT: &str = r"Local\MandiliCode.DiliSchedule.Show";
 /// Held while the app runs, so the installer can ask to close it first (Inno Setup's AppMutex).
@@ -130,20 +135,59 @@ pub fn animations_enabled() -> bool {
 }
 
 pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
-    let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(err)?;
-    if enabled {
-        let exe = std::env::current_exe().map_err(err)?;
-        key.set_value(RUN_VALUE, &format!("\"{}\" --background", exe.display())).map_err(err)
-    } else {
-        match key.delete_value(RUN_VALUE) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            other => other.map_err(err),
-        }
+    let user = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = user.create_subkey(RUN_KEY).map_err(err)?;
+    if !enabled {
+        return delete_run_value(&key);
+    }
+    write_run_entry(&key)?;
+    // On means on: Task Manager's "off" goes. Without a value there, the entry counts.
+    match user.open_subkey_with_flags(APPROVED_KEY, KEY_READ | KEY_WRITE) {
+        Ok(approved) => delete_run_value(&approved),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(err(e)),
     }
 }
 
+fn write_run_entry(key: &RegKey) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(err)?;
+    key.set_value(RUN_VALUE, &format!("\"{}\" --background", exe.display())).map_err(err)
+}
+
+fn delete_run_value(key: &RegKey) -> Result<(), String> {
+    match key.delete_value(RUN_VALUE) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other.map_err(err),
+    }
+}
+
+/// The program Windows starts, if there's an entry.
+fn run_entry() -> Option<String> {
+    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(RUN_KEY).ok()?;
+    let command = key.get_value::<String, _>(RUN_VALUE).ok()?;
+    Some(autostart::program(&command).to_owned())
+}
+
+fn is_this_app(program: &str) -> bool {
+    std::env::current_exe().is_ok_and(|exe| autostart::same_path(program, &exe.display().to_string()))
+}
+
 pub fn starts_with_windows() -> bool {
-    RegKey::predef(HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|key| key.get_value::<String, _>(RUN_VALUE)).is_ok()
+    let switched_off = || {
+        let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(APPROVED_KEY).ok()?;
+        Some(autostart::switched_off(&key.get_raw_value(RUN_VALUE).ok()?.bytes))
+    };
+    run_entry().is_some_and(|program| is_this_app(&program)) && !switched_off().unwrap_or(false)
+}
+
+pub fn repair_start_with_windows() -> Result<(), String> {
+    // Another copy that's still there (installed, beside a portable one) keeps its entry.
+    let moved = run_entry().is_some_and(|program| !is_this_app(&program) && !Path::new(&program).exists());
+    if !moved {
+        return Ok(());
+    }
+    let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(err)?;
+    write_run_entry(&key)
 }
 
 pub struct Instance {
