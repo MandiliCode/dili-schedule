@@ -203,16 +203,64 @@ impl TodoDraft {
         })
     }
 
-    pub fn toggle_lead(&mut self, lead: EventLead) {
+    /// The deadline the reminders are about. Without one, or every week, none of them is over for good.
+    fn deadline(&self, schedule: &Schedule) -> Option<Deadline> {
+        match self.when {
+            When::BeforeClass => self.next_class(schedule),
+            when => when.is_dated().then_some((self.date, self.time)),
+        }
+    }
+
+    /// Whether that reminder's moment has passed.
+    pub fn is_gone(&self, lead: EventLead, schedule: &Schedule) -> bool {
+        let moment = self.deadline(schedule).and_then(|(date, time)| lead.moment_before(date, time));
+        moment.is_some_and(|m| m <= self.now)
+    }
+
+    /// Whether that reminder will still come.
+    fn is_ahead(&self, lead: EventLead, schedule: &Schedule) -> bool {
+        match self.deadline(schedule) {
+            Some((date, time)) => lead.moment_before(date, time).is_some_and(|m| m > self.now),
+            None => true,
+        }
+    }
+
+    /// The reminders it gets: the ones that are on, and an hour before when all of those have
+    /// passed ("this afternoon", written down at noon). None at all when they were switched off.
+    pub fn leads_now(&self, schedule: &Schedule) -> Vec<EventLead> {
+        const HOUR: EventLead = EventLead::Minutes(60);
         let mut leads = self.leads();
+        if !leads.is_empty() && !leads.iter().any(|l| self.is_ahead(*l, schedule)) && self.is_ahead(HOUR, schedule) {
+            leads.push(HOUR);
+        }
+        leads
+    }
+
+    /// There should be a reminder, but every moment for one has passed, and the deadline hasn't.
+    pub fn is_too_late(&self, schedule: &Schedule) -> bool {
+        let leads = self.leads_now(schedule);
+        let ahead = |(date, time): Deadline| {
+            let time = time.map_or((23, 59), |t| (t.hour() as i8, t.minute() as i8));
+            date.at(time.0, time.1, 0, 0) > self.now
+        };
+        self.deadline(schedule).is_some_and(ahead)
+            && !leads.is_empty()
+            && !leads.iter().any(|l| self.is_ahead(*l, schedule))
+    }
+
+    pub fn toggle_lead(&mut self, lead: EventLead, schedule: &Schedule) {
+        let mut leads = self.leads_now(schedule);
         match leads.iter().position(|l| *l == lead) {
             Some(i) => {
                 leads.remove(i);
+                // What's left has all passed: switched off means off.
+                if !leads.iter().any(|l| self.is_ahead(*l, schedule)) {
+                    leads.clear();
+                }
             }
             None => leads.push(lead),
         }
-        // Earliest first.
-        self.leads = Some(EventLead::CHOICES.into_iter().filter(|l| leads.contains(l)).collect());
+        self.leads = Some(EventLead::in_order(leads));
     }
 
     fn due(&self) -> Due {
@@ -227,6 +275,7 @@ impl TodoDraft {
         }
     }
 
+    /// The line it makes, with the usual reminders.
     fn todo(&self, text: &str, schedule: &Schedule) -> Todo {
         let course = self.course.and_then(|i| schedule.courses.get(i)).map(|c| c.code.clone());
         let mut todo = Todo {
@@ -243,8 +292,6 @@ impl TodoDraft {
         {
             (todo.ticked, todo.ticked_for) = (old.ticked, old.ticked_for);
         }
-        // The usual choice isn't written down, so it can improve later.
-        todo.reminders = self.leads.clone().filter(|l| l.as_slice() != todo.leads());
         todo
     }
 
@@ -267,10 +314,13 @@ impl TodoDraft {
                 return Err(TodoProblem::Past);
             }
         }
+        let leads = self.leads_now(schedule);
         if !self.is_assignment() {
-            return Ok(Built::Todo(self.todo(text, schedule)));
+            let todo = self.todo(text, schedule);
+            // The usual choice isn't written down, so it can improve later.
+            let reminders = Some(leads).filter(|l| l.as_slice() != todo.leads());
+            return Ok(Built::Todo(Todo { reminders, ..todo }));
         }
-        let leads = self.leads();
         let old = match &self.line {
             Some(Line::Assignment(event)) => Some(event.clone()),
             _ => None,
@@ -341,11 +391,69 @@ mod tests {
         assert_eq!(todo(&d, "x", &s).reminders, None);
         d.pick_when(When::Weekly);
         assert_eq!((d.leads(), d.days[2]), (vec![EventLead::Days(1)], true));
-        d.toggle_lead(EventLead::Days(3));
+        d.toggle_lead(EventLead::Days(3), &s);
         assert_eq!(todo(&d, "x", &s).reminders, Some(vec![EventLead::Days(3), EventLead::Days(1)]));
         // Back to the usual: nothing to write down.
-        d.toggle_lead(EventLead::Days(3));
+        d.toggle_lead(EventLead::Days(3), &s);
         assert_eq!(todo(&d, "x", &s).reminders, None);
+    }
+
+    #[test]
+    fn when_every_reminder_has_passed_an_hour_before_steps_in() {
+        use EventLead::{Days, Minutes};
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let usual = [Days(7), Days(3), Days(1)];
+        let mut d = TodoDraft::new(now()); // 16:20
+        d.pick_when(When::Today);
+        // Any time today: nothing can come any more.
+        assert!(usual.iter().all(|l| d.is_gone(*l, &s)) && d.is_too_late(&s));
+        assert_eq!(todo(&d, "x", &s).reminders, None);
+        // With a time, an hour before.
+        d.time = Some(t("18:00"));
+        assert!(!d.is_too_late(&s) && !d.is_gone(Minutes(60), &s));
+        let with_hour = vec![Days(7), Days(3), Days(1), Minutes(60)];
+        assert_eq!((d.leads(), todo(&d, "x", &s).reminders), (usual.to_vec(), Some(with_hour.clone())));
+        // Less than an hour left.
+        d.time = Some(t("17:20"));
+        assert!(d.is_too_late(&s) && d.is_gone(Minutes(60), &s));
+        // Switched off, it stays off, and nobody complains.
+        d.time = Some(t("18:00"));
+        d.toggle_lead(Minutes(60), &s);
+        assert_eq!(todo(&d, "x", &s).reminders, Some(vec![]));
+        d.time = None;
+        assert!(!d.is_too_late(&s));
+        // Tomorrow, the evening before is still ahead. Switching that off doesn't bring the hour.
+        let mut d = TodoDraft::new(now());
+        d.pick_when(When::Tomorrow);
+        d.time = Some(t("10:00"));
+        assert!(d.is_gone(Days(3), &s) && !d.is_gone(Days(1), &s));
+        assert_eq!(todo(&d, "x", &s).reminders, None);
+        d.toggle_lead(Days(1), &s);
+        assert_eq!(todo(&d, "x", &s).reminders, Some(vec![]));
+        // After 8 PM it has passed too.
+        let mut d = TodoDraft { now: now().date().at(21, 0, 0, 0), ..TodoDraft::new(now()) };
+        d.pick_when(When::Tomorrow);
+        d.time = Some(t("10:00"));
+        assert_eq!(todo(&d, "x", &s).reminders, Some(with_hour.clone()));
+        // Before the next class: that's a moment, too. CS 201 is on Thursday at 8:00.
+        let mut d = TodoDraft::for_course(0, now());
+        assert!(d.is_gone(Days(3), &s) && !d.is_gone(Days(1), &s) && !d.is_too_late(&s));
+        d.now = jiff::civil::date(2026, 12, 23).at(22, 0, 0, 0);
+        assert_eq!(todo(&d, "x", &s).reminders, Some(with_hour));
+        // Every week, and without a date, nothing is ever over.
+        for when in [When::Weekly, When::NoDate] {
+            d.pick_when(when);
+            assert!(!d.is_gone(Days(7), &s) && !d.is_too_late(&s));
+            assert_eq!(todo(&d, "x", &s).reminders, None);
+        }
+        // An assignment has the hour already; without a time it's too late just the same.
+        let mut d = TodoDraft { course: Some(0), assignment: true, ..TodoDraft::new(now()) };
+        d.pick_when(When::Today);
+        assert!(d.is_assignment() && d.is_too_late(&s));
+        d.time = Some(t("23:59"));
+        assert!(!d.is_too_late(&s));
+        let Ok(Built::Assignment(event)) = d.build("x", &s) else { panic!() };
+        assert_eq!(event.reminders, None);
     }
 
     #[test]

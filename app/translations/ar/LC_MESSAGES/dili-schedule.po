@@ -159,6 +159,15 @@ msgstr "‏يطلع في التقويم بعد"
 msgid "Remind me"
 msgstr "‏ذكّرني"
 
+msgid "Too late for a reminder. This one's on you!"
+msgstr "‏فات وقت التنبيه. هذي عليك!"
+
+msgid "It's too close for a reminder. Don't forget it!"
+msgstr "‏الموعد قريب مرة على التنبيه. لا تنسى!"
+
+msgid "No time left to remind you. Your memory's turn!"
+msgstr "‏ما بقى وقت أنبهك. الدور على ذاكرتك!"
+
 msgid "Delete"
 msgstr "‏حذف"
 
@@ -374,6 +383,12 @@ msgstr "‏خلصت المهام"
 
 msgid "Asking for a link"
 msgstr "‏طلب الرابط"
+
+msgid "Break something"
+msgstr "‏خرّب شي"
+
+msgid "Crash (writes crash.log)"
+msgstr "‏انهيار (يكتب crash.log)"
 
 msgid "Lock dev options again"
 msgstr "‏اقفل خيارات المطوّر"
@@ -896,6 +911,9 @@ msgstr "‏{} رجعت لقاعتها هالأسبوع"
 
 msgid "{} in person this week. Shoes on!"
 msgstr "‏{} حضوري هالأسبوع. البس جزمتك!"
+
+msgid "I saw your changes in schedule.toml and loaded them."
+msgstr "‏شفت تعديلاتك في ملف schedule.toml وحطيتها في الجدول."
 
 msgid "{} is back on"
 msgstr "‏{} رجعت"
@@ -1890,6 +1908,57 @@ msgstr "‏Dili Schedule لسه شغال"
 msgid "It's in the tray, so your reminders keep coming. Right-click the icon to quit."
 msgstr "‏هو في شريط المهام عشان توصلك التنبيهات. اضغط على الأيقونة بالزر الأيمن عشان تقفله."
 
+msgid "I couldn't read {}: {}"
+msgstr "‏ما قدرت أقرا {}: {}"
+
+msgid "{} was saved by a newer Dili Schedule. Some details may be missing."
+msgstr "‏{} محفوظ من نسخة أحدث من Dili Schedule. ممكن تنقصه بعض التفاصيل."
+
+msgid "There's a mistake in {}, so Dili Schedule started fresh."
+msgstr "‏فيه غلط في ملف {}، فبدأ Dili Schedule من جديد."
+
+msgid "There's a mistake in {}, so Dili Schedule started fresh. The old file was kept as {}."
+msgstr "‏فيه غلط في ملف {}، فبدأ Dili Schedule من جديد. الملف القديم محفوظ باسم {}."
+
+msgid "There's an older copy, too: {}."
+msgstr "‏وفيه نسخة أقدم بعد: {}."
+
+msgid "Something in {} doesn't add up:"
+msgstr "‏فيه شي مو راكب في ملف {}:"
+
+msgid "{}: a class starts and ends at {}"
+msgstr "‏{}: محاضرة تبدأ وتخلص الساعة {}"
+
+msgid "{}: there's a class on {}, which isn't a study day"
+msgstr "‏{}: فيه محاضرة يوم {}، وهو مو من أيام الدراسة"
+
+msgid "{}: a class time has no days"
+msgstr "‏{}: فيه وقت محاضرة بدون أيام"
+
+msgid "There's a mistake in schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again."
+msgstr "‏فيه غلط في ملف schedule.toml، فخليت جدولك زي ما هو. صلّحه واضغط «تحديث» مرة ثانية."
+
+msgid "There's a mistake in line {} of schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again."
+msgstr "‏فيه غلط في السطر {} من ملف schedule.toml، فخليت جدولك زي ما هو. صلّحه واضغط «تحديث» مرة ثانية."
+
+msgid "schedule.toml was also changed outside the app. I kept that version as {} and saved what's here."
+msgstr "‏ملف schedule.toml تغيّر بعد من برّا التطبيق. خليت ذيك النسخة باسم {} وحفظت اللي هنا."
+
+msgid "Your settings couldn't be saved: {}"
+msgstr "‏ما قدرت أحفظ إعداداتك: {}"
+
+msgid "Your schedule couldn't be saved: {}"
+msgstr "‏ما قدرت أحفظ جدولك: {}"
+
+msgid "I couldn't make a copy of {}, so I left it as it is. Your last change isn't saved."
+msgstr "‏ما قدرت أنسخ ملف {}، فخليته زي ما هو. آخر تغيير لك ما انحفظ."
+
+msgid "I couldn't open the folder: {}"
+msgstr "‏ما قدرت أفتح المجلد: {}"
+
+msgid "I couldn't open {}: {}"
+msgstr "‏ما قدرت أفتح {}: {}"
+
 msgid "Now: {} · ends at {}"
 msgstr "‏الحين: {} · تخلص الساعة {}"
 
@@ -1922,6 +1991,9 @@ msgstr "‏اضغط مرتين في أي مكان عشان تضيف خطة."
 
 msgid "Open Dili Schedule"
 msgstr "‏افتح Dili Schedule"
+
+msgid "Stop the alarm"
+msgstr "‏وقّف المنبّه"
 
 msgid "Pause reminders for today"
 msgstr "‏أوقف التنبيهات اليوم"

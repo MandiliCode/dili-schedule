@@ -149,6 +149,15 @@ msgstr "Muncul juga di kalender"
 msgid "Remind me"
 msgstr "Ingatkan aku"
 
+msgid "Too late for a reminder. This one's on you!"
+msgstr "Udah telat buat pengingat. Yang ini andalkan dirimu ya!"
+
+msgid "It's too close for a reminder. Don't forget it!"
+msgstr "Waktunya terlalu mepet buat pengingat. Jangan lupa ya!"
+
+msgid "No time left to remind you. Your memory's turn!"
+msgstr "Nggak sempat ngingetin lagi. Giliran ingatanmu!"
+
 msgid "Delete"
 msgstr "Hapus"
 
@@ -364,6 +373,12 @@ msgstr "Tugas beres"
 
 msgid "Asking for a link"
 msgstr "Minta tautan"
+
+msgid "Break something"
+msgstr "Rusakin sesuatu"
+
+msgid "Crash (writes crash.log)"
+msgstr "Crash (menulis crash.log)"
 
 msgid "Lock dev options again"
 msgstr "Kunci lagi opsi developer"
@@ -886,6 +901,9 @@ msgstr "{} kembali ke ruangannya minggu ini"
 
 msgid "{} in person this week. Shoes on!"
 msgstr "{} tatap muka minggu ini. Pakai sepatu!"
+
+msgid "I saw your changes in schedule.toml and loaded them."
+msgstr "Perubahanmu di schedule.toml sudah kumuat."
 
 msgid "{} is back on"
 msgstr "{} jadi lagi"
@@ -1855,6 +1873,57 @@ msgstr "Dili Schedule masih berjalan"
 msgid "It's in the tray, so your reminders keep coming. Right-click the icon to quit."
 msgstr "Ada di tray, jadi pengingat tetap datang. Klik kanan ikonnya untuk keluar."
 
+msgid "I couldn't read {}: {}"
+msgstr "Aku nggak bisa membaca {}: {}"
+
+msgid "{} was saved by a newer Dili Schedule. Some details may be missing."
+msgstr "{} disimpan oleh Dili Schedule versi lebih baru. Beberapa detail mungkin hilang."
+
+msgid "There's a mistake in {}, so Dili Schedule started fresh."
+msgstr "Ada yang salah di {}, jadi Dili Schedule mulai dari awal."
+
+msgid "There's a mistake in {}, so Dili Schedule started fresh. The old file was kept as {}."
+msgstr "Ada yang salah di {}, jadi Dili Schedule mulai dari awal. File lamanya disimpan sebagai {}."
+
+msgid "There's an older copy, too: {}."
+msgstr "Ada juga salinan yang lebih lama: {}."
+
+msgid "Something in {} doesn't add up:"
+msgstr "Ada yang nggak pas di {}:"
+
+msgid "{}: a class starts and ends at {}"
+msgstr "{}: ada kelas yang mulai dan selesai jam {}"
+
+msgid "{}: there's a class on {}, which isn't a study day"
+msgstr "{}: ada kelas hari {}, padahal itu bukan hari kuliah"
+
+msgid "{}: a class time has no days"
+msgstr "{}: ada jam kelas yang nggak punya hari"
+
+msgid "There's a mistake in schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again."
+msgstr "Ada yang salah di file schedule.toml, jadi jadwalmu nggak kuubah. Perbaiki, lalu tekan Muat ulang lagi."
+
+msgid "There's a mistake in line {} of schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again."
+msgstr "Ada yang salah di baris {} file schedule.toml, jadi jadwalmu nggak kuubah. Perbaiki, lalu tekan Muat ulang lagi."
+
+msgid "schedule.toml was also changed outside the app. I kept that version as {} and saved what's here."
+msgstr "schedule.toml juga diubah di luar aplikasi. Versi itu kusimpan sebagai {}, dan yang di sini kusimpan."
+
+msgid "Your settings couldn't be saved: {}"
+msgstr "Pengaturanmu nggak bisa disimpan: {}"
+
+msgid "Your schedule couldn't be saved: {}"
+msgstr "Jadwalmu nggak bisa disimpan: {}"
+
+msgid "I couldn't make a copy of {}, so I left it as it is. Your last change isn't saved."
+msgstr "Aku nggak bisa menyalin {}, jadi kubiarkan apa adanya. Perubahan terakhirmu belum tersimpan."
+
+msgid "I couldn't open the folder: {}"
+msgstr "Aku nggak bisa membuka foldernya: {}"
+
+msgid "I couldn't open {}: {}"
+msgstr "Aku nggak bisa membuka {}: {}"
+
 msgid "Now: {} · ends at {}"
 msgstr "Sekarang: {} · selesai pukul {}"
 
@@ -1887,6 +1956,9 @@ msgstr "Klik dua kali di mana saja untuk menambah rencana."
 
 msgid "Open Dili Schedule"
 msgstr "Buka Dili Schedule"
+
+msgid "Stop the alarm"
+msgstr "Matikan alarm"
 
 msgid "Pause reminders for today"
 msgstr "Jeda pengingat hari ini"

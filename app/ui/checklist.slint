@@ -24,6 +24,9 @@ export global TodoEditor {
     in property <[int]> day-order;      // the weekdays in reading order
     in property <[bool]> days;          // every week: on these
     in property <[bool]> leads;         // which of the first 4 reminder choices are on (see Words.lead)
+    in property <[bool]> leads-gone;    // their moment has passed
+    in property <bool> too-late;        // all of them have
+    in property <int> late-v;
     in property <bool> assignment;      // it's on the calendar too
     // Before the next class: when that is.
     in property <bool> has-next;
@@ -445,8 +448,8 @@ export component ChecklistSide inherits VerticalLayout {
                                 spacing: 6px;
                                 alignment: Theme.rtl ? end : start;
                                 for k in Theme.rtl ? [row * 2 + 1, row * 2] : [row * 2, row * 2 + 1]: Chip {
-                                    // An hour before needs an hour.
-                                    property <bool> fits: k != 3 || TodoEditor.minutes >= 0 || TodoEditor.when == 0;
+                                    // An hour before needs an hour, and all of them need time.
+                                    property <bool> fits: (k != 3 || TodoEditor.minutes >= 0 || TodoEditor.when == 0) && !TodoEditor.leads-gone[k];
                                     text: Words.lead(k);
                                     on: TodoEditor.leads[k] && self.fits;
                                     opacity: self.fits ? 1 : 0.4;
@@ -456,6 +459,13 @@ export component ChecklistSide inherits VerticalLayout {
                                         }
                                     }
                                 }
+                            }
+                            if TodoEditor.too-late: Label {
+                                text: [@tr("Too late for a reminder. This one's on you!"), @tr("It's too close for a reminder. Don't forget it!"),
+                                    @tr("No time left to remind you. Your memory's turn!")][Math.mod(TodoEditor.late-v, 3)];
+                                color: Theme.text-2;
+                                font-size: 12.5px;
+                                wrap: word-wrap;
                             }
                         }
                     }

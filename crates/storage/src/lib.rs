@@ -4,6 +4,10 @@
 //! * Portable: a file named `portable` (or `portable.txt`) next to the exe
 //!   makes the app keep everything in a `data` folder beside it.
 //!
+//! `schedule.toml` can also be edited by hand while the app runs: [`Store::outside_change`]
+//! notices, [`Store::reload_semesters`] reads it, and a save keeps the other version as
+//! `schedule.edited-N.toml` first. Once a day a copy goes to `schedule.backup.toml`.
+//!
 //! Every file carries a `version` number so later releases can upgrade old files.
 //! A file that can't be used is never overwritten: the app starts with defaults, showing a
 //! warning, and the file is kept as `*.broken-N.toml`. One with a mistake in it is renamed right
@@ -20,19 +24,23 @@
 
 #![forbid(unsafe_code)]
 
+mod mistake;
 mod settings;
 
 use std::{
     cell::RefCell,
     collections::HashSet,
-    fs, io,
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io::{self, Write},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
-use dili_core::{Schedule, Semesters};
+use dili_core::{Schedule, ScheduleError, Semesters};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+pub use mistake::Mistake;
 pub use settings::{ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, TimeFormat};
 
 /// Format version of `schedule.toml` written by this build.
@@ -43,6 +51,7 @@ pub const SETTINGS_VERSION: u32 = 1;
 const APP_DIR_NAME: &str = "Dili Schedule";
 const SCHEDULE_FILE: &str = "schedule.toml";
 const SETTINGS_FILE: &str = "settings.toml";
+const BACKUP_FILE: &str = "schedule.backup.toml";
 
 /// A file another program holds (a sync or a virus scan) is usually free again within a second.
 const READ_TRIES: u32 = 6;
@@ -60,13 +69,74 @@ pub enum StorageError {
     Encode(#[from] toml::ser::Error),
 }
 
-/// A loaded value, plus a message for the user if something was wrong with the file.
+/// Something the student should know about a file. The app puts it into words, in its language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// It couldn't be read (locked, or not UTF-8).
+    Unreadable { path: PathBuf, error: String },
+    /// Saved by a newer version of the app.
+    Newer { file: String },
+    /// It has a mistake in it, so the app started without it.
+    StartedFresh {
+        file: String,
+        mistake: Mistake,
+        /// What the old file is called now, if it could be renamed.
+        kept: Option<String>,
+        /// The daily copy, if there is one.
+        backup: Option<String>,
+    },
+    /// Classes that can't be right; they're loaded anyway. With the semester's name when there
+    /// are several.
+    Problems { file: String, list: Vec<(Option<String>, ScheduleError)> },
+}
+
+/// Why a file wasn't loaded again. It's still where it was, untouched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReloadError {
+    Mistake(Mistake),
+    Unreadable { path: PathBuf, error: String },
+}
+
+/// A loaded value, plus what the student should know about the file.
 #[derive(Debug)]
 pub struct Loaded<T> {
     pub value: T,
-    pub warning: Option<String>,
+    pub notices: Vec<Notice>,
     /// There was a file, but it couldn't be used: `value` is only the default.
     pub unusable: bool,
+}
+
+/// Tells one state of a file from another without reading it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    modified: Option<SystemTime>,
+    len: u64,
+}
+
+impl Stamp {
+    fn of(path: &Path) -> io::Result<Stamp> {
+        fs::metadata(path).map(|m| Stamp { modified: m.modified().ok(), len: m.len() })
+    }
+}
+
+/// The schedule file as the app last read or wrote it.
+#[derive(Debug, Clone, Copy)]
+struct Seen {
+    stamp: Stamp,
+    content: u64,
+}
+
+fn hash(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Why a file couldn't be loaded.
+enum Trouble {
+    Missing,
+    Unreadable(io::Error),
+    Mistake(Mistake),
 }
 
 /// The folder holding the app's files.
@@ -77,6 +147,7 @@ pub struct Store {
     /// Files that exist but couldn't be read or put aside. They hold something the app doesn't
     /// know about, so [`Store::save`] copies them first.
     unread: RefCell<HashSet<PathBuf>>,
+    seen: RefCell<Option<Seen>>,
 }
 
 impl Store {
@@ -97,7 +168,7 @@ impl Store {
     }
 
     fn new(dir: PathBuf, portable: bool) -> Store {
-        Store { dir, portable, unread: RefCell::default() }
+        Store { dir, portable, unread: RefCell::default(), seen: RefCell::default() }
     }
 
     pub fn dir(&self) -> &Path {
@@ -117,31 +188,87 @@ impl Store {
     }
 
     pub fn load_settings(&self) -> Loaded<Settings> {
-        self.load(&self.settings_path(), SETTINGS_VERSION, parse::<Settings>)
+        self.load(&self.settings_path(), SETTINGS_VERSION, |text| {
+            parse::<Settings>(text).map_err(|e| Mistake::new(text, &e))
+        })
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<(), StorageError> {
-        self.save(&self.settings_path(), SETTINGS_VERSION, settings)
+        self.save(&self.settings_path(), SETTINGS_VERSION, settings).map(|_| ())
     }
 
     /// Loads every semester, upgrading an old single-schedule file if needed.
     /// Problems inside (like a class ending before it starts) are reported in
-    /// `warning`; such classes are still loaded so nothing is lost.
+    /// `notices`; such classes are still loaded so nothing is lost.
     pub fn load_semesters(&self) -> Loaded<Semesters> {
+        self.checked(self.load(&self.schedule_path(), SCHEDULE_VERSION, |text| self.parse_and_keep(text)))
+    }
+
+    /// Reads the schedule again while the app runs. When that doesn't work, the file stays as it
+    /// is, and so should what the app has.
+    pub fn reload_semesters(&self) -> Result<Loaded<Semesters>, ReloadError> {
         let path = self.schedule_path();
-        let mut upgraded = false;
-        let mut loaded = self.load(&path, SCHEDULE_VERSION, |text| {
-            let (semesters, version) = parse_semesters(text)?;
-            upgraded = version < 2;
-            Ok((semesters, version))
-        });
-        if upgraded {
+        match self.read(&path, SCHEDULE_VERSION, |text| self.parse_and_keep(text)) {
+            Ok(loaded) => Ok(self.checked(loaded)),
+            Err(Trouble::Mistake(mistake)) => Err(ReloadError::Mistake(mistake)),
+            Err(Trouble::Missing) => {
+                let error = io::Error::from(io::ErrorKind::NotFound).to_string();
+                Err(ReloadError::Unreadable { path, error })
+            }
+            Err(Trouble::Unreadable(e)) => Err(ReloadError::Unreadable { path, error: e.to_string() }),
+        }
+    }
+
+    /// Someone else changed the schedule file since the app last read or wrote it. `None` too
+    /// when it's gone, or can't be read just now.
+    pub fn outside_change(&self) -> Option<Stamp> {
+        self.changed_outside(&self.schedule_path()).ok().flatten()
+    }
+
+    fn changed_outside(&self, path: &Path) -> io::Result<Option<Stamp>> {
+        let stamp = match Stamp::of(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            stamp => stamp?,
+        };
+        let seen = *self.seen.borrow();
+        if seen.is_some_and(|s| s.stamp == stamp) {
+            return Ok(None);
+        }
+        let content = hash(&fs::read(path)?);
+        if seen.is_some_and(|s| s.content == content) {
+            // Only touched, by a sync for example.
+            *self.seen.borrow_mut() = Some(Seen { stamp, content });
+            return Ok(None);
+        }
+        Ok(Some(stamp))
+    }
+
+    /// Copies the schedule file to `schedule.backup.toml`, once a day. An empty schedule never
+    /// takes the place of a full one, and neither does a file someone else just changed.
+    pub fn back_up(&self, semesters: &Semesters) -> io::Result<()> {
+        let (path, backup) = (self.schedule_path(), self.dir.join(BACKUP_FILE));
+        let written = fs::metadata(&backup).and_then(|m| m.modified()).ok();
+        let written = written.and_then(|t| jiff::ZonedDateTime::try_from(t).ok()).map(|t| t.date());
+        let done = written == Some(jiff::ZonedDateTime::now().date());
+        if done || semesters.is_blank() || !path.is_file() || self.changed_outside(&path)?.is_some() {
+            return Ok(());
+        }
+        write_safely(&backup, &fs::read(&path)?).map(|_| ())
+    }
+
+    fn parse_and_keep(&self, text: &str) -> Result<(Semesters, u32), Mistake> {
+        let (semesters, version) = parse_semesters(text)?;
+        if version < 2 {
             // Keep the original next to the upgraded file, in case anything looks wrong.
-            let backup = path.with_file_name("schedule.v1-backup.toml");
+            let backup = self.dir.join("schedule.v1-backup.toml");
             if !backup.exists() {
-                let _ = fs::copy(&path, backup);
+                let _ = fs::copy(self.schedule_path(), backup);
             }
         }
+        Ok((semesters, version))
+    }
+
+    fn checked(&self, mut loaded: Loaded<Semesters>) -> Loaded<Semesters> {
         loaded.value.repair();
         // Written by hand, events can be in any order.
         for semester in &mut loaded.value.semesters {
@@ -149,29 +276,30 @@ impl Store {
         }
 
         let several = loaded.value.semesters.len() > 1;
-        let problems: Vec<String> = loaded
-            .value
-            .semesters
-            .iter()
-            .flat_map(|sem| {
-                sem.schedule
-                    .validate()
-                    .into_iter()
-                    .map(move |p| if several { format!("{}: {p}", sem.name) } else { p.to_string() })
-            })
+        let semesters = loaded.value.semesters.iter();
+        let list: Vec<_> = semesters
+            .flat_map(|s| s.schedule.validate().into_iter().map(move |p| (several.then(|| s.name.clone()), p)))
             .collect();
-        if !problems.is_empty() {
-            let text = format!("Problems in {SCHEDULE_FILE}:\n• {}", problems.join("\n• "));
-            loaded.warning = Some(match loaded.warning.take() {
-                Some(w) => format!("{w}\n{text}"),
-                None => text,
-            });
+        if !list.is_empty() {
+            loaded.notices.push(Notice::Problems { file: SCHEDULE_FILE.into(), list });
         }
         loaded
     }
 
-    pub fn save_semesters(&self, semesters: &Semesters) -> Result<(), StorageError> {
-        self.save(&self.schedule_path(), SCHEDULE_VERSION, semesters)
+    /// Saves the schedule. When someone else changed the file in the meantime, that version is
+    /// kept first, and its new name returned; if it can't be kept, nothing is saved.
+    pub fn save_semesters(&self, semesters: &Semesters) -> Result<Option<String>, StorageError> {
+        let path = self.schedule_path();
+        let protected = |source| StorageError::Protected { path: path.clone(), source };
+        let kept = if !self.unread.borrow().contains(&path) && self.changed_outside(&path).map_err(protected)?.is_some()
+        {
+            keep_copy(&path, "edited").map_err(protected)?
+        } else {
+            None
+        };
+        let seen = self.save(&path, SCHEDULE_VERSION, semesters)?;
+        *self.seen.borrow_mut() = Some(seen);
+        Ok(kept.as_deref().map(file_name))
     }
 
     /// Whether a schedule file has ever been saved.
@@ -179,66 +307,81 @@ impl Store {
         self.schedule_path().is_file()
     }
 
+    /// Reads a file at start: when it can't be used, the defaults, and the file is kept.
     fn load<T: Default>(
         &self,
         path: &Path,
         current_version: u32,
-        parse: impl FnOnce(&str) -> Result<(T, u32), toml::de::Error>,
+        parse: impl FnOnce(&str) -> Result<(T, u32), Mistake>,
     ) -> Loaded<T> {
-        self.unread.borrow_mut().remove(path);
-        let text = match read_patiently(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Loaded { value: T::default(), warning: None, unusable: false };
-            }
-            Err(e) => {
+        let notice = match self.read(path, current_version, parse) {
+            Ok(loaded) => return loaded,
+            Err(Trouble::Missing) => return Loaded { value: T::default(), notices: Vec::new(), unusable: false },
+            Err(Trouble::Unreadable(e)) => {
                 self.unread.borrow_mut().insert(path.to_owned());
-                return Loaded {
-                    value: T::default(),
-                    warning: Some(format!("Could not read {}: {e}", path.display())),
-                    unusable: true,
-                };
+                Notice::Unreadable { path: path.to_owned(), error: e.to_string() }
             }
-        };
-        match parse(&text) {
-            Ok((value, version)) => Loaded {
-                value,
-                warning: (version > current_version).then(|| {
-                    format!("{} was saved by a newer Dili Schedule; some details may be missing.", path.display())
-                }),
-                unusable: false,
-            },
-            Err(e) => {
+            Err(Trouble::Mistake(mistake)) => {
                 let kept = keep_broken_file(path);
                 if kept.is_none() {
                     self.unread.borrow_mut().insert(path.to_owned());
                 }
-                Loaded {
-                    value: T::default(),
-                    warning: Some(format!(
-                        "{} could not be read, so Dili Schedule started fresh.\n{e}\nThe old file was kept as {}.",
-                        file_name(path),
-                        kept.as_deref().map_or("(could not rename)".into(), file_name),
-                    )),
-                    unusable: true,
+                let has_backup = path == self.schedule_path() && self.dir.join(BACKUP_FILE).is_file();
+                Notice::StartedFresh {
+                    file: file_name(path),
+                    mistake,
+                    kept: kept.as_deref().map(file_name),
+                    backup: has_backup.then(|| BACKUP_FILE.to_owned()),
                 }
             }
-        }
+        };
+        Loaded { value: T::default(), notices: vec![notice], unusable: true }
     }
 
-    fn save<T: Serialize>(&self, path: &Path, version: u32, value: &T) -> Result<(), StorageError> {
+    /// Reads a file and leaves it alone, whatever's in it.
+    fn read<T>(
+        &self,
+        path: &Path,
+        current_version: u32,
+        parse: impl FnOnce(&str) -> Result<(T, u32), Mistake>,
+    ) -> Result<Loaded<T>, Trouble> {
+        // Before reading: a change in between is noticed the next time.
+        let stamp = Stamp::of(path);
+        let text = read_patiently(path)
+            .map_err(|e| if e.kind() == io::ErrorKind::NotFound { Trouble::Missing } else { Trouble::Unreadable(e) })?;
+        let (value, version) = parse(&text).map_err(Trouble::Mistake)?;
+        self.unread.borrow_mut().remove(path);
+        if path == self.schedule_path() {
+            *self.seen.borrow_mut() = stamp.ok().map(|stamp| Seen { stamp, content: hash(text.as_bytes()) });
+        }
+        let newer = (version > current_version).then(|| Notice::Newer { file: file_name(path) });
+        Ok(Loaded { value, notices: newer.into_iter().collect(), unusable: false })
+    }
+
+    fn save<T: Serialize>(&self, path: &Path, version: u32, value: &T) -> Result<Seen, StorageError> {
         let text = toml::to_string(&Versioned { version, inner: value })?;
         let io_err = |source| StorageError::Io { path: path.to_owned(), source };
         fs::create_dir_all(&self.dir).map_err(io_err)?;
         if self.unread.borrow().contains(path) {
-            copy_unread_file(path).map_err(|source| StorageError::Protected { path: path.to_owned(), source })?;
+            keep_copy(path, "broken").map_err(|source| StorageError::Protected { path: path.to_owned(), source })?;
             self.unread.borrow_mut().remove(path);
         }
-        // Write a temporary file, then swap it in, so a crash never leaves half a file.
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, text).map_err(io_err)?;
-        fs::rename(&tmp, path).map_err(io_err)
+        write_safely(path, text.as_bytes()).map_err(io_err)
     }
+}
+
+/// Writes a temporary file, then swaps it in, so a crash never leaves half a file. It's really
+/// on the disk before the swap: otherwise a power cut could leave an empty one.
+fn write_safely(path: &Path, bytes: &[u8]) -> io::Result<Seen> {
+    let tmp = path.with_extension("toml.tmp");
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    // The swap keeps the time it was written.
+    let stamp = Stamp::of(&tmp)?;
+    fs::rename(&tmp, path)?;
+    Ok(Seen { stamp, content: hash(bytes) })
 }
 
 /// Parses a schedule from TOML text (for example the bundled sample).
@@ -265,18 +408,18 @@ fn parse<T: DeserializeOwned>(text: &str) -> Result<(T, u32), toml::de::Error> {
 }
 
 /// Reads a schedule file of any version into semesters.
-fn parse_semesters(text: &str) -> Result<(Semesters, u32), toml::de::Error> {
+fn parse_semesters(text: &str) -> Result<(Semesters, u32), Mistake> {
     #[derive(Deserialize)]
     struct VersionOnly {
         #[serde(default = "first_version")]
         version: u32,
     }
-    let version = toml::from_str::<VersionOnly>(text)?.version;
-    if version < 2 {
-        let (schedule, _) = parse::<Schedule>(text)?;
-        Ok((Semesters::single(schedule), version))
-    } else {
-        parse::<Semesters>(text)
+    let version = toml::from_str::<VersionOnly>(text).map_err(|e| Mistake::new(text, &e))?.version;
+    let semesters =
+        if version < 2 { parse(text).map(|(s, _)| Semesters::single(s)) } else { parse(text).map(|(s, _)| s) };
+    match semesters {
+        Ok(semesters) => Ok((semesters, version)),
+        Err(e) => Err(Mistake::in_schedule(text, version, &e)),
     }
 }
 
@@ -297,27 +440,32 @@ fn read_patiently(path: &Path) -> io::Result<String> {
     }
 }
 
-/// The first `*.broken-N.toml` that's free.
-fn broken_name(path: &Path) -> Option<PathBuf> {
+/// The first `*.<what>-N.toml` that's free.
+fn free_name(path: &Path, what: &str) -> Option<PathBuf> {
     let stem = path.file_stem()?.to_string_lossy().into_owned();
-    (1..1000).map(|n| path.with_file_name(format!("{stem}.broken-{n}.toml"))).find(|p| !p.exists())
+    (1..1000).map(|n| path.with_file_name(format!("{stem}.{what}-{n}.toml"))).find(|p| !p.exists())
 }
 
 fn keep_broken_file(path: &Path) -> Option<PathBuf> {
-    broken_name(path).and_then(|target| fs::rename(path, &target).ok().map(|_| target))
+    free_name(path, "broken").and_then(|target| fs::rename(path, &target).ok().map(|_| target))
 }
 
-/// Copies a file the app couldn't read, every byte of it, before it's replaced.
-fn copy_unread_file(path: &Path) -> io::Result<()> {
+/// Copies a file with something in it the app doesn't know about, every byte of it, before it's
+/// replaced.
+fn keep_copy(path: &Path, what: &str) -> io::Result<Option<PathBuf>> {
     // Moved or deleted in the meantime: nothing to lose.
     if matches!(path.try_exists(), Ok(false)) {
-        return Ok(());
+        return Ok(None);
     }
-    let target = broken_name(path).ok_or_else(|| io::Error::other("no free name for a copy"))?;
-    fs::copy(path, &target).map(|_| ()).inspect_err(|_| {
-        // Not half a copy.
-        let _ = fs::remove_file(&target);
-    })
+    let target = free_name(path, what).ok_or_else(|| io::Error::other("no free name for a copy"))?;
+    match fs::copy(path, &target) {
+        Ok(_) => Ok(Some(target)),
+        Err(e) => {
+            // Not half a copy.
+            let _ = fs::remove_file(&target);
+            Err(e)
+        }
+    }
 }
 
 fn file_name(path: &Path) -> String {
@@ -350,7 +498,7 @@ mod tests {
     fn missing_files_give_defaults_without_warnings() {
         let store = temp_store("missing");
         let s = store.load_settings();
-        assert!(s.warning.is_none());
+        assert!(s.notices.is_empty());
         assert!(!s.value.onboarded);
         assert!(store.load_semesters().value.current().schedule.courses.is_empty());
     }
@@ -418,7 +566,7 @@ mod tests {
         "#;
         fs::write(store.schedule_path(), format!("{old}\n{more}")).unwrap();
         let loaded = store.load_semesters();
-        assert!(loaded.warning.is_none(), "{:?}", loaded.warning);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
         assert_eq!((loaded.value.plans.len(), loaded.value.todos.len()), (1, 2));
         semesters = loaded.value;
         semesters.current_mut().schedule.courses[0].link = Some("https://zoom.us/j/1".into());
@@ -435,7 +583,7 @@ mod tests {
         fs::write(store.schedule_path(), v1).unwrap();
 
         let loaded = store.load_semesters();
-        assert!(loaded.warning.is_none(), "{:?}", loaded.warning);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
         let sem = loaded.value.current();
         assert_eq!(sem.schedule.courses[0].code, "A 1");
         assert_eq!(sem.schedule.week.len(), 2);
@@ -455,7 +603,11 @@ mod tests {
         fs::write(store.schedule_path(), "week = [oops").unwrap();
         let loaded = store.load_semesters();
         assert!(loaded.value.current().schedule.courses.is_empty());
-        assert!(loaded.warning.unwrap().contains("schedule.broken-1.toml"));
+        let [Notice::StartedFresh { kept, backup, mistake, .. }] = &loaded.notices[..] else {
+            panic!("{:?}", loaded.notices)
+        };
+        assert_eq!((kept.as_deref(), backup.as_deref()), (Some("schedule.broken-1.toml"), None));
+        assert_eq!(mistake.line, Some((1, "week = [oops".into())));
         assert!(store.dir().join("schedule.broken-1.toml").is_file());
         assert!(!store.schedule_path().exists());
         fs::remove_dir_all(store.dir()).unwrap();
@@ -475,7 +627,7 @@ mod tests {
         fs::write(store.schedule_path(), &schedule).unwrap();
         fs::write(store.settings_path(), &settings).unwrap();
         let loaded = store.load_semesters();
-        assert!(loaded.unusable && loaded.warning.is_some());
+        assert!(loaded.unusable && matches!(loaded.notices[..], [Notice::Unreadable { .. }]));
         assert!(store.load_settings().unusable);
         // Nothing has touched it yet: it can still be repaired by hand, and reloaded.
         assert_eq!(fs::read(store.schedule_path()).unwrap(), schedule);
@@ -530,10 +682,164 @@ mod tests {
         for (version, warns) in [(2, false), (SCHEDULE_VERSION, false), (SCHEDULE_VERSION + 1, true)] {
             fs::write(store.schedule_path(), file(version)).unwrap();
             let loaded = store.load_semesters();
-            assert_eq!(loaded.warning.is_some(), warns, "version {version}: {:?}", loaded.warning);
+            assert_eq!(!loaded.notices.is_empty(), warns, "version {version}: {:?}", loaded.notices);
             assert_eq!(loaded.value.current().name, "Fall");
             assert!(!loaded.unusable);
         }
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    /// Two semesters with a bit of everything in them; `end` is the end of the second one's class.
+    fn full_file(end: &str) -> String {
+        format!(
+            r#"version = 3
+active = 1
+
+[[semesters]]
+name = "Fall"
+week = ["Sun"]
+
+[[semesters]]
+name = "Spring"
+week = ["Sun", "Mon"]
+
+[[semesters.courses]]
+code = "A 1"
+name = "Alpha"
+
+[[semesters.courses.meetings]]
+days = ["Sun"]
+start = "08:00"
+end = "{end}"
+
+[[semesters.events]]
+kind = "quiz"
+course = "A 1"
+date = "2027-01-03"
+
+[[todos]]
+text = "Coat"
+due = "someday"
+"#
+        )
+    }
+
+    fn store_with(name: &str, text: &str) -> Store {
+        let store = temp_store(name);
+        fs::create_dir_all(store.dir()).unwrap();
+        fs::write(store.schedule_path(), text).unwrap();
+        store
+    }
+
+    #[test]
+    fn a_mistake_is_found_on_its_line_and_changes_nothing() {
+        let store = store_with("mistake", &full_file("09:00"));
+        let good = store.load_semesters();
+        assert!(good.notices.is_empty(), "{:?}", good.notices);
+        let line = |text: &str| {
+            fs::write(store.schedule_path(), text).unwrap();
+            let Err(ReloadError::Mistake(mistake)) = store.reload_semesters() else { panic!("no mistake in {text}") };
+            assert_eq!(fs::read_to_string(store.schedule_path()).unwrap(), text, "left alone");
+            mistake.line.expect("a line")
+        };
+        assert_eq!(line(&full_file("25:50")), (19, "end = \"25:50\"".into()));
+        assert_eq!(line(&full_file("09:00").replace("\"quiz\"", "\"quizz\"")), (22, "kind = \"quizz\"".into()));
+        assert_eq!(line(&full_file("09:00").replace("2027-01-03", "2027-13-03")), (24, "date = \"2027-13-03\"".into()));
+        assert_eq!(line(&full_file("09:00").replace("[\"Sun\", \"Mon\"]", "[\"Sun\", Mon]")).0, 10);
+        assert_eq!(line(&full_file("09:00").replace("code = \"A 1\"\n", "")).0, 12);
+        // An old file is read another way.
+        let old = "version = 1\nweek = [\"Sun\"]\n\n[[courses]]\ncode = \"A\"\nname = \"A\"\n\n[[courses.meetings]]\ndays = [\"Sun\"]\nstart = \"25:00\"\nend = \"09:00\"\n";
+        assert_eq!(line(old), (10, "start = \"25:00\"".into()));
+        // What a power cut leaves: nothing at all.
+        fs::write(store.schedule_path(), "").unwrap();
+        assert!(matches!(store.reload_semesters(), Err(ReloadError::Mistake(Mistake { line: None, .. }))));
+        fs::remove_file(store.schedule_path()).unwrap();
+        assert!(matches!(store.reload_semesters(), Err(ReloadError::Unreadable { .. })));
+        assert!(!store.dir().join("schedule.broken-1.toml").exists());
+        // Notepad can write a mark in front.
+        fs::write(store.schedule_path(), format!("\u{feff}{}", full_file("09:00"))).unwrap();
+        assert_eq!(store.reload_semesters().unwrap().value, good.value);
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
+    fn changes_made_outside_are_noticed_and_kept() {
+        let store = store_with("outside", &full_file("09:00"));
+        let mut semesters = store.load_semesters().value;
+        assert_eq!(store.outside_change(), None);
+        assert_eq!(store.save_semesters(&semesters).unwrap(), None);
+        assert_eq!(store.outside_change(), None, "its own save");
+
+        // Edited by hand, then something changes in the app.
+        let edited = full_file("09:30");
+        fs::write(store.schedule_path(), &edited).unwrap();
+        assert!(store.outside_change().is_some());
+        semesters.todos.clear();
+        assert_eq!(store.save_semesters(&semesters).unwrap().as_deref(), Some("schedule.edited-1.toml"));
+        assert_eq!(fs::read_to_string(store.dir().join("schedule.edited-1.toml")).unwrap(), edited);
+        assert_eq!(store.save_semesters(&semesters).unwrap(), None, "once");
+        assert_eq!(store.reload_semesters().unwrap().value, semesters);
+
+        // One with a mistake in it is kept as well.
+        fs::write(store.schedule_path(), "week = [oops").unwrap();
+        assert!(store.reload_semesters().is_err());
+        assert!(store.outside_change().is_some());
+        assert_eq!(store.save_semesters(&semesters).unwrap().as_deref(), Some("schedule.edited-2.toml"));
+
+        // Written again with the same in it (a sync), or loaded: nothing to keep.
+        let same = fs::read(store.schedule_path()).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(store.schedule_path(), same).unwrap();
+        assert_eq!(store.outside_change(), None);
+        fs::write(store.schedule_path(), &edited).unwrap();
+        semesters = store.reload_semesters().unwrap().value;
+        assert_eq!(store.outside_change(), None);
+        assert_eq!(store.save_semesters(&semesters).unwrap(), None);
+
+        // When it can't be kept, it isn't replaced.
+        fs::write(store.schedule_path(), &edited).unwrap();
+        for n in 1..1000 {
+            fs::write(store.dir().join(format!("schedule.edited-{n}.toml")), "").unwrap();
+        }
+        assert!(matches!(store.save_semesters(&semesters), Err(StorageError::Protected { .. })));
+        assert_eq!(fs::read_to_string(store.schedule_path()).unwrap(), edited);
+        // Deleted: there's nothing to keep.
+        fs::remove_file(store.schedule_path()).unwrap();
+        assert_eq!(store.outside_change(), None);
+        assert_eq!(store.save_semesters(&semesters).unwrap(), None);
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
+    fn a_backup_a_day() {
+        let store = store_with("backup", &full_file("09:00"));
+        let backup = store.dir().join("schedule.backup.toml");
+        let mut semesters = store.load_semesters().value;
+        store.back_up(&Semesters::default()).unwrap();
+        assert!(!backup.exists(), "an empty schedule isn't worth a copy");
+        store.back_up(&semesters).unwrap();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), full_file("09:00"));
+        // Not again today.
+        semesters.todos.clear();
+        store.save_semesters(&semesters).unwrap();
+        store.back_up(&semesters).unwrap();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), full_file("09:00"));
+        // The next day.
+        let yesterday = SystemTime::now() - Duration::from_secs(24 * 60 * 60);
+        let age = || fs::File::options().write(true).open(&backup).unwrap().set_modified(yesterday).unwrap();
+        age();
+        store.back_up(&semesters).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), fs::read(store.schedule_path()).unwrap());
+        // A file that broke never gets there, and the message says where the copy is.
+        age();
+        fs::write(store.schedule_path(), "").unwrap();
+        store.back_up(&semesters).unwrap();
+        assert!(!fs::read(&backup).unwrap().is_empty());
+        let loaded = store.load_semesters();
+        let [Notice::StartedFresh { backup: Some(name), .. }] = &loaded.notices[..] else {
+            panic!("{:?}", loaded.notices)
+        };
+        assert_eq!(name, "schedule.backup.toml");
         fs::remove_dir_all(store.dir()).unwrap();
     }
 }

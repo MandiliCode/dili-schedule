@@ -99,7 +99,7 @@ On first launch, a short tour asks for your language, look and study week. You c
 
 **Semesters:** Settings → Semesters lets you start a new semester (empty, or copying your courses), rename one, or switch between them.
 
-Everything saves automatically to `schedule.toml`, a plain text file you can also edit by hand (Settings → Schedule file).
+Everything saves automatically to `schedule.toml`, a plain text file you can also edit by hand (Settings → Schedule file); the app loads your changes when you save it. A copy is kept once a day as `schedule.backup.toml`.
 
 **Where your data lives:** `%APPDATA%\Dili Schedule`, or the `data` folder next to the app in the portable version. Uninstalling keeps your data.
 

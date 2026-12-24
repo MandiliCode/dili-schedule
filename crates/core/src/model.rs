@@ -62,6 +62,14 @@ impl Semesters {
         true
     }
 
+    /// Nothing in it yet: no courses, events, plans or things to do.
+    pub fn is_blank(&self) -> bool {
+        let schedules = || self.semesters.iter().map(|s| &s.schedule);
+        self.plans.is_empty()
+            && self.todos.is_empty()
+            && schedules().all(|s| s.courses.is_empty() && s.events.is_empty())
+    }
+
     /// Fixes up anything a hand-edited file could get wrong.
     pub fn repair(&mut self) {
         if self.semesters.is_empty() {

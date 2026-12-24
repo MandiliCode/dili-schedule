@@ -161,8 +161,9 @@ impl EventDraft {
         if course.is_none() && !custom {
             return Err(EventProblem::NoCourse);
         }
-        // Earliest first; the usual choice isn't written down, so it can improve later.
-        let leads: Vec<EventLead> = EventLead::CHOICES.into_iter().filter(|l| self.leads.contains(l)).collect();
+        // Times written in the file by hand stay, though the window doesn't show them. The usual
+        // choice isn't written down, so it can improve later.
+        let leads = EventLead::in_order(self.leads.clone());
         Ok(Event {
             kind: self.kind,
             course,
@@ -227,6 +228,20 @@ mod tests {
         d.course = Some(0);
         d.follow_class(&s);
         assert_eq!(d.time.unwrap().to_string(), "23:59");
+    }
+
+    #[test]
+    fn times_written_by_hand_stay() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let mut d = EventDraft::new(date(2026, 12, 20), &s, now());
+        let mut event = d.build("", "", None, &s).unwrap();
+        event.reminders = Some(vec![EventLead::Days(2), EventLead::Minutes(90)]);
+        d = EventDraft::edit(0, &event, &s, now());
+        assert_eq!(d.build("", "Lab 4", None, &s).unwrap().reminders, event.reminders);
+        d.toggle_lead(EventLead::Minutes(60));
+        d.toggle_lead(EventLead::Days(7));
+        let all = [EventLead::Days(7), EventLead::Days(2), EventLead::Minutes(90), EventLead::Minutes(60)];
+        assert_eq!(d.build("", "", None, &s).unwrap().reminders, Some(all.to_vec()));
     }
 
     #[test]

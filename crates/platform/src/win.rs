@@ -27,7 +27,7 @@ use winreg::{
     enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE},
 };
 
-use crate::{APP_ID, OnActivated, Toast, autostart, toast_xml};
+use crate::{APP_ID, OnActivated, Toast, autostart, toast_xml, toast_xml::decode_argument};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Dili Schedule";
@@ -77,7 +77,7 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
             && let Ok(args) = args.cast::<ToastActivatedEventArgs>()
             && let Ok(argument) = args.Arguments()
         {
-            on_activated(argument.to_string_lossy());
+            on_activated(decode_argument(&argument.to_string_lossy()));
         }
         Ok(())
     });

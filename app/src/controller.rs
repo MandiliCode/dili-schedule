@@ -4,6 +4,7 @@
 //! an undo snapshot, saves the file and refreshes the screen.
 
 mod checklist;
+mod files;
 mod online;
 mod plans;
 
@@ -36,6 +37,7 @@ use crate::{
     PlanProblem, SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind,
     TodoEditor, TodoProblem, TodoView, Words, system, view,
 };
+pub use files::Warning;
 
 /// The editor's reminder chips, labelled in the current language's digits.
 /// The editor's reminder chips in reading order (reversed for right-to-left).
@@ -134,7 +136,7 @@ pub struct State {
     pub store: Store,
     pub settings: Settings,
     pub semesters: Semesters,
-    pub warning: String,
+    pub warnings: Vec<Warning>,
     pub clock: Clock,
     /// Test mode (dev options): the real things, put aside while everything happens on a copy.
     pub real: Option<Box<Real>>,
@@ -153,9 +155,9 @@ impl State {
         &self.semesters.current().schedule
     }
 
-    /// Saves the schedule, unless it's test mode's copy.
-    fn save_semesters(&self) -> Result<(), dili_storage::StorageError> {
-        if self.real.is_some() { Ok(()) } else { self.store.save_semesters(&self.semesters) }
+    /// Saves the schedule, unless it's test mode's copy (see [`Controller::saved`]).
+    fn save_semesters(&self) -> Result<Option<String>, dili_storage::StorageError> {
+        if self.real.is_some() { Ok(None) } else { self.store.save_semesters(&self.semesters) }
     }
 
     fn save_settings(&self) -> Result<(), dili_storage::StorageError> {
@@ -254,6 +256,12 @@ pub struct Controller {
     moment_count: Cell<i32>,
     /// The quiz just added from the right-click menu, for Edit on its message.
     added_event: RefCell<Option<dili_core::Event>>,
+    /// The schedule file changed outside the app: how it looked at the last check, and the version
+    /// that couldn't be loaded.
+    file_change: Cell<Option<dili_storage::Stamp>>,
+    file_refused: Cell<Option<dili_storage::Stamp>>,
+    /// The day of the last backup.
+    backed_up: Cell<Option<jiff::civil::Date>>,
     /// Dev options: which message "Next message" shows next.
     next_toast: Cell<usize>,
 }
@@ -306,8 +314,14 @@ impl Controller {
             quiet_tick: Cell::new(false),
             moment_count: Cell::new(0),
             added_event: RefCell::new(None),
+            file_change: Cell::new(None),
+            file_refused: Cell::new(None),
+            backed_up: Cell::new(None),
             next_toast: Cell::new(0),
         });
+        c.back_up(today);
+        // Already mentioned at start: trying again waits for another version, or for Reload.
+        c.file_refused.set(c.state.borrow().store.outside_change());
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
         c.connect(ui);
 
@@ -390,11 +404,11 @@ impl Controller {
         on!(app.on_open_data_folder, |c| {
             let dir = c.state.borrow().store.dir().to_owned();
             let _ = std::fs::create_dir_all(&dir);
-            c.report(system::open_folder(&dir).err().map(|e| format!("Could not open the folder: {e}")));
+            c.not_opened(None, system::open_folder(&dir));
         });
         on!(app.on_reload_schedule, |c| c.reload_schedule());
         on!(app.on_open_url, |c, url| {
-            c.report(opener::open_browser(url.as_str()).err().map(|e| format!("Could not open {url}: {e}")));
+            c.not_opened(Some(url.to_string()), opener::open_browser(url.as_str()));
         });
         {
             let weak = Rc::downgrade(self);
@@ -417,7 +431,7 @@ impl Controller {
         });
         on!(app.on_phrase, |c, key| c.phrases.borrow_mut().next(key.as_str()));
         on!(app.on_dismiss_warning, |c| {
-            c.state.borrow_mut().warning.clear();
+            c.state.borrow_mut().warnings.clear();
             c.refresh_warning();
         });
 
@@ -483,15 +497,15 @@ impl Controller {
         on!(app.on_toggle_pause, |c| c.toggle_pause());
         on!(app.on_send_test_reminder, |c| c.send_test_reminder());
         on!(app.on_open_notification_settings, |c| {
-            c.report(
-                opener::open("ms-settings:notifications")
-                    .err()
-                    .map(|e| format!("Could not open Windows settings: {e}")),
-            );
+            c.not_opened(Some("ms-settings:notifications".into()), opener::open("ms-settings:notifications"));
         });
         on!(app.on_set_close_to_tray, |c, on| c.update_settings(|s| s.close_to_tray = on));
         on!(app.on_set_start_with_windows, |c, on| {
-            c.report(dili_platform::set_start_with_windows(on).err());
+            // It's the real one, whatever else is only pretended.
+            if c.state.borrow().real.is_some() {
+                return;
+            }
+            c.warn(dili_platform::set_start_with_windows(on).err().map(Warning::Other));
             c.refresh_all();
         });
         // It can be changed in Task Manager while the app is open.
@@ -570,7 +584,8 @@ impl Controller {
         }));
         on!(todo.on_toggle_lead, |c, i| {
             if let Some(lead) = EventLead::CHOICES.get(i as usize) {
-                c.edit_todo_draft(|d| d.toggle_lead(*lead));
+                let schedule = c.state.borrow().schedule().clone();
+                c.edit_todo_draft(|d| d.toggle_lead(*lead, &schedule));
             }
         });
         on!(todo.on_set_assignment, |c, on| c.edit_todo_draft(|d| d.assignment = on));
@@ -589,12 +604,12 @@ impl Controller {
         // Semesters
         on!(app.on_switch_semester, |c, i| {
             let before = c.state.borrow().schedule().clone();
-            let error = {
+            let result = {
                 let mut st = c.state.borrow_mut();
                 st.semesters.active = (i as usize).min(st.semesters.semesters.len() - 1);
-                st.save_semesters().err()
+                st.save_semesters()
             };
-            c.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+            c.saved(result);
             c.with_ui(|ui| ui.global::<App>().set_picked(-1));
             c.week_shift.set(0);
             c.refit_todo_draft(&before);
@@ -643,6 +658,7 @@ impl Controller {
         on!(dev.on_load_schedule, |c| {
             c.load_test_schedule();
         });
+        on!(dev.on_crash, |_c| panic!("a test crash from the dev options"));
 
         // The calendar
         on!(app.on_open_calendar, |c| {
@@ -870,27 +886,32 @@ impl Controller {
     /// `change` returns false when it didn't change anything.
     fn commit(&self, change: impl FnOnce(&mut Semesters) -> bool) -> bool {
         let snapshot = self.state.borrow().semesters.clone();
-        let (changed, error) = {
+        let result = {
             let mut st = self.state.borrow_mut();
             if !change(&mut st.semesters) {
                 return false;
             }
             st.semesters.repair();
-            (true, st.save_semesters().err())
+            st.save_semesters()
         };
-        self.settle_event_reminders(&snapshot);
+        self.settle_reminders(&snapshot);
         self.refit_todo_draft(&snapshot.current().schedule);
         self.undo.borrow_mut().push(snapshot);
-        self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+        self.saved(result);
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
-        changed
+        true
     }
 
-    /// Events and lines of the checklist that are new or moved don't remind about moments that
-    /// had already passed: a quiz added for tomorrow doesn't announce itself right away.
-    fn settle_event_reminders(&self, before: &Semesters) {
+    /// Events and lines of the checklist that are new or moved, and reminders that were just turned
+    /// on, don't remind about moments that had already passed: a quiz added for tomorrow doesn't
+    /// announce itself right away.
+    fn settle_reminders(&self, before: &Semesters) {
         let mut st = self.state.borrow_mut();
+        self.settle_classes(
+            &st,
+            (Agenda { schedule: &before.current().schedule, plans: &before.plans }, &st.settings.reminders.before),
+        );
         let now = st.clock.now();
         let known: Vec<String> = before.semesters.iter().flat_map(|s| &s.schedule.events).map(|e| e.key()).collect();
         // Only its name changed: a snoozed reminder is still about it.
@@ -906,23 +927,28 @@ impl Controller {
             }
         }
         let at = moment(now.date, now.time);
-        let mut passed: Vec<String> = st
-            .semesters
-            .semesters
-            .iter()
-            .flat_map(|s| &s.schedule.events)
-            .filter(|e| e.kind.is_timed() && !known.contains(&e.key()))
-            .flat_map(|e| e.passed_keys(at))
-            .collect();
+        // The reminders there were, sent or not.
+        let old_events = before.semesters.iter().flat_map(|s| &s.schedule.events);
+        let mut known: std::collections::HashSet<String> = old_events.flat_map(|e| e.reminder_keys()).collect();
         let schedule = &before.current().schedule;
-        let known: Vec<String> = before.todos.iter().flat_map(|t| t.keys(schedule, at)).collect();
+        known.extend(before.todos.iter().flat_map(|t| t.reminder_keys(schedule, at)));
         let schedule = st.schedule();
-        let is_known = |key: &str| known.iter().any(|k| k == key);
-        passed.extend(st.semesters.todos.iter().flat_map(|t| t.passed_keys(schedule, at, is_known)));
+        let mut passed: Vec<String> = events().filter(|e| e.kind.is_timed()).flat_map(|e| e.passed_keys(at)).collect();
+        passed.extend(st.semesters.todos.iter().flat_map(|t| t.passed_keys(schedule, at)));
+        // A snoozed one still has to come back, whatever it's called now.
+        passed.retain(|key| !known.contains(key) && !self.reminders.borrow().is_snoozed(key));
         if !passed.is_empty() {
             st.settings.event_reminders_sent.extend(passed);
             let _ = st.save_settings();
         }
+    }
+
+    /// The same for classes and plans, which only remember what they sent until the app closes.
+    /// `before`: what was planned, and the default lead times.
+    fn settle_classes(&self, st: &State, before: crate::reminders::Plan) {
+        let now = st.clock.now();
+        let after = (st.agenda(), &st.settings.reminders.before[..]);
+        self.reminders.borrow_mut().settle(now.date, now.time, before, after);
     }
 
     fn commit_with_toast(&self, change: impl FnOnce(&mut Semesters) -> bool, toast: ToastKind, subject: &str) -> bool {
@@ -935,12 +961,13 @@ impl Controller {
 
     fn undo(&self) {
         let Some(previous) = self.undo.borrow_mut().pop() else { return };
-        let (before, error) = {
+        let (before, result) = {
             let mut st = self.state.borrow_mut();
             let before = std::mem::replace(&mut st.semesters, previous);
-            (before, st.save_semesters().err())
+            (before, st.save_semesters())
         };
-        self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+        self.settle_reminders(&before);
+        self.saved(result);
         self.hide_toast();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refit_todo_draft(&before.current().schedule);
@@ -1533,49 +1560,15 @@ impl Controller {
     // ----- Settings and files -----
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) {
-        let error = {
+        let result = {
             let mut st = self.state.borrow_mut();
+            let leads = st.settings.reminders.before.clone();
             change(&mut st.settings);
-            st.save_settings().err()
+            self.settle_classes(&st, (st.agenda(), &leads));
+            st.save_settings()
         };
-        self.report(error.map(|e| format!("Settings could not be saved: {e}")));
+        self.saved_settings(result);
         self.refresh_all();
-    }
-
-    fn open_schedule_file(&self) {
-        let (path, error) = {
-            let st = self.state.borrow();
-            // Create the file first so there's something to open.
-            let error = (!st.store.has_schedule()).then(|| st.save_semesters().err()).flatten();
-            (st.store.schedule_path(), error)
-        };
-        self.report(error.map(|e| e.to_string()));
-        self.report(system::open_in_editor(&path).err().map(|e| format!("Could not open {}: {e}", path.display())));
-    }
-
-    fn reload_schedule(&self) {
-        let loaded = self.state.borrow().store.load_semesters();
-        let before = {
-            let mut st = self.state.borrow_mut();
-            st.warning = loaded.warning.unwrap_or_default();
-            std::mem::replace(&mut st.semesters, loaded.value)
-        };
-        self.undo.borrow_mut().clear();
-        self.week_shift.set(0);
-        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
-        // The file may not have been readable at start.
-        self.upgrade_sent_reminders();
-        self.refit_todo_draft(&before.current().schedule);
-        self.refresh_schedule();
-        self.refresh_warning();
-    }
-
-    /// Shows an error message in the warning banner.
-    fn report(&self, message: Option<String>) {
-        if let Some(message) = message {
-            self.state.borrow_mut().warning = message;
-            self.refresh_warning();
-        }
     }
 
     /// Shows a message. The window counts down its few seconds (see `Toast`), waiting while
@@ -1803,23 +1796,20 @@ impl Controller {
             changed |= semester.schedule.prune_cancelled(&week_of);
         }
         if changed {
-            let error = st.save_semesters().err();
+            let result = st.save_semesters();
             let schedule = st.schedule().clone();
             drop(st);
-            self.report(error.map(|e| format!("The schedule could not be saved: {e}")));
+            self.saved(result);
             self.refit_todo_draft(&schedule);
         }
-    }
-
-    fn refresh_warning(&self) {
-        let warning = self.state.borrow().warning.clone();
-        self.with_ui(|ui| ui.global::<App>().set_warning(warning.into()));
     }
 
     /// Updates everything that depends on the current time. Runs every 20 seconds.
     pub fn tick(&self) {
         let fmt = self.format();
         self.prune_old();
+        let today = self.state.borrow().clock.now().date;
+        self.back_up(today);
         let st = self.state.borrow();
         let schedule = st.schedule();
         let agenda = st.agenda();
@@ -2007,6 +1997,7 @@ impl Controller {
 
     // ----- Reminders -----
 
+    /// Whether "Pause for today" was pressed on that date.
     fn paused_today(&self, settings: &Settings, date: jiff::civil::Date) -> bool {
         settings.reminders.paused_on.as_deref() == Some(date.to_string().as_str())
     }
@@ -2037,31 +2028,41 @@ impl Controller {
     }
 
     /// Reminders for quizzes, exams and the checklist. The ones sent are saved, so restarting
-    /// the app doesn't repeat them; one missed while the app was closed comes when it opens.
+    /// the app doesn't repeat them; one missed while the app was closed comes when it opens, and
+    /// one held back by "Pause for today" in the morning (see [`dili_core::waits_for_morning`]).
     fn check_event_reminders(&self, now: &Now) {
         let at = moment(now.date, now.time);
         let (events, todos, keys) = {
             let st = self.state.borrow();
             let schedule = st.schedule();
-            let sent = |key: &str| st.settings.event_reminders_sent.iter().any(|s| s == key);
-            let due_events = dili_core::due_events(schedule, at, sent);
-            let due_todos = st.semesters.due_todos(at, sent);
             let mut engine = self.reminders.borrow_mut();
-            let snoozed = engine.snoozed_events(at);
+            let (snoozed_events, snoozed_todos) = (engine.snoozed_events(at), engine.snoozed_todos(at));
+            // Snoozed ones count as not sent (so a restart doesn't lose them), but wait their time.
+            let sent = |key: &str| st.settings.event_reminders_sent.iter().any(|s| s == key) || engine.is_snoozed(key);
+            let after_pause = self.paused_today(&st.settings, days_after(now.date, -1));
+            let waits = |since, start| after_pause && dili_core::waits_for_morning(since, start, at);
+            let due_events = dili_core::due_events(schedule, at, sent);
+            let (held, due_events): (Vec<_>, Vec<_>) =
+                due_events.into_iter().partition(|d| waits(d.since, schedule.events[d.event].moment()));
             let ahead = |e: &dili_core::Event| e.done.is_none() && e.moment() > at;
             let find = |key: &String| schedule.events.iter().position(|e| e.key() == *key && ahead(e));
-            let mut events: Vec<usize> =
-                due_events.iter().map(|d| d.event).chain(snoozed.iter().filter_map(find)).collect();
-            events.dedup();
-            let snoozed = engine.snoozed_todos(at);
+            let mut events: Vec<usize> = due_events.iter().map(|d| d.event).collect();
+            for event in snoozed_events.iter().filter_map(find) {
+                if !events.contains(&event) && held.iter().all(|h| h.event != event) {
+                    events.push(event);
+                }
+            }
+            let due_todos = st.semesters.due_todos(at, sent);
+            let (held, due_todos): (Vec<_>, Vec<_>) = due_todos.into_iter().partition(|d| waits(d.since, d.moment()));
             let find = |key: &String| {
                 let mut todos = st.semesters.todos.iter();
                 todos.find_map(|t| t.find(key, schedule, at).map(|deadline| (t.clone(), deadline)))
             };
             let due = |d: &dili_core::DueTodo| Some((st.semesters.todos.get(d.todo)?.clone(), d.deadline));
             let mut todos: Vec<(dili_core::Todo, dili_core::Deadline)> = due_todos.iter().filter_map(due).collect();
-            for todo in snoozed.iter().filter_map(find) {
-                if !todos.contains(&todo) {
+            let held: Vec<_> = held.iter().filter_map(due).collect();
+            for todo in snoozed_todos.iter().filter_map(find) {
+                if !todos.contains(&todo) && !held.contains(&todo) {
                     todos.push(todo);
                 }
             }
@@ -2082,11 +2083,19 @@ impl Controller {
             sent.retain(|k| ahead.iter().any(|key| k.starts_with(key.as_str())));
             sent.sort();
             sent.dedup();
-            let error = st.save_settings().err();
+            let result = st.save_settings();
             drop(st);
-            self.report(error.map(|e| format!("Settings could not be saved: {e}")));
+            self.saved_settings(result);
         }
         self.announce(&events, &todos, now);
+    }
+
+    /// Shows a notification. If that fails there's nothing to answer, so its sound stops, too.
+    fn show_notification(&self, toast: &Toast) {
+        if let Err(e) = dili_platform::show_toast(toast, Arc::new(on_notification_click)) {
+            self.stop_reminder_sound();
+            self.warn(Some(Warning::Other(e)));
+        }
     }
 
     /// One notification each, or a single one when there are many (the app was closed for a while).
@@ -2117,7 +2126,7 @@ impl Controller {
             sound: self.ring(&dili_storage::ReminderSettings { style: ReminderStyle::Notification, ..r }),
             actions: Vec::new(),
         };
-        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+        self.show_notification(&toast);
     }
 
     fn send_event_reminder(&self, event: &dili_core::Event, now: &Now) {
@@ -2172,7 +2181,7 @@ impl Controller {
             sound: self.ring(&r),
             actions,
         };
-        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+        self.show_notification(&toast);
     }
 
     /// `style`: instead of the one in Settings (dev options).
@@ -2244,13 +2253,20 @@ impl Controller {
             sound: self.ring(&reminders),
             actions,
         };
-        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+        self.show_notification(&toast);
     }
 
     /// Plays the reminder's sound in the app (an alarm loops until it's dismissed, for at
     /// most 10 minutes). Returns the sound the notification itself should make: none when the
     /// app plays it, Windows' own when the app can't (no speakers, a file that won't play).
+    /// While Windows blocks the app's notifications it stays silent: there'd be nothing to stop
+    /// the sound with, or to say what it's about.
     fn ring(&self, r: &dili_storage::ReminderSettings) -> Option<String> {
+        let blocked = dili_platform::notifications_blocked();
+        self.with_ui(|ui| ui.global::<App>().set_notifications_blocked(blocked));
+        if blocked {
+            return None;
+        }
         let (sound, file) = r.sound();
         if sound == ReminderSound::Silent {
             return None;
@@ -2262,6 +2278,7 @@ impl Controller {
             Ok(()) => {
                 self.with_ui(|ui| ui.global::<App>().set_can_play(true));
                 self.reminder_sounding.set(true);
+                self.show_ringing(alarm);
                 if alarm {
                     self.alarm_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(600), || {
                         if let Some(c) = current() {
@@ -2278,8 +2295,16 @@ impl Controller {
         }
     }
 
+    /// "Stop the alarm" is in the tray's menu while one rings.
+    fn show_ringing(&self, ringing: bool) {
+        if let Some(tray) = self.tray.borrow().as_ref().and_then(|t| t.upgrade()) {
+            tray.set_ringing(ringing);
+        }
+    }
+
     fn stop_reminder_sound(&self) {
         self.alarm_timer.stop();
+        self.show_ringing(false);
         if self.reminder_sounding.replace(false) {
             self.speaker.borrow_mut().stop();
         }
@@ -2344,7 +2369,7 @@ impl Controller {
             && sound == ReminderSound::File
             && !self.speaker.borrow().unavailable()
         {
-            self.report(Some(e));
+            self.warn(Some(Warning::Other(e)));
         }
         self.with_ui(|ui| {
             let app = ui.global::<App>();
@@ -2392,8 +2417,7 @@ impl Controller {
             sound: self.ring(&r),
             actions: if alarm { vec![Action { label: String::new(), argument: None }] } else { Vec::new() },
         };
-        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
-        ui.global::<App>().set_notifications_blocked(dili_platform::notifications_blocked());
+        self.show_notification(&toast);
     }
 
     /// A click on one of our notifications (already back on the UI thread).
@@ -2420,13 +2444,50 @@ impl Controller {
             }
             _ => return self.show_window(),
         };
-        if let Some(subject) = subject {
-            let (now, minutes) = {
-                let st = self.state.borrow();
-                (st.clock.now(), st.settings.reminders.snooze)
+        match subject {
+            Some(subject) if self.is_there(&subject) => self.snooze(subject),
+            // It was changed or deleted since: better the app than a button that does nothing.
+            _ => self.show_window(),
+        }
+    }
+
+    /// Whether what a notification was about is still as it was then.
+    fn is_there(&self, subject: &Subject) -> bool {
+        let st = self.state.borrow();
+        let (schedule, now) = (st.schedule(), st.clock.now());
+        match subject {
+            Subject::Class { code, date, start } => {
+                let mut classes = schedule.classes_on(*date).into_iter();
+                classes.any(|b| b.start == *start && schedule.courses[b.course].code == *code)
+            }
+            Subject::Plan { name, date, start } => {
+                st.semesters.plans.iter().any(|p| p.name == *name && p.start == *start && p.occurs_on(*date))
+            }
+            Subject::Event(key) => schedule.events.iter().any(|e| e.key() == *key),
+            Subject::Todo(key) => {
+                st.semesters.todos.iter().any(|t| t.keys(schedule, moment(now.date, now.time)).contains(key))
+            }
+        }
+    }
+
+    /// Reminds about it again in a few minutes. Quizzes, exams and the checklist count as not
+    /// reminded until then: if the app is closed in the meantime, they come when it opens.
+    fn snooze(&self, subject: Subject) {
+        let result = {
+            let mut st = self.state.borrow_mut();
+            let (now, minutes) = (st.clock.now(), st.settings.reminders.snooze);
+            let result = match &subject {
+                Subject::Event(key) | Subject::Todo(key) => {
+                    let is_other = |r: &String| r.rsplit_once(' ').is_none_or(|(about, _)| about != key);
+                    st.settings.event_reminders_sent.retain(is_other);
+                    st.save_settings()
+                }
+                _ => Ok(()),
             };
             self.reminders.borrow_mut().snooze(moment(now.date, now.time), minutes, subject);
-        }
+            result
+        };
+        self.saved_settings(result);
     }
 
     // ----- Other weeks and the calendar -----
@@ -3071,7 +3132,7 @@ impl Controller {
     /// dates, 5 the language card, 6 the welcome tour, 7 the checklist's last tick, 8 the box
     /// that asks for a link.
     fn test_replay(&self, what: i32) {
-        const TOASTS: [ToastKind; 20] = [
+        const TOASTS: [ToastKind; 21] = [
             ToastKind::Added,
             ToastKind::Saved,
             ToastKind::Moved,
@@ -3092,6 +3153,7 @@ impl Controller {
             ToastKind::Ticked,
             ToastKind::Online,
             ToastKind::InPerson,
+            ToastKind::FileLoaded,
         ];
         let code = self.state.borrow().schedule().courses.first().map_or("CS 201".to_owned(), |c| c.code.clone());
         // Out of the way, so the message or card can be seen.
@@ -3130,6 +3192,8 @@ impl Controller {
         tray.on_open_app(move || c.show_window());
         let c = Rc::clone(self);
         tray.on_toggle_pause(move || c.toggle_pause());
+        let c = Rc::clone(self);
+        tray.on_stop_alarm(move || c.stop_reminder_sound());
         tray.on_quit_app(|| {
             let _ = slint::quit_event_loop();
         });

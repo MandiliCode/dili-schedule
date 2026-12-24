@@ -43,6 +43,12 @@ pub enum Subject {
     Todo(String),
 }
 
+/// A snoozed class reminder still helps this many minutes after the class started; then it's dropped.
+const LATE: i32 = 15;
+
+/// What class and plan reminders depend on: what's planned, and the default lead times.
+pub type Plan<'a> = (Agenda<'a>, &'a [u16]);
+
 #[derive(Debug, Default)]
 pub struct Engine {
     /// (class date, course code, class start, lead) already announced. Codes rather than
@@ -107,12 +113,11 @@ impl Engine {
             };
             if let Some((about, day, start)) = found {
                 let days = days_between(date, day) as i32;
-                out.push(Fire {
-                    about,
-                    date: day,
-                    start,
-                    minutes_to_start: days * 24 * 60 + i32::from(start.minutes()) - i32::from(now.minutes()),
-                });
+                let minutes_to_start = days * 24 * 60 + i32::from(start.minutes()) - i32::from(now.minutes());
+                // The laptop was closed for hours.
+                if minutes_to_start > -LATE {
+                    out.push(Fire { about, date: day, start, minutes_to_start });
+                }
             }
         }
         out
@@ -129,6 +134,38 @@ impl Engine {
             self.sent.insert(key(longer));
         }
         true
+    }
+
+    /// The lead times were changed: one that was just turned on doesn't announce a class right away
+    /// when its moment has already passed.
+    pub fn settle(&mut self, date: Date, now: TimeOfDay, before: Plan, after: Plan) {
+        let is_new = |old: Option<&[u16]>, lead: u16| old.is_some_and(|old| !old.contains(&lead));
+        let mut passed = Vec::new();
+        for due in due_reminders(after.0.schedule, date, now, after.1) {
+            let course = &after.0.schedule.courses[due.block.course];
+            let old = before.0.schedule;
+            let mut classes = old.classes_on(due.date).into_iter().map(|b| (b.start, &old.courses[b.course]));
+            let class = classes.find(|(start, c)| *start == due.block.start && c.code == course.code);
+            if is_new(class.map(|(_, c)| c.reminders.as_deref().unwrap_or(before.1)), due.lead) {
+                passed.push((due.date, course.code.clone(), due.block.start, due.lead));
+            }
+        }
+        for due in after.0.due_plans(date, now, after.1) {
+            let plan = &after.0.plans[due.plan];
+            let mut old = before.0.plans.iter();
+            let old = old.find(|p| p.name == plan.name && p.start == plan.start && p.occurs_on(due.date));
+            if is_new(old.map(|p| p.reminders.as_deref().unwrap_or(before.1)), due.lead) {
+                passed.push((due.date, format!("plan {}", plan.name), plan.start, due.lead));
+            }
+        }
+        self.sent.extend(passed);
+    }
+
+    /// Whether a reminder about a quiz, an exam or the checklist is snoozed. `reminder` is its key
+    /// with the lead time after it.
+    pub fn is_snoozed(&self, reminder: &str) -> bool {
+        let Some((about, _)) = reminder.rsplit_once(' ') else { return false };
+        self.snoozed.iter().any(|(_, s)| matches!(s, Subject::Event(key) | Subject::Todo(key) if key == about))
     }
 
     /// Snoozed quizzes and exams whose time is up (their keys).
@@ -242,6 +279,47 @@ mod tests {
     }
 
     #[test]
+    fn an_old_snooze_is_dropped() {
+        let s = sample_for_week(WEEK_PRESETS[0]); // CS 201 at 8:00
+        for (woken, comes) in [("08:14", true), ("08:15", false), ("13:00", false)] {
+            let mut e = Engine::default();
+            e.check(day(13), t("07:50"), only(&s), &[10]);
+            cs201(&mut e, "07:50");
+            let fires = e.check(day(13), t(woken), only(&s), &[]);
+            assert_eq!(
+                fires.iter().map(|f| f.start).collect::<Vec<_>>(),
+                vec![t("08:00"); usize::from(comes)],
+                "{woken}"
+            );
+            assert!(e.check(day(13), t(woken), only(&s), &[]).is_empty(), "gone for good");
+        }
+    }
+
+    #[test]
+    fn an_earlier_reminder_turned_on_late_stays_quiet() {
+        let s = sample_for_week(WEEK_PRESETS[0]); // CS 201 at 8:00
+        let mut e = Engine::default();
+        // Half an hour before class, "an hour before" is turned on.
+        e.settle(day(13), t("07:30"), (only(&s), &[10]), (only(&s), &[60, 10]));
+        let first = e.check(day(13), t("07:30"), only(&s), &[60, 10]);
+        assert!(first.iter().all(|f| s.courses[course(f)].code != "CS 201"), "{first:?}");
+        // The one that was on already still comes.
+        assert_eq!(e.check(day(13), t("07:50"), only(&s), &[60, 10])[0].minutes_to_start, 10);
+        // The same for one course's own choice.
+        let mut own = s.clone();
+        own.courses[0].reminders = Some(vec![45]);
+        let mut e = Engine::default();
+        e.settle(day(13), t("07:20"), (only(&s), &[10]), (only(&own), &[10]));
+        assert!(e.check(day(13), t("07:20"), only(&own), &[10]).is_empty());
+        // A class that's new, or a choice that didn't change, reminds as always.
+        let mut e = Engine::default();
+        let empty = Schedule::default();
+        e.settle(day(13), t("07:55"), (only(&empty), &[10]), (only(&s), &[10]));
+        e.settle(day(13), t("07:55"), (only(&s), &[10]), (only(&s), &[10]));
+        assert_eq!(e.check(day(13), t("07:55"), only(&s), &[10]).len(), 1);
+    }
+
+    #[test]
     fn a_reminder_before_midnight_is_not_repeated_after_it() {
         let mut s = sample_for_week(WEEK_PRESETS[0]);
         s.courses.truncate(1);
@@ -296,6 +374,7 @@ mod tests {
         let mut e = Engine::default();
         let at = |time: &str| moment(day(13), t(time));
         e.snooze(at("20:00"), 5, Subject::Event("quiz".into()));
+        assert!(e.is_snoozed("quiz 1d") && !e.is_snoozed("quiz 2 1d"));
         assert!(e.snoozed_events(at("20:04")).is_empty());
         assert_eq!(e.snoozed_events(at("20:05")), vec!["quiz".to_owned()]);
         assert!(e.snoozed_events(at("20:06")).is_empty());

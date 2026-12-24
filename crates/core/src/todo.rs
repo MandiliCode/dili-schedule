@@ -149,17 +149,22 @@ impl Todo {
         self.upcoming(schedule, now).into_iter().map(|d| self.key(d)).collect()
     }
 
-    /// The keys of its reminders whose time has passed (see [`crate::Event::passed_keys`]),
-    /// about deadlines whose own key isn't `known`.
-    pub fn passed_keys(&self, schedule: &Schedule, now: DateTime, known: impl Fn(&str) -> bool) -> Vec<String> {
-        let new = self.upcoming(schedule, now).into_iter().filter(|&d| !known(&self.key(d)));
-        new.flat_map(|d| self.passed_for(d, now)).collect()
+    /// The keys of all its reminders, about every deadline they can be about now.
+    pub fn reminder_keys(&self, schedule: &Schedule, now: DateTime) -> Vec<String> {
+        let keys = self.keys(schedule, now);
+        keys.iter().flat_map(|key| self.leads().iter().map(move |lead| format!("{key} {lead}"))).collect()
     }
 
-    fn passed_for(&self, deadline: Deadline, now: DateTime) -> Vec<String> {
+    /// The keys of its reminders whose time has passed (see [`crate::Event::passed_keys`]).
+    pub fn passed_keys(&self, schedule: &Schedule, now: DateTime) -> Vec<String> {
+        let upcoming = self.upcoming(schedule, now).into_iter();
+        upcoming.flat_map(|d| self.passed_for(d, now)).map(|(_, key)| key).collect()
+    }
+
+    fn passed_for(&self, deadline: Deadline, now: DateTime) -> Vec<(DateTime, String)> {
         let key = self.key(deadline);
-        let passed = self.leads().iter().filter(|l| l.moment_before(deadline.0, deadline.1).is_some_and(|m| m <= now));
-        passed.map(|lead| format!("{key} {lead}")).collect()
+        let moments = self.leads().iter().filter_map(|l| Some((l.moment_before(deadline.0, deadline.1)?, l)));
+        moments.filter(|(m, _)| *m <= now).map(|(m, lead)| (m, format!("{key} {lead}"))).collect()
     }
 }
 
@@ -214,7 +219,16 @@ pub struct DueTodo {
     pub todo: usize,
     /// Which one of a weekly thing's days it's about.
     pub deadline: Deadline,
+    /// When the latest of its waiting reminders was meant to come.
+    pub since: DateTime,
     pub keys: Vec<String>,
+}
+
+impl DueTodo {
+    /// When it has to be done.
+    pub fn moment(&self) -> DateTime {
+        moment(self.deadline)
+    }
 }
 
 impl Semesters {
@@ -257,14 +271,13 @@ impl Semesters {
         for (todo, t) in self.todos.iter().enumerate() {
             let ahead = t.upcoming(schedule, now).into_iter().filter(|&d| moment(d) > now && !t.is_done_for(d.0));
             for deadline in ahead {
-                let keys = t.passed_for(deadline, now);
-                if keys.iter().all(|k| sent(k)) {
-                    continue;
-                }
+                let passed = t.passed_for(deadline, now);
+                let Some(since) = passed.iter().filter(|(_, key)| !sent(key)).map(|(m, _)| *m).max() else { continue };
+                let keys = passed.into_iter().map(|(_, key)| key);
                 let more = t.leads().iter().any(|l| l.moment_before(deadline.0, deadline.1).is_some_and(|m| m > now));
                 match out.last_mut() {
                     Some(next) if next.todo == todo && more => next.keys.extend(keys),
-                    _ => out.push(DueTodo { todo, deadline, keys }),
+                    _ => out.push(DueTodo { todo, deadline, since, keys: keys.collect() }),
                 }
             }
         }
@@ -560,8 +573,9 @@ mod tests {
         let schedule = semesters(Vec::new()).current().schedule.clone();
         let t = weekly("Coat", vec![Sun, Mon], None);
         // Added on Sunday at 9 PM: both evenings before have passed.
-        assert_eq!(t.passed_keys(&schedule, at(13, "21:00"), |_| false).len(), 2);
-        let known = t.keys(&schedule, at(13, "21:00"));
-        assert!(t.passed_keys(&schedule, at(13, "21:00"), |k| known.iter().any(|x| x == k)).is_empty());
+        let passed = t.passed_keys(&schedule, at(13, "21:00"));
+        assert_eq!(passed.len(), 2);
+        // Every one of them belongs to a line that was there before.
+        assert!(passed.iter().all(|k| t.reminder_keys(&schedule, at(13, "20:59")).contains(k)));
     }
 }

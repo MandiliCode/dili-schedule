@@ -134,13 +134,23 @@ impl EventLead {
     pub const CHOICES: [EventLead; 5] =
         [EventLead::Days(7), EventLead::Days(3), EventLead::Days(1), EventLead::Minutes(60), EventLead::Minutes(10)];
 
+    /// Earliest first, each once. Times the app doesn't offer (written by hand) stay.
+    pub fn in_order(mut leads: Vec<EventLead>) -> Vec<EventLead> {
+        leads.sort_by_key(|lead| match lead {
+            EventLead::Days(n) => (0, u16::MAX - u16::from(*n)),
+            EventLead::Minutes(n) => (1, u16::MAX - n),
+        });
+        leads.dedup();
+        leads
+    }
+
     /// When it reminds; `None` for minutes before an unknown time.
     pub fn moment(self, event: &Event) -> Option<DateTime> {
         self.moment_before(event.date, event.time)
     }
 
     /// When it reminds about something on `date`, at `time` if that's known.
-    pub(crate) fn moment_before(self, date: Date, time: Option<TimeOfDay>) -> Option<DateTime> {
+    pub fn moment_before(self, date: Date, time: Option<TimeOfDay>) -> Option<DateTime> {
         match self {
             EventLead::Days(n) => date.checked_sub(Span::new().days(i64::from(n))).ok().map(|d| d.at(EVENING, 0, 0, 0)),
             EventLead::Minutes(m) => {
@@ -191,16 +201,37 @@ impl<'de> Deserialize<'de> for EventLead {
 pub struct DueEvent {
     /// Index into `Schedule::events`.
     pub event: usize,
+    /// When the latest of its waiting reminders was meant to come.
+    pub since: DateTime,
     /// What to remember so it isn't announced again: this reminder and the earlier ones.
     pub keys: Vec<String>,
 }
 
+/// Reminders that a pause held back come at 8 in the morning.
+const MORNING: i8 = 8;
+
+/// The night after "Pause for today": a reminder that was meant to come before midnight (`since`)
+/// waits until the morning, unless what it's about is at `start`, 8:00 or earlier.
+pub fn waits_for_morning(since: DateTime, start: DateTime, now: DateTime) -> bool {
+    let morning = now.date().at(MORNING, 0, 0, 0);
+    now < morning && since < now.date().at(0, 0, 0, 0) && start > morning
+}
+
 impl Event {
+    /// The keys of all its reminders.
+    pub fn reminder_keys(&self) -> Vec<String> {
+        self.leads().iter().map(|lead| format!("{} {lead}", self.key())).collect()
+    }
+
     /// The keys of its reminders whose time has passed: an event added late doesn't remind
     /// about them right away.
     pub fn passed_keys(&self, now: DateTime) -> Vec<String> {
-        let passed = self.leads().iter().filter(|lead| lead.moment(self).is_some_and(|m| m <= now));
-        passed.map(|lead| format!("{} {lead}", self.key())).collect()
+        self.passed(now).map(|(_, key)| key).collect()
+    }
+
+    fn passed(&self, now: DateTime) -> impl Iterator<Item = (DateTime, String)> {
+        let moments = self.leads().iter().filter_map(|lead| Some((lead.moment(self)?, lead)));
+        moments.filter(move |(m, _)| *m <= now).map(|(m, lead)| (m, format!("{} {lead}", self.key())))
     }
 }
 
@@ -213,9 +244,9 @@ pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> boo
         if !event.kind.is_timed() || event.done.is_some() || event.moment() <= now {
             continue;
         }
-        let keys = event.passed_keys(now);
-        if keys.iter().any(|k| !sent(k)) {
-            out.push(DueEvent { event: i, keys });
+        let passed: Vec<_> = event.passed(now).collect();
+        if let Some(since) = passed.iter().filter(|(_, key)| !sent(key)).map(|(m, _)| *m).max() {
+            out.push(DueEvent { event: i, since, keys: passed.into_iter().map(|(_, key)| key).collect() });
         }
     }
     out
@@ -324,6 +355,36 @@ mod tests {
         assert_eq!(due_events(&s, date(2026, 12, 24).at(8, 0, 0, 0), |_| false)[0].keys.len(), 3);
         assert_eq!(s.events[0].passed_keys(date(2026, 12, 22).at(12, 0, 0, 0)).len(), 2);
         assert!(due_events(&s, date(2026, 12, 25).at(0, 0, 0, 0), |_| false).is_empty());
+    }
+
+    #[test]
+    fn a_pause_holds_reminders_until_the_morning() {
+        let at = |d: i8, h: i8, m: i8| date(2026, 12, d).at(h, m, 0, 0);
+        let evening = at(23, 20, 0);
+        // A quiz at 11: quiet all night, then at 8.
+        assert!(waits_for_morning(evening, at(24, 11, 0), at(24, 0, 0)));
+        assert!(waits_for_morning(evening, at(24, 11, 0), at(24, 7, 59)));
+        assert!(!waits_for_morning(evening, at(24, 11, 0), at(24, 8, 0)));
+        // At 8 or before, 8 in the morning is too late.
+        assert!(!waits_for_morning(evening, at(24, 8, 0), at(24, 0, 0)));
+        assert!(!waits_for_morning(evening, at(24, 7, 30), at(24, 0, 0)));
+        assert!(waits_for_morning(evening, at(24, 8, 1), at(24, 0, 0)));
+        // One meant for this night or morning comes on time.
+        assert!(!waits_for_morning(at(24, 7, 30), at(24, 8, 30), at(24, 7, 30)));
+        // The hour before is its own moment, even while the evening's was still waiting.
+        let mut quiz = exam(24, Some("08:30"));
+        quiz.reminders = Some(vec![EventLead::Days(1), EventLead::Minutes(60)]);
+        let s = with(vec![quiz]);
+        assert_eq!(due_events(&s, at(24, 7, 0), |_| false)[0].since, evening);
+        assert_eq!(due_events(&s, at(24, 7, 30), |_| false)[0].since, at(24, 7, 30));
+    }
+
+    #[test]
+    fn reminders_are_put_in_order() {
+        let read = |list: &[&str]| list.iter().map(|l| l.parse().unwrap()).collect::<Vec<EventLead>>();
+        let mixed = read(&["10m", "2d", "60m", "7d", "2d", "90m"]);
+        assert_eq!(EventLead::in_order(mixed), read(&["7d", "2d", "90m", "60m", "10m"]));
+        assert_eq!(EventLead::in_order(EventLead::CHOICES.to_vec()), EventLead::CHOICES);
     }
 
     #[test]

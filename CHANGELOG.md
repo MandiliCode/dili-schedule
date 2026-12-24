@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-24
+
+Your files are safer, and reminders behave better when they're paused, snoozed or late.
+
+### Added
+- **Edits to `schedule.toml` show up by themselves.** Save the file in Notepad, and the app loads it a few seconds later, with Undo. If you changed something in the app at the same time, the other version is kept as `schedule.edited-1.toml`, and the app says so.
+- **A daily backup** of your schedule, `schedule.backup.toml`, next to the file.
+- **Stop the alarm** in the tray menu while an alarm rings.
+- If the app ever crashes, it writes what happened to `crash.log` in its folder. Attach it to a bug report.
+
+### Changed
+- On the checklist, reminders whose time has passed are greyed out. When all of them have passed, you get one an hour before; if it's too late for that as well, the panel says so.
+- Evening reminders held back by "Pause for today" come at 8 in the morning. What starts before that still reminds at midnight.
+- A snoozed class reminder is dropped 15 minutes after the class started, instead of ringing hours later when you open your laptop.
+
+### Fixed
+- **A typo in `schedule.toml` no longer empties the app.** Reload keeps the schedule you have and shows the line with the mistake. You can undo a Reload.
+- A power cut right after a change can't leave an empty file any more.
+- While Windows blocks the app's notifications, alarms stay silent instead of ringing with nothing to stop them.
+- Turning on an earlier reminder doesn't announce things right away when its time has already passed.
+- A snoozed quiz, exam or checklist reminder isn't lost when the app is closed in the meantime.
+- Done, Snooze and Join on a notification open the app when the item was changed since, instead of doing nothing.
+- Text pasted with an invisible line break no longer stops its reminder from showing.
+- Reminder times you wrote into the file by hand stay when you edit the event.
+- Messages about files are in your language.
+- Test mode in the dev options can't change the real "Start with Windows".
+
 ## [0.7.1] - 2026-12-24
 
 Plans for everything that isn't a class, a checklist, and links to online classes.
@@ -294,7 +321,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.1...v0.6.2

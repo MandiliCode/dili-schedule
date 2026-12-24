@@ -3,6 +3,7 @@
 
 mod colors;
 mod controller;
+mod crash;
 mod devtools;
 mod editor;
 mod emoji_list;
@@ -18,7 +19,7 @@ mod view;
 
 use std::{error::Error, path::PathBuf, time::Duration};
 
-use controller::{Clock, Controller, State};
+use controller::{Clock, Controller, State, Warning};
 use dili_storage::Store;
 use slint::Model;
 
@@ -144,6 +145,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         None => Store::locate()?,
     };
 
+    crash::write_crashes_to(store.dir());
+
     // Give Windows the app's name and icon for its notifications.
     let icon_path = store.dir().join("icon.png");
     if std::fs::create_dir_all(store.dir()).is_ok()
@@ -163,7 +166,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let semesters = store.load_semesters();
     // Defaults instead of what the student had: say so, also when starting quietly in the tray.
     let unusable = settings.unusable || semesters.unusable;
-    let warning = [settings.warning, semesters.warning].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    let warnings = settings.notices.into_iter().chain(semesters.notices).map(Warning::File).collect();
 
     let ui = AppWindow::new()?;
     let controller = Controller::new(
@@ -172,7 +175,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             store,
             settings: settings.value,
             semesters: semesters.value,
-            warning,
+            warnings,
             clock: options.now.unwrap_or(Clock::System),
             real: None,
         },
@@ -290,11 +293,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
 
+    // An edit to the schedule file shows up by itself: soon while the window is on screen, with the
+    // clock's next ticks otherwise.
+    let file_timer = slint::Timer::default();
+    file_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), {
+        let (c, ui) = (controller.clone(), ui.as_weak());
+        move || {
+            if ui.upgrade().is_some_and(|ui| ui.window().is_visible()) {
+                c.check_file();
+            }
+        }
+    });
+
     // Keep the "now" line, countdown and next class up to date.
     let clock_timer = slint::Timer::default();
     clock_timer.start(slint::TimerMode::Repeated, Duration::from_secs(20), {
         let c = controller.clone();
-        move || c.tick()
+        move || {
+            c.check_file();
+            c.tick();
+        }
     });
 
     #[cfg(feature = "dev-screenshot")]

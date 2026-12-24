@@ -544,6 +544,8 @@ export component SettingsSheet inherits Rectangle {
                             ToggleRow {
                                 text: @tr("Start with Windows");
                                 checked: App.start-with-windows;
+                                // Test mode works on a copy, and this is the real one.
+                                enabled: !Dev.testing;
                                 toggled(on) => { App.set-start-with-windows(on); }
                             }
                             ToggleRow {

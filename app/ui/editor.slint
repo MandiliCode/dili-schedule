@@ -1607,6 +1607,7 @@ export component Toast inherits Rectangle {
         ? [@tr("{} is online this week. Pajamas allowed.", s), @tr("{} goes online this week", s), @tr("No walking to {} this week", s)][Math.mod(v, 3)]
         : kind == ToastKind.in-person
         ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
+        : kind == ToastKind.file-loaded ? @tr("I saw your changes in schedule.toml and loaded them.")
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash && App.toast-subject-2 == s

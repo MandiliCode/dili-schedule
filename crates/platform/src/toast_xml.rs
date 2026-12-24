@@ -24,7 +24,7 @@ pub fn toast_xml(t: &Toast) -> String {
                 Some(arg) => x.push_str(&format!(
                     r#"<action content="{}" arguments="{}" activationType="foreground"/>"#,
                     esc(&a.label),
-                    esc(arg)
+                    esc(&encode_argument(arg))
                 )),
                 // Windows' own Dismiss (an empty label gets the localized "Dismiss").
                 None => x.push_str(&format!(
@@ -45,8 +45,37 @@ pub fn toast_xml(t: &Toast) -> String {
     x
 }
 
+/// For text in the XML. An invisible character pasted along with a name (a line break from Word,
+/// for example) isn't allowed there, and the whole notification would fail: a space instead.
 fn esc(s: &str) -> String {
+    let s: String = s.chars().map(|c| if is_unwelcome(c) { ' ' } else { c }).collect();
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+}
+
+fn is_unwelcome(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}')
+}
+
+/// A button's argument has to come back exactly as it was (it names the thing it's about), so
+/// characters that can't be in the XML are spelled out: "%b%" is a vertical tab.
+fn encode_argument(argument: &str) -> String {
+    let mut out = String::with_capacity(argument.len());
+    for c in argument.chars() {
+        if c == '%' || is_unwelcome(c) {
+            out.push_str(&format!("%{:x}%", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// What [`encode_argument`] was given.
+#[cfg(any(windows, test))]
+pub fn decode_argument(encoded: &str) -> String {
+    let spelled = |code: &str| u32::from_str_radix(code, 16).ok().and_then(char::from_u32);
+    let parts = encoded.split('%').enumerate();
+    parts.map(|(i, part)| if i % 2 == 1 { spelled(part).into_iter().collect() } else { part.to_owned() }).collect()
 }
 
 #[cfg(test)]
@@ -85,6 +114,20 @@ mod tests {
         let x = toast_xml(&toast(true, Some("ms-winsoundevent:Notification.Looping.Alarm")));
         assert!(x.starts_with(r#"<toast scenario="alarm""#));
         assert!(x.contains(r#"loop="true""#));
+    }
+
+    #[test]
+    fn invisible_characters_dont_break_it() {
+        let mut t = toast(false, None);
+        let text = "Lab\u{b}report\r\n50% <done>\u{ffff}";
+        t.title = text.into();
+        t.actions[0].argument = Some(format!("done|{text}"));
+        let x = toast_xml(&t);
+        assert!(x.contains("<text>Lab report  50% &lt;done&gt; </text>"), "{x}");
+        assert!(!x.contains(is_unwelcome), "{x}");
+        // The button still names the same thing.
+        assert_eq!(decode_argument(&encode_argument(text)), text);
+        assert_eq!(decode_argument("snooze|2026-12-24|480|CS 201"), "snooze|2026-12-24|480|CS 201");
     }
 
     #[test]

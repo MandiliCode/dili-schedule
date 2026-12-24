@@ -129,9 +129,16 @@ impl Controller {
         let draft = self.todo_draft.borrow();
         let Some(d) = draft.as_ref() else { return };
         let next = d.next_class(schedule).filter(|_| d.course.is_some());
-        let leads = d.leads();
+        let leads = d.leads_now(schedule);
+        let choices = || EventLead::CHOICES.iter().take(crate::todos::LEADS);
+        let too_late = d.is_too_late(schedule);
         self.with_ui(|ui| {
             let e = ui.global::<TodoEditor>();
+            if too_late && !e.get_too_late() {
+                e.set_late_v(self.phrases.borrow_mut().next("todo-late"));
+            }
+            e.set_too_late(too_late);
+            e.set_leads_gone(view::model(choices().map(|l| d.is_gone(*l, schedule)).collect()));
             e.set_editing(d.line.is_some());
             e.set_course(d.course.map_or(-1, |i| i as i32));
             e.set_when(d.when as i32);
@@ -141,8 +148,7 @@ impl Controller {
             e.set_minutes(d.time.map_or(-1, |t| t.minutes().into()));
             e.set_day_order(view::model(plans::day_order(schedule, fmt.language.right_to_left)));
             e.set_days(view::model(d.days.to_vec()));
-            let on = EventLead::CHOICES.iter().take(crate::todos::LEADS).map(|l| leads.contains(l)).collect();
-            e.set_leads(view::model(on));
+            e.set_leads(view::model(choices().map(|l| leads.contains(l)).collect()));
             e.set_assignment(d.assignment);
             e.set_has_next(next.is_some());
             if let Some((date, time)) = next {
@@ -317,8 +323,8 @@ impl Controller {
     }
 
     /// "Done" on a notification: `key` names the line (see [`Todo::key`] and `Event::key`). Two
-    /// lines can be exactly alike: it's the first one that isn't done. Already ticked, or gone:
-    /// nothing happens.
+    /// lines can be exactly alike: it's the first one that isn't done. Already ticked: nothing
+    /// happens. Changed or gone: the checklist opens, to look for it.
     pub(super) fn done_from_notification(&self, key: &str) {
         let now = self.moment_now();
         let found = {
@@ -329,8 +335,12 @@ impl Controller {
             let event = || schedule.events.iter().position(|e| e.key() == key && e.done.is_none());
             todo.or_else(|| event().map(|i| (Source::Assignment(i), None)))
         };
+        let is_there = || [Subject::Todo(key.into()), Subject::Event(key.into())].iter().any(|s| self.is_there(s));
         if let Some((source, day)) = found {
             self.tick_source(source, day);
+        } else if !is_there() {
+            self.show_window();
+            self.open_checklist(false);
         }
     }
 
@@ -465,7 +475,7 @@ impl Controller {
             sound: self.ring(&r),
             actions,
         };
-        self.report(dili_platform::show_toast(&toast, Arc::new(on_notification_click)).err());
+        self.show_notification(&toast);
     }
 }
 

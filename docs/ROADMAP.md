@@ -148,6 +148,10 @@ Split into two releases, so each part can be tried on its own.
 - [x] Checklist in the side panel and on its own page: deadlines, assignments (also on the calendar), "before next class", every week; Done and Snooze on its reminders
 - [x] Online courses and classes (this week or every week) with links per course or per class time, and Join on the card, the Now card and the reminder
 
+### v0.7.2: files and reminders
+- [x] Edits to `schedule.toml` load by themselves, a mistake in it never empties the app, a daily backup, `crash.log`
+- [x] Reminders that behave when paused, snoozed, blocked or late; "Stop the alarm" in the tray menu
+
 Later: `.ics` import and export
 
 ## M8 — v0.8: Attendance and "Can I skip?"

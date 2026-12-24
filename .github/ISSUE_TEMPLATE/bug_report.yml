@@ -52,5 +52,5 @@ body:
   - type: textarea
     id: extra
     attributes:
-      label: Screenshots or your schedule.toml
-      description: Drag images here. Remove anything private from schedule.toml before pasting it.
+      label: Screenshots, crash.log or your schedule.toml
+      description: Drag images here. If the app closed by itself, add crash.log (Settings → App and files → Folder). Remove anything private from schedule.toml before pasting it.

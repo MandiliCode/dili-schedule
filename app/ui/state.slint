@@ -197,7 +197,7 @@ export struct SemesterView {
 // The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
 export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
 
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person }
+export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person, file-loaded }
 
 export struct LanguageView {
     code: string,
@@ -822,6 +822,65 @@ export global Messages {
 
     public pure function tray-tip-body() -> string {
         return @tr("It's in the tray, so your reminders keep coming. Right-click the icon to quit.");
+    }
+
+    // ----- About files (the yellow banner) -----
+
+    public pure function file-unreadable(path: string, error: string) -> string {
+        return @tr("I couldn't read {}: {}", path, error);
+    }
+
+    public pure function file-newer(file: string) -> string {
+        return @tr("{} was saved by a newer Dili Schedule. Some details may be missing.", file);
+    }
+
+    /// `kept`: what the old file is called now, if it could be renamed.
+    public pure function file-fresh(file: string, kept: string) -> string {
+        return kept == "" ? @tr("There's a mistake in {}, so Dili Schedule started fresh.", file)
+            : @tr("There's a mistake in {}, so Dili Schedule started fresh. The old file was kept as {}.", file, kept);
+    }
+
+    public pure function file-backup(file: string) -> string {
+        return @tr("There's an older copy, too: {}.", file);
+    }
+
+    public pure function file-problems(file: string) -> string {
+        return @tr("Something in {} doesn't add up:", file);
+    }
+
+    public pure function problem-times(course: string, time: string) -> string {
+        return @tr("{}: a class starts and ends at {}", course, time);
+    }
+
+    public pure function problem-day(course: string, weekday: int) -> string {
+        return @tr("{}: there's a class on {}, which isn't a study day", course, Days.long(weekday));
+    }
+
+    public pure function problem-no-days(course: string) -> string {
+        return @tr("{}: a class time has no days", course);
+    }
+
+    /// Reload found a mistake. `line` is empty when it isn't about one line.
+    public pure function reload-mistake(line: string) -> string {
+        return line == "" ? @tr("There's a mistake in schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again.")
+            : @tr("There's a mistake in line {} of schedule.toml, so I kept your schedule as it was. Fix it, then press Reload again.", line);
+    }
+
+    public pure function file-edited(kept: string) -> string {
+        return @tr("schedule.toml was also changed outside the app. I kept that version as {} and saved what's here.", kept);
+    }
+
+    public pure function not-saved(settings: bool, error: string) -> string {
+        return settings ? @tr("Your settings couldn't be saved: {}", error) : @tr("Your schedule couldn't be saved: {}", error);
+    }
+
+    public pure function not-replaced(file: string) -> string {
+        return @tr("I couldn't make a copy of {}, so I left it as it is. Your last change isn't saved.", file);
+    }
+
+    /// `what` is empty for the app's own folder.
+    public pure function not-opened(what: string, error: string) -> string {
+        return what == "" ? @tr("I couldn't open the folder: {}", error) : @tr("I couldn't open {}: {}", what, error);
     }
 
     /// One line for the tray icon's tooltip.

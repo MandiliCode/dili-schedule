@@ -5,7 +5,9 @@ export component AppTray inherits SystemTrayIcon {
     in property <string> status-line;    // "Next: CS 201 · Tomorrow at 8:00 AM"
     in property <bool> reminders-on;
     in property <bool> paused;
+    in property <bool> ringing;          // an alarm rings right now
     callback open-app();
+    callback stop-alarm();
     callback toggle-pause();
     callback quit-app();
 
@@ -20,6 +22,10 @@ export component AppTray inherits SystemTrayIcon {
             activated => { root.open-app(); }
         }
         MenuSeparator { }
+        if root.ringing: MenuItem {
+            title: @tr("Stop the alarm");
+            activated => { root.stop-alarm(); }
+        }
         MenuItem {
             title: root.paused ? @tr("Resume reminders") : @tr("Pause reminders for today");
             enabled: root.reminders-on;

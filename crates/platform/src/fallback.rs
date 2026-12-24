@@ -8,8 +8,19 @@ pub fn register_identity(_icon_png: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn show_toast(toast: &Toast, _on_activated: OnActivated) -> Result<(), String> {
-    eprintln!("[notification] {}: {}", toast.title, toast.body);
+/// Writes it to the terminal. `DILI_ANSWER=snooze` presses the first button whose argument starts
+/// with that, a second later (or closes it, with `dismissed`), to try what the buttons do.
+pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String> {
+    let sound = toast.sound.as_deref().unwrap_or("the app's own, or none");
+    eprintln!("[notification] {}: {} (sound: {sound})", toast.title, toast.body);
+    if let Ok(answer) = std::env::var("DILI_ANSWER") {
+        let mut buttons = toast.actions.iter().filter_map(|a| a.argument.clone());
+        let argument = buttons.find(|a| a.starts_with(&answer)).unwrap_or(answer);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            on_activated(argument);
+        });
+    }
     Ok(())
 }
 
@@ -17,8 +28,9 @@ pub fn pick_sound_file(_title: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+/// `DILI_BLOCK_NOTIFICATIONS=1` pretends, to try what the app does then.
 pub fn notifications_blocked() -> bool {
-    false
+    std::env::var_os("DILI_BLOCK_NOTIFICATIONS").is_some()
 }
 
 pub fn animations_enabled() -> bool {

@@ -18,7 +18,7 @@ mod todo;
 
 pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
 pub use edit::{ClassMove, CourseProblem};
-pub use event::{DueEvent, Event, EventKind, EventLead, due_events, upgrade_sent};
+pub use event::{DueEvent, Event, EventKind, EventLead, due_events, upgrade_sent, waits_for_morning};
 pub use link::{Platform, clean_link};
 pub use model::{
     Cancelled, Course, CourseColor, LocalizedText, Meeting, SIMILAR_HUE, Schedule, Semester, Semesters, hue_distance,

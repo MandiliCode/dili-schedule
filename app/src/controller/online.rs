@@ -67,21 +67,25 @@ impl Controller {
     pub(super) fn join(&self, course: usize, meeting: Option<usize>) {
         let link = self.state.borrow().schedule().link_for(course, meeting.unwrap_or(usize::MAX));
         if let Some(link) = link {
-            self.report(opener::open_browser(&link).err().map(|e| format!("Could not open {link}: {e}")));
+            let result = opener::open_browser(&link);
+            self.not_opened(Some(link), result);
         }
     }
 
-    /// "Join" on a notification: "2026-12-23|930|CS 201".
+    /// "Join" on a notification: "2026-12-23|930|CS 201". When the class was changed since, or
+    /// lost its link, the app opens instead.
     pub(super) fn join_from_notification(&self, argument: &str) {
-        let Some(Subject::Class { code, date, start }) = snoozed_class(argument) else { return };
+        let Some(Subject::Class { code, date, start }) = snoozed_class(argument) else { return self.show_window() };
         let class = {
             let st = self.state.borrow();
             let schedule = st.schedule();
             let mut on_day = schedule.classes_on(date).into_iter();
-            on_day.find(|b| b.start == start && schedule.courses[b.course].code == code)
+            let class = on_day.find(|b| b.start == start && schedule.courses[b.course].code == code);
+            class.filter(|b| schedule.link_for(b.course, b.meeting).is_some())
         };
-        if let Some(b) = class {
-            self.join(b.course, Some(b.meeting));
+        match class {
+            Some(b) => self.join(b.course, Some(b.meeting)),
+            None => self.show_window(),
         }
     }
 }

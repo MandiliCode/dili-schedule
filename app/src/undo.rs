@@ -68,10 +68,6 @@ impl<T> UndoStack<T> {
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()
     }
-
-    pub fn clear(&mut self) {
-        self.steps.clear();
-    }
 }
 
 #[cfg(test)]

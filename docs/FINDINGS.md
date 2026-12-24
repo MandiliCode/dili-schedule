@@ -1,6 +1,6 @@
 # Findings: full test of v0.7.1
 
-Tested on 23 December 2026 at commit `0ee2c78`. The most serious ones were fixed before v0.7.1 was published; they say so and keep their numbers. The rest has no version yet: we spread it over the roadmap later.
+Tested on 23 December 2026 at commit `0ee2c78`. The most serious ones were fixed before v0.7.1 was published, and those about files and reminders in v0.7.2; they say so and keep their numbers. The rest has no version yet: we spread it over the roadmap later.
 
 **16 High, 43 Medium, 45 Low, 9 about the code, 7 ideas.** All 154 existing tests pass.
 
@@ -39,11 +39,11 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 14 | After a headset or speaker disconnects, alarms can be silent until a restart **(fixed)** | Sounds | High | Small | Read; disconnecting seemed fine on Windows |
 | 15 | With Arabic digits on, + turns 3 credit hours into 1 **(fixed)** | Settings | High | Small | Seen |
 | 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Large | Read |
-| 17 | A typo in schedule.toml plus Reload empties the app | Files | Medium | Small | Seen |
-| 18 | Changes made to the file by hand are overwritten | Files | Medium | Medium | Seen |
-| 19 | No backup, and a power cut can leave an empty file | Files | Medium | Small | Read |
+| 17 | A typo in schedule.toml plus Reload empties the app **(fixed)** | Files | Medium | Small | Seen |
+| 18 | Changes made to the file by hand are overwritten **(fixed)** | Files | Medium | Medium | Seen |
+| 19 | No backup, and a power cut can leave an empty file **(fixed)** | Files | Medium | Small | Read |
 | 20 | Going back to v0.7.0 erases plans and the checklist without a warning **(fixed)** | Files | Medium | Small | Read |
-| 21 | A crash leaves no trace | App | Medium | Small | Read |
+| 21 | A crash leaves no trace **(fixed)** | App | Medium | Small | Read |
 | 22 | The message's Undo can undo something else | Undo | Medium | Small | Seen |
 | 23 | After "Keep both", one Undo takes back several edits | Undo | Medium | Small | Read |
 | 24 | Undo after switching semester also switches the semester back | Undo | Medium | Small | Read |
@@ -65,12 +65,12 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 40 | With Windows' animations off, windows snap instead of fading | Motion | Medium | Medium | Read, check on Windows |
 | 41 | The side panel overshoots and shows a gap at the window's edge | Motion | Medium | Small | Seen |
 | 42 | A class card in another week says "this week" | Calendar | Medium | Small | Seen |
-| 43 | A to-do for today never reminds, though its reminders look on | Checklist | Medium | Medium | Read |
+| 43 | A to-do for today never reminds, though its reminders look on **(fixed)** | Checklist | Medium | Medium | Read |
 | 44 | "Before next class" can jump a week too far | Checklist | Medium | Small | Tested |
 | 45 | Things finished on time move to "Overdue" | Checklist | Medium | Small | Tested |
-| 46 | Paused reminders all arrive at midnight | Reminders | Medium | Small | Read |
-| 47 | An old snooze fires hours later | Reminders | Medium | Small | Read |
-| 48 | With notifications blocked, an alarm rings with nothing to stop it | Reminders | Medium | Medium | Read, check on Windows |
+| 46 | Paused reminders all arrive at midnight **(fixed)** | Reminders | Medium | Small | Read |
+| 47 | An old snooze fires hours later **(fixed)** | Reminders | Medium | Small | Read |
+| 48 | With notifications blocked, an alarm rings with nothing to stop it **(fixed)** | Reminders | Medium | Medium | Read, check on Windows |
 | 49 | "Start with Windows" shows On although the app won't start **(fixed)** | Settings | Medium | Small | Seen on Windows, Read (moved folder) |
 | 50 | "Try the sample" also deletes holidays, quizzes and own events **(fixed)** | Settings | Medium | Small | Read |
 | 51 | In Indonesian the message's draining border and the hold ring don't draw | Languages | Medium | Small | Seen (border), Read (ring) |
@@ -254,6 +254,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Files** · Size: Small · Seen
 
+**Fixed in v0.7.2.** Reload is undoable, and what you had stays when the file has a mistake.
+
 - **What happens:** Settings invites you to edit the file and press Reload. With one wrong time (`25:50`) the whole schedule disappears and Undo is cleared. The old file is kept as `schedule.broken-1.toml`.
 - **Cause:** `controller.rs:1537-1549` takes whatever `load` returns, even the empty default.
 - **Fix:** On an error, keep the schedule that's in memory, leave the file and Undo alone, and show the line that's wrong. On success, make Reload undoable.
@@ -262,6 +264,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Files** · Size: Medium · Seen
 
+**Fixed in v0.7.2.** The app loads the edit by itself. When something changed in the app too, the other version is kept as `schedule.edited-N.toml`.
+
 - **What happens:** Edit `schedule.toml` in Notepad, save, then tick something in the app before pressing Reload: the app writes its own version over your edit without a word.
 - **Cause:** `crates/storage/src/lib.rs:199-207` never looks at the file it replaces.
 - **Fix:** Remember the file's modified time. If it changed, keep the other version as `schedule.edited-N.toml` and say so, or reload by itself when nothing else changed.
@@ -269,6 +273,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 19. No backup, and a power cut can leave an empty file
 
 **Files** · Size: Small · Read
+
+**Fixed in v0.7.2.** The new file is on the disk before it takes the old one's place, and `schedule.backup.toml` is written once a day (never with an empty schedule).
 
 - **What happens:** If Windows crashes right after a change, the new file may be empty, and there is no older copy.
 - **Cause:** `crates/storage/src/lib.rs:203-206` writes and renames without flushing to disk.
@@ -287,6 +293,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 21. A crash leaves no trace
 
 **App** · Size: Small · Read
+
+**Fixed in v0.7.2.** `crash.log` in the data folder, and a line about it in the bug report form.
 
 - **What happens:** The window and tray icon just vanish, so a report can only say "it closed".
 - **Cause:** No console, `panic = "abort"` and no panic hook.
@@ -469,6 +477,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Checklist** · Size: Medium · Read
 
+**Fixed in v0.7.2.** The owner's choice: passed ones are greyed out, and an hour before steps in when nothing else is left.
+
 - **What happens:** "Bring the lab coat", due today or added after 8 PM for tomorrow: a week, 3 days and the evening before are shown as chosen, but all of them have passed.
 - **Cause:** `todo.rs:107`: the usual reminders are days before, at 8 PM; the chips only grey out the hour one.
 - **Fix:** Grey out chips whose moment has passed. If none is left and there's a time, use 1 hour before; without a time, say it's too late for a reminder.
@@ -493,6 +503,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Small · Read
 
+**Fixed in v0.7.2.** The owner's choice: 8 in the morning, or midnight when the thing starts at 8 or before.
+
 - **What happens:** Pause for today, with a quiz tomorrow: its 8 PM reminder comes at 00:00, and with the Alarm style it rings.
 - **Cause:** `controller.rs:1996`: when the pause ends, the unsent 8 PM reminder is still waiting.
 - **Fix:** Hold evening reminders back until the morning, unless the thing itself starts before then.
@@ -501,6 +513,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Small · Read
 
+**Fixed in v0.7.2.** The owner's choice: 15 minutes after the class started. The same goes for plans.
+
 - **What happens:** Snooze at 7:50, close the laptop, open it at 13:00: "CS 201 has already started", with sound.
 - **Cause:** `reminders.rs:108-116` fires however long ago the class started.
 - **Fix:** Skip it once the class is over, or 15 minutes after it started.
@@ -508,6 +522,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 48. With notifications blocked, an alarm rings with nothing to stop it
 
 **Reminders** · Size: Medium · Read, check on Windows
+
+**Fixed in v0.7.2.** The owner saw it on Windows. Silent while notifications are blocked, and "Stop the alarm" in the tray menu while one rings.
 
 - **What happens:** If Windows blocks the app's notifications, the alarm sound still plays, for up to 10 minutes, with no Dismiss button. Do not disturb may have the same effect in a lecture.
 - **Cause:** `controller.rs:2206-2215` starts the sound without asking `notifications_blocked()`.
@@ -648,12 +664,12 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 75 | Unticking in time still draws the line, then it vanishes **(fixed)** | Checklist | `checklist.slint:55` | Use a Spring that runs back | Read |
 | 76 | Deleting a line says it's "gone from your schedule" | Checklist | toast phrases in `editor.slint` | Own phrases for the checklist | Seen |
 | 77 | Deleting a semester leaves its to-dos behind | Checklist | `controller.rs:584` | One clean-up helper for all four places | Read |
-| 78 | Turning on an earlier reminder fires it at once | Reminders | `controller.rs:856-878` | Mark passed ones as sent when the choices change | Read |
-| 79 | Snooze comes back for an assignment that's done, and is lost on a restart | Reminders | `controller.rs:2019` | Check `done`; keep the reminder unsent until the snooze is shown | Read |
-| 80 | Notification buttons do nothing when the item was changed | Reminders | `controller/online.rs:64-83`, `checklist.rs:276` | Open the app instead | Read |
-| 81 | Pasted text with an invisible line break makes a notification fail | Reminders | `crates/platform/src/toast_xml.rs:48` | Replace control characters with a space | Read |
-| 82 | Your own sound file stops when the banner slides away (about 5 s) | Reminders | `win.rs:84-86` | Don't treat "timed out" as an answer | Check on Windows |
-| 83 | Reminder times written by hand in the file are dropped when an event is edited | Reminders | `events.rs:165` | Keep unknown times | Read |
+| 78 | Turning on an earlier reminder fires it at once **(fixed)** | Reminders | `controller.rs:856-878` | Mark passed ones as sent when the choices change | Read |
+| 79 | Snooze comes back for an assignment that's done, and is lost on a restart **(fixed)** | Reminders | `controller.rs:2019` | Check `done`; keep the reminder unsent until the snooze is shown | Read |
+| 80 | Notification buttons do nothing when the item was changed **(fixed)** | Reminders | `controller/online.rs:64-83`, `checklist.rs:276` | Open the app instead | Read |
+| 81 | Pasted text with an invisible line break makes a notification fail **(fixed)** | Reminders | `crates/platform/src/toast_xml.rs:48` | Replace control characters with a space | Read |
+| 82 | Your own sound file stops when the banner slides away (about 5 s) **(not a bug)** | Reminders | `win.rs:84-86` | None: the owner tried it on Windows on 24 December 2026, and it doesn't happen | Not a bug |
+| 83 | Reminder times written by hand in the file are dropped when an event is edited **(fixed)** | Reminders | `events.rs:165` | Keep unknown times | Read |
 | 84 | Save, Join, Add course and the nav bar don't react to a press; about 60 of 81 things don't | Motion | `dialog.slint:131`, `navbar.slint:9`, `sidebar.slint:794` | The shared `Pressable` | Read |
 | 85 | Nav bar labels wait 0.6 s every time, and appear without a fade | Motion | `navbar.slint:48-57` | Show the next label at once when one is open; 125 ms fade | Read |
 | 86 | Pages (Calendar, Checklist) and ticked rows change in one frame | Motion | `app.slint:252`, `checklist.slint:223` | A short fade for pages; rows fold away | Read |
@@ -672,8 +688,8 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 99 | Undo and Reload don't say what they did | App | `controller.rs:888, 1537` | "Brought back CS 201", "Reloaded. 6 courses." | Read |
 | 100 | Ctrl+N and Ctrl+Z work behind the welcome tour | App | `app.slint:149-162` | Ignore them during the tour | Read |
 | 101 | A hidden course has Edit and Delete only on right-click | App | `sidebar.slint:409` | Open its card on a click | Read |
-| 102 | Test mode still changes the real "Start with Windows" | App | `controller.rs:471` | Grey it out while testing | Read |
-| 103 | File warnings are always in English | App | `crates/storage/src/lib.rs:142-194` | Translate them in Slint | Seen |
+| 102 | Test mode still changes the real "Start with Windows" **(fixed)** | App | `controller.rs:471` | Grey it out while testing | Read |
+| 103 | File warnings are always in English **(fixed)** | App | `crates/storage/src/lib.rs:142-194` | Translate them in Slint | Seen |
 | 104 | "1 credit hours"; time ranges change direction in Arabic | Languages | `state.slint:727`, `crates/i18n/src/lib.rs` | A plural phrase; one direction mark | Read |
 
 All of these are Small, except the press feedback, the row animations and the shared parts (Medium).
@@ -744,7 +760,7 @@ These can't be judged outside Windows:
 
 - **Sound:** start the app with no sound device, let a reminder come, plug one in, then send a test alarm (14)
 - **Notifications:** Done, Join and Snooze for plans and the checklist; Done on one of two assignments due at the same time (10)
-- **Blocked notifications** with the Alarm style, and Do not disturb (48)
+- **Blocked notifications** with the Alarm style: no sound now. With Do not disturb, an alarm still rings; stop it from the tray (48)
 - **Start with Windows** after moving the portable folder (49)
 - **Animations off** in Windows' settings (40)
 - **The hover fix**, at your own display scaling
