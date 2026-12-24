@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.7.1] - 2026-12-23
+## [0.7.1] - 2026-12-24
 
 Plans for everything that isn't a class, a checklist, and links to online classes.
 
