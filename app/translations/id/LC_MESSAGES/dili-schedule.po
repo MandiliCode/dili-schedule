@@ -2011,8 +2011,8 @@ msgstr "Ketuk kelas mana saja, atau mata kuliah di panel samping, untuk melihat 
 msgid "Hold a class for a moment to move it, or hold its bottom edge to change when it ends."
 msgstr "Tahan kelas sebentar untuk memindahkannya, atau tahan tepi bawahnya untuk mengubah jam selesai."
 
-msgid "Double-click an empty spot to add a course at that time."
-msgstr "Klik dua kali di tempat kosong untuk menambah mata kuliah pada jam itu."
+msgid "Double-click an empty spot to add a plan at that time."
+msgstr "Klik dua kali di tempat kosong untuk menambah rencana pada jam itu."
 
 msgid "Press Tab to switch between the week and one day at a time. In the Day view, A and D (or the arrow keys) change the day."
 msgstr "Tekan Tab untuk pindah antara seminggu penuh dan satu hari. Di tampilan Hari, A dan D (atau tombol panah) mengganti hari."

@@ -72,7 +72,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 47 | An old snooze fires hours later | Reminders | Medium | Small | Read |
 | 48 | With notifications blocked, an alarm rings with nothing to stop it | Reminders | Medium | Medium | Read, check on Windows |
 | 49 | "Start with Windows" shows On although the app won't start **(fixed)** | Settings | Medium | Small | Seen on Windows, Read (moved folder) |
-| 50 | "Try the sample" also deletes holidays, quizzes and own events | Settings | Medium | Small | Read |
+| 50 | "Try the sample" also deletes holidays, quizzes and own events **(fixed)** | Settings | Medium | Small | Read |
 | 51 | In Indonesian the message's draining border and the hold ring don't draw | Languages | Medium | Small | Seen (border), Read (ring) |
 | 52 | In Arabic, days and chips run backwards in four places | Languages | Medium | Small | Seen (card), Read (rest) |
 | 53 | Arabic number words and digits | Languages | Medium | Medium | Read, partly seen |
@@ -80,7 +80,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 55 | During a class, "Add course" slides off the bottom of the side panel | Layout | Medium | Small | Seen |
 | 56 | Long names push things away or can't be read | Layout | Medium | Medium | Seen, Read (message) |
 | 57 | Text and switches that are too faint | Layout | Medium | Small | Computed |
-| 58 | The tour's last page gives a wrong tip | Welcome | Medium | Small | Read |
+| 58 | The tour's last page gives a wrong tip **(fixed)** | Welcome | Medium | Small | Read |
 | 59 | The app can't be used without a mouse or with a screen reader | Accessibility | Medium | Large | Read |
 
 ## High
@@ -527,6 +527,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Settings** · Size: Small · Read
 
+**Fixed in v0.7.1.** Quizzes, exams and events with a course still go with their course; Undo brings them back. "Start empty" now also forgets which classes were cancelled or online this week.
+
 - **What happens:** The question only mentions courses. "Start empty" keeps holidays but deletes own events without a course.
 - **Cause:** `controller.rs:1109-1118, 1131-1133`.
 - **Fix:** Replace only courses, cancellations and online switches; keep events that have no course.
@@ -592,6 +594,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 58. The tour's last page gives a wrong tip
 
 **Welcome** · Size: Small · Read
+
+**Fixed in v0.7.1.**
 
 - **What happens:** "Double-click an empty spot to add a course": since v0.7.1 that adds a plan.
 - **Cause:** `welcome.slint:388`.

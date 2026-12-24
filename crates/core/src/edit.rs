@@ -157,6 +157,15 @@ impl Schedule {
         switched.retain_mut(|c| follow(c, true));
         (self.cancelled, self.switched) = (cancelled, switched);
     }
+
+    /// Swaps all the courses for others (the sample, or none). What belongs to the old ones goes
+    /// with them; holidays and events without a course are the student's own, and stay.
+    pub fn replace_courses(&mut self, courses: Vec<Course>) {
+        self.courses = courses;
+        self.cancelled.clear();
+        self.switched.clear();
+        self.events.retain(|e| !e.kind.is_timed() || e.course.is_none());
+    }
 }
 
 fn meeting_at(course: &Course, day: Weekday, start: TimeOfDay) -> Option<&Meeting> {
@@ -233,7 +242,7 @@ impl Semesters {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CourseColor;
+    use crate::{CourseColor, Event, EventKind};
     use Weekday::*;
 
     fn t(s: &str) -> TimeOfDay {
@@ -313,6 +322,44 @@ mod tests {
         assert!(!s.move_class(0, 0, Sun, Fri, t("08:00"), t("08:50"))); // Friday isn't a study day
         assert!(!s.move_class(0, 0, Sun, Sun, t("09:00"), t("09:00"))); // no length
         assert_eq!(s, schedule());
+    }
+
+    #[test]
+    fn replacing_the_courses_keeps_holidays_and_own_events() {
+        let event = |kind, course: Option<&str>, title: &str| Event {
+            kind,
+            course: course.map(Into::into),
+            title: Some(title.into()),
+            date: jiff::civil::date(2026, 12, 24),
+            until: None,
+            time: None,
+            room: None,
+            color: None,
+            hue: None,
+            emoji: None,
+            reminders: None,
+            done: None,
+        };
+        let mut s = schedule();
+        s.starts = Some(jiff::civil::date(2026, 9, 1));
+        s.toggle_cancelled("CS 1", Sun, t("08:00"), "2026-12-20");
+        s.events = vec![
+            event(EventKind::Holiday, None, "Break"),
+            event(EventKind::Quiz, Some("CS 1"), "Quiz"),
+            event(EventKind::Custom, Some("CS 1"), "Study group"),
+            event(EventKind::Custom, None, "Dentist"),
+        ];
+        let titles = |s: &Schedule| s.events.iter().filter_map(|e| e.title.clone()).collect::<Vec<_>>();
+
+        let mut sample = s.clone();
+        sample.replace_courses(vec![Course { code: "CS 2".into(), ..course() }]);
+        assert_eq!(titles(&sample), ["Break", "Dentist"]);
+        assert_eq!((sample.courses[0].code.as_str(), sample.courses.len()), ("CS 2", 1));
+        assert_eq!((sample.starts, &sample.week), (s.starts, &s.week));
+
+        s.replace_courses(Vec::new());
+        assert_eq!(titles(&s), ["Break", "Dentist"]);
+        assert!(s.courses.is_empty() && s.cancelled.is_empty());
     }
 
     #[test]

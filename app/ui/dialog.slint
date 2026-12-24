@@ -37,7 +37,9 @@ export component Dialog inherits Rectangle {
     // Placed as if it were at least this tall, so its top stays put while its contents change.
     in property <length> steady-height;
     callback dismissed();
-    callback outside-clicked();   // nothing happens unless the dialog handles it
+    // Nothing happens unless the dialog handles it. Not called in the first half second: that's
+    // the second click of the double-click that opened the dialog.
+    callback outside-clicked();
     callback save-key();   // Ctrl+S
     public function focus-keys() {
         keys.focus();
@@ -49,12 +51,27 @@ export component Dialog inherits Rectangle {
     // Visible as soon as it opens, so it can take the keyboard focus right away.
     visible: open || pop.value > 0.01;
 
+    // Open for half a second.
+    property <bool> settled;
+    changed open => { settled = false; }
+    Timer {
+        interval: 500ms;
+        running: root.open && !root.settled;
+        triggered => { root.settled = true; }
+    }
+
     Rectangle {
         background: Theme.scrim;
         opacity: clamp(root.shown, 0, 1);
         // A click outside: the dialog decides (the course editor closes, or asks first
         // when something changed).
-        TouchArea { clicked => { root.outside-clicked(); } }
+        TouchArea {
+            clicked => {
+                if root.settled {
+                    root.outside-clicked();
+                }
+            }
+        }
     }
 
     box := Rectangle {

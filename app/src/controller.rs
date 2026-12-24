@@ -1149,8 +1149,8 @@ impl Controller {
         self.commit_with_toast(
             |s| {
                 let schedule = &mut s.current_mut().schedule;
-                let (starts, ends) = (schedule.starts, schedule.ends);
-                *schedule = Schedule { starts, ends, ..view::sample_for_week(&schedule.week) };
+                let sample = view::sample_for_week(&schedule.week);
+                schedule.replace_courses(sample.courses);
                 true
             },
             ToastKind::SampleLoaded,
@@ -1167,9 +1167,7 @@ impl Controller {
                 if has_courses {
                     self.commit_with_toast(
                         |s| {
-                            let schedule = &mut s.current_mut().schedule;
-                            schedule.courses.clear();
-                            schedule.events.retain(|e| !e.kind.is_timed());
+                            s.current_mut().schedule.replace_courses(Vec::new());
                             true
                         },
                         ToastKind::Cleared,

@@ -31,12 +31,14 @@ Plans for everything that isn't a class, a checklist, and links to online classe
 - **Save is always in reach.** In low windows (a small laptop, or 150 % scaling) the windows for events and courses and the class card scroll in the middle, and their buttons stay in sight.
 - Tab stays inside the open window. It used to reach the timetable behind it, where Ctrl+Z could undo something while you were editing.
 - A fast double-click on Delete or Create does it once, not twice.
+- A double-click on Add course, Plan, or Edit and Delete in the right-click menu no longer opens the window and closes it at once.
+- Switching to the sample or to an empty schedule keeps your holidays, and your own events without a course.
 - Two courses with the same code (a lecture and its lab) no longer lose each other's quizzes and exams when you delete or rename one of them.
 - A cancelled class stays cancelled when you change its time or your study week.
 - Snooze on one of two assignments due at the same time brings back the right one.
 - "Pause for today" shows that reminders are paused, and the button resumes them.
 - With Arabic digits on, + and − count the credit hours correctly.
-- "Start with Windows" shows Off when you switched it off in Task Manager, and keeps working after you move the portable folder.
+- "Start with Windows" shows Off when you switched it off in Task Manager, and keeps working after you move the portable folder and open the app once.
 - Without speakers at first, the app finds them as soon as you plug them in; before, it stayed silent until a restart.
 - The text on a class keeps still when you point at it, also with an emoji and on finished classes.
 - The hint beside a class is no longer cut off at the timetable's edge.

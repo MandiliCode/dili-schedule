@@ -2046,8 +2046,8 @@ msgstr "‏اضغط على أي محاضرة، أو على مادة في الل�
 msgid "Hold a class for a moment to move it, or hold its bottom edge to change when it ends."
 msgstr "‏اضغط مطوّل على المحاضرة عشان تنقلها، أو على طرفها السفلي عشان تغيّر وقت نهايتها."
 
-msgid "Double-click an empty spot to add a course at that time."
-msgstr "‏اضغط مرتين على أي مكان فاضي عشان تضيف مادة في هذا الوقت."
+msgid "Double-click an empty spot to add a plan at that time."
+msgstr "‏اضغط مرتين على أي مكان فاضي عشان تضيف خطة في هذا الوقت."
 
 msgid "Press Tab to switch between the week and one day at a time. In the Day view, A and D (or the arrow keys) change the day."
 msgstr "‏اضغط Tab عشان تتنقل بين الأسبوع واليوم الواحد. وفي عرض اليوم، A و D (أو الأسهم) تغيّر اليوم."
