@@ -248,6 +248,8 @@ pub struct Controller {
     /// A reminder's sound is playing (an alarm loops until the notification is dismissed,
     /// snoozed or clicked, or this timer runs out).
     reminder_sounding: Cell<bool>,
+    /// The notifications of the alarm that rings right now (their tags). Empty: none rings.
+    alarms: RefCell<Vec<String>>,
     alarm_timer: slint::Timer,
     /// The classes running at the last clock tick (code, start), for the start/end moments.
     live_classes: RefCell<Option<(jiff::civil::Date, LiveClasses)>>,
@@ -309,6 +311,7 @@ impl Controller {
             preview_timer: slint::Timer::default(),
             preview_started: Cell::new(None),
             reminder_sounding: Cell::new(false),
+            alarms: RefCell::default(),
             alarm_timer: slint::Timer::default(),
             live_classes: RefCell::default(),
             quiet_tick: Cell::new(false),
@@ -2003,7 +2006,12 @@ impl Controller {
     }
 
     fn toggle_pause(&self) {
-        let today = self.state.borrow().clock.now().date.to_string();
+        let now = self.state.borrow().clock.now().date;
+        let today = now.to_string();
+        if !self.paused_today(&self.state.borrow().settings, now) {
+            // Quiet for today starts now.
+            self.stop_alarm();
+        }
         self.update_settings(|s| {
             s.reminders.paused_on = match s.reminders.paused_on.as_deref() {
                 Some(d) if d == today => None,
@@ -2095,6 +2103,12 @@ impl Controller {
         if let Err(e) = dili_platform::show_toast(toast, Arc::new(on_notification_click)) {
             self.stop_reminder_sound();
             self.warn(Some(Warning::Other(e)));
+            return;
+        }
+        // It rings when the app plays its sound, or Windows does.
+        if toast.alarm && (self.reminder_sounding.get() || toast.sound.is_some()) {
+            self.alarms.borrow_mut().push(toast.tag.clone());
+            self.show_ringing();
         }
     }
 
@@ -2278,7 +2292,6 @@ impl Controller {
             Ok(()) => {
                 self.with_ui(|ui| ui.global::<App>().set_can_play(true));
                 self.reminder_sounding.set(true);
-                self.show_ringing(alarm);
                 if alarm {
                     self.alarm_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(600), || {
                         if let Some(c) = current() {
@@ -2296,15 +2309,26 @@ impl Controller {
     }
 
     /// "Stop the alarm" is in the tray's menu while one rings.
-    fn show_ringing(&self, ringing: bool) {
+    fn show_ringing(&self) {
         if let Some(tray) = self.tray.borrow().as_ref().and_then(|t| t.upgrade()) {
-            tray.set_ringing(ringing);
+            tray.set_ringing(!self.alarms.borrow().is_empty());
+        }
+    }
+
+    /// "Stop the alarm" and "Pause reminders for today" in the tray: the same as Dismiss, the
+    /// sound ends and the notification closes.
+    fn stop_alarm(&self) {
+        let alarms = self.alarms.take();
+        self.stop_reminder_sound();
+        for tag in &alarms {
+            dili_platform::close_toast(tag);
         }
     }
 
     fn stop_reminder_sound(&self) {
         self.alarm_timer.stop();
-        self.show_ringing(false);
+        self.alarms.borrow_mut().clear();
+        self.show_ringing();
         if self.reminder_sounding.replace(false) {
             self.speaker.borrow_mut().stop();
         }
@@ -3193,11 +3217,13 @@ impl Controller {
         let c = Rc::clone(self);
         tray.on_toggle_pause(move || c.toggle_pause());
         let c = Rc::clone(self);
-        tray.on_stop_alarm(move || c.stop_reminder_sound());
+        tray.on_stop_alarm(move || c.stop_alarm());
         tray.on_quit_app(|| {
             let _ = slint::quit_event_loop();
         });
         *self.tray.borrow_mut() = Some(tray.as_weak());
+        // One may have started ringing before the icon was there.
+        self.show_ringing();
         self.tick();
     }
 

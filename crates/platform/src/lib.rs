@@ -79,6 +79,11 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
     imp::show_toast(toast, on_activated)
 }
 
+/// Closes the notification with this tag, as Dismiss would.
+pub fn close_toast(tag: &str) {
+    imp::close_toast(tag);
+}
+
 /// True when Windows is set to block this app's notifications.
 pub fn notifications_blocked() -> bool {
     imp::notifications_blocked()

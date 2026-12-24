@@ -28,6 +28,10 @@ pub fn pick_sound_file(_title: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+pub fn close_toast(tag: &str) {
+    eprintln!("[notification closed] {tag}");
+}
+
 /// `DILI_BLOCK_NOTIFICATIONS=1` pretends, to try what the app does then.
 pub fn notifications_blocked() -> bool {
     std::env::var_os("DILI_BLOCK_NOTIFICATIONS").is_some()

@@ -33,6 +33,8 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Dili Schedule";
 /// Task Manager's own switch for the entry, under the same name (see [`autostart::switched_off`]).
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+/// All our notifications are in one group.
+const GROUP: &str = "dili";
 /// Signalled by a second copy of the app to bring this one forward.
 const SHOW_EVENT: &str = r"Local\MandiliCode.DiliSchedule.Show";
 /// Held while the app runs, so the installer can ask to close it first (Inno Setup's AppMutex).
@@ -68,7 +70,7 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
     let notification = ToastNotification::CreateToastNotification(&xml).map_err(err)?;
     if !toast.tag.is_empty() {
         notification.SetTag(&HSTRING::from(toast.tag.as_str())).map_err(err)?;
-        notification.SetGroup(&HSTRING::from("dili")).map_err(err)?;
+        notification.SetGroup(&HSTRING::from(GROUP)).map_err(err)?;
     }
 
     let on_dismissed = on_activated.clone();
@@ -105,6 +107,21 @@ pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String
         }
     });
     Ok(())
+}
+
+pub fn close_toast(tag: &str) {
+    let (id, tag) = (HSTRING::from(APP_ID), HSTRING::from(tag));
+    // From the screen.
+    if let Ok(notifier) = ToastNotificationManager::CreateToastNotifierWithId(&id) {
+        let shown = RECENT.with(|recent| recent.borrow().clone());
+        for toast in shown.iter().filter(|toast| toast.Tag().is_ok_and(|t| t == tag)) {
+            let _ = notifier.Hide(toast);
+        }
+    }
+    // And from the notification centre, if it went there.
+    if let Ok(history) = ToastNotificationManager::History() {
+        let _ = history.RemoveGroupedTagWithId(&tag, &HSTRING::from(GROUP), &id);
+    }
 }
 
 pub fn pick_sound_file(title: &str) -> Option<std::path::PathBuf> {

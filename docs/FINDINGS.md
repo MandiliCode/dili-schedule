@@ -523,7 +523,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Medium · Read, check on Windows
 
-**Fixed in v0.7.2.** The owner saw it on Windows. Silent while notifications are blocked, and "Stop the alarm" in the tray menu while one rings.
+**Fixed in v0.7.2.** The owner saw it on Windows. Silent while notifications are blocked, and "Stop the alarm" in the tray menu while one rings; "Pause reminders for today" stops it, too.
 
 - **What happens:** If Windows blocks the app's notifications, the alarm sound still plays, for up to 10 minutes, with no Dismiss button. Do not disturb may have the same effect in a lecture.
 - **Cause:** `controller.rs:2206-2215` starts the sound without asking `notifications_blocked()`.

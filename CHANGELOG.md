@@ -12,7 +12,7 @@ Your files are safer, and reminders behave better when they're paused, snoozed o
 ### Added
 - **Edits to `schedule.toml` show up by themselves.** Save the file in Notepad, and the app loads it a few seconds later, with Undo. If you changed something in the app at the same time, the other version is kept as `schedule.edited-1.toml`, and the app says so.
 - **A daily backup** of your schedule, `schedule.backup.toml`, next to the file.
-- **Stop the alarm** in the tray menu while an alarm rings.
+- **Stop the alarm** in the tray menu while an alarm rings. It ends the sound and closes the notification, and so does **Pause reminders for today**.
 - If the app ever crashes, it writes what happened to `crash.log` in its folder. Attach it to a bug report.
 
 ### Changed
