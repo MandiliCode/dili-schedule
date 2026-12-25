@@ -2,8 +2,8 @@
 //! a button in ui/devtools.slint) whenever a new feature needs trying out.
 
 use dili_core::{
-    Course, CourseColor, Due, Event, EventKind, EventLead, LocalizedText, Meeting, Plan, Schedule, Semesters,
-    TimeOfDay, Todo, Weekday, days_after, days_between, weekday_of,
+    AttendanceLimit, AttendanceStatus, Course, CourseColor, Due, Event, EventKind, EventLead, LocalizedText, Meeting,
+    Plan, Schedule, Semesters, TimeOfDay, Todo, Weekday, days_after, days_between, weekday_of,
 };
 use jiff::civil::{Date, DateTime};
 
@@ -31,6 +31,8 @@ fn course(code: &str, name: &str, color: CourseColor, days: Vec<Weekday>, start:
         hidden: None,
         hue: None,
         emoji: None,
+        attendance_limit: None,
+        already_missed: 0,
     }
 }
 
@@ -107,6 +109,34 @@ pub fn test_schedule(week: &[Weekday], today: Date) -> Schedule {
     s.sort_events();
     s.starts = Some(day(-90));
     s.ends = Some(day(35));
+    // Sample attendance: tracking started 10 days ago so a couple of recent classes are
+    // Unconfirmed, while earlier ones show calm, 1-left (warning), 0-left (danger), late & excused.
+    s.attendance_since = Some(day(-10));
+    if let Some(c0) = s.courses.get_mut(0) {
+        c0.already_missed = 1;
+    }
+    if let Some(c1) = s.courses.get_mut(1) {
+        c1.attendance_limit = Some(AttendanceLimit::Count { value: 4 });
+        c1.already_missed = 3; // 1 left (warning)
+    }
+    if let Some(c2) = s.courses.get_mut(2) {
+        c2.attendance_limit = Some(AttendanceLimit::Count { value: 3 });
+        c2.already_missed = 3; // 0 left (danger)
+    }
+    // Mark classes from 10..=3 days ago so the last 2 days leave Unconfirmed items to test.
+    for days_ago in 3_u16..=10 {
+        let d = day(-i64::from(days_ago));
+        for (idx, b) in s.classes_on(d).into_iter().enumerate() {
+            let code = s.courses[b.course].code.clone();
+            let status = match (usize::from(days_ago) + idx) % 6 {
+                0 => AttendanceStatus::Late,
+                1 => AttendanceStatus::Excused,
+                2 => AttendanceStatus::Absent,
+                _ => AttendanceStatus::Attended,
+            };
+            s.set_attendance(&code, d, b.start, status);
+        }
+    }
     s
 }
 

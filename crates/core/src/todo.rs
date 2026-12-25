@@ -355,6 +355,8 @@ mod tests {
                 emoji: None,
                 link: None,
                 online: false,
+                attendance_limit: None,
+                already_missed: 0,
                 meetings: vec![Meeting {
                     days: vec![Tue],
                     start: t("09:00"),

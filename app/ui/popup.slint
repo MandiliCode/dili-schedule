@@ -429,6 +429,65 @@ export component CoursePopup inherits Rectangle {
                         }
                     }
 
+                    // Finished class: mark or change its attendance right inside the card.
+                    if root.from-block && App.picked-attendance-shown: Rectangle {
+                        border-radius: 10px;
+                        background: Theme.surface-2;
+                        min-height: att-card.preferred-height;
+                        att-card := VerticalLayout {
+                            padding: 10px;
+                            spacing: 7px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                if Theme.rtl: Text {
+                                    text: Words.attendance-status(App.picked-attendance-status);
+                                    color: App.picked-attendance-status < 0 ? Theme.warn-ink : App.picked-attendance-status == 2 ? Theme.danger : Theme.text-2;
+                                    font-size: 11.5px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                                Caps { text: Words.caps(@tr("Attendance")); font-size: Theme.rtl ? 11.5px : 10px; vertical-alignment: center; }
+                                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                                if !Theme.rtl: Text {
+                                    text: Words.attendance-status(App.picked-attendance-status);
+                                    color: App.picked-attendance-status < 0 ? Theme.warn-ink : App.picked-attendance-status == 2 ? Theme.danger : Theme.text-2;
+                                    font-size: 11.5px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            FlexboxLayout {
+                                spacing: 5px;
+                                flex-direction: Theme.rtl ? row-reverse : row;
+                                for st in [0, 1, 2, 3, 4]: Rectangle {
+                                    property <bool> on: App.picked-attendance-status == st;
+                                    height: 26px;
+                                    width: st-lbl.preferred-width + 14px;
+                                    border-radius: 7px;
+                                    background: on
+                                        ? (st == 0 ? Theme.fill(7) : st == 1 ? Theme.warn-fill : st == 2 ? Theme.fill(8) : Theme.accent)
+                                        : st == 0 && App.picked-attendance-status < 0 ? Theme.accent
+                                        : st-ta.has-hover ? Theme.hover : Theme.surface;
+                                    border-width: on || (st == 0 && App.picked-attendance-status < 0) ? 0px : 1px;
+                                    border-color: Theme.line-strong;
+                                    st-lbl := Text {
+                                        text: Words.attendance-status(st);
+                                        color: on
+                                            ? (st == 0 ? Theme.ink(7) : st == 1 ? Theme.warn-ink : st == 2 ? Theme.ink(8) : Theme.on-accent)
+                                            : st == 0 && App.picked-attendance-status < 0 ? Theme.on-accent : Theme.text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                    }
+                                    st-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { App.mark-attendance(root.course.code, App.picked-attendance-date, App.picked-attendance-start, st); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Opened from a list: this week's classes of the course, each one tap to cancel.
                     if !root.from-block && root.week-count > 0: VerticalLayout {
                         spacing: 7px;

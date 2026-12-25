@@ -66,6 +66,8 @@ struct Options {
     extras: bool,
     /// Open the checklist.
     checklist: bool,
+    /// Open the attendance page.
+    attendance: bool,
     /// Open the plan window: `Some(None)` for a new one, `Some(Some(i))` for plan i.
     plan: Option<Option<usize>>,
     /// Put another week on the timetable, e.g. `--week 1` for the next one.
@@ -98,6 +100,7 @@ fn parse_options() -> Result<Options, String> {
             "--edit-event" => o.event = Some(Some(value()?.parse().map_err(|_| "bad --edit-event")?)),
             "--extras" => o.extras = true,
             "--checklist" => o.checklist = true,
+            "--attendance" => o.attendance = true,
             "--new-plan" => o.plan = Some(None),
             "--edit-plan" => o.plan = Some(Some(value()?.parse().map_err(|_| "bad --edit-plan")?)),
             "--week" => o.week = Some(value()?.parse().map_err(|_| "bad --week")?),
@@ -238,6 +241,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if options.checklist {
         app.invoke_open_checklist(false);
+    }
+    if options.attendance {
+        app.invoke_open_attendance();
     }
     if let Some(plan) = options.plan {
         controller.open_plan_for(plan);

@@ -102,6 +102,7 @@ impl Controller {
             self.send_reminder(&fire, None);
         }
         self.check_event_reminders(now);
+        self.check_attendance_prompts(now);
     }
 
     /// Reminders for quizzes, exams and the checklist. The ones sent are saved, so restarting
@@ -210,7 +211,7 @@ impl Controller {
         };
         let toast = Toast {
             tag: "events".into(),
-            title: messages.invoke_events_title(fmt.number(count as i64).into()).into(),
+            title: messages.invoke_events_title(count as i32, fmt.number(count as i64).into()).into(),
             body: lines.join(if fmt.language.right_to_left { "، " } else { ", " }),
             launch: if events.is_empty() { "open-checklist" } else { "open" }.into(),
             alarm: false,
@@ -250,7 +251,7 @@ impl Controller {
         let key = event.key();
         drop(st);
         let mut actions = vec![Action {
-            label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
+            label: messages.invoke_snooze_label(r.snooze.into(), fmt.number(r.snooze.into()).into()).into(),
             argument: Some(format!("snooze-event|{key}")),
         }];
         // Assignments are on the checklist: tick them from here.
@@ -324,7 +325,7 @@ impl Controller {
         let mut r = st.settings.reminders.clone();
         r.style = style.unwrap_or(r.style);
         let mut actions = vec![Action {
-            label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
+            label: messages.invoke_snooze_label(r.snooze.into(), fmt.number(r.snooze.into()).into()).into(),
             argument: Some(snooze),
         }];
         if join.is_some() {
@@ -384,6 +385,11 @@ impl Controller {
             }),
             (Some("join"), Some(class)) => return self.join_from_notification(class),
             (Some("done"), Some(key)) => return self.done_from_notification(key),
+            (Some("att"), Some(rest)) => return self.attendance_from_notification(rest),
+            (Some("open-attendance"), None) => {
+                self.show_window();
+                return self.open_attendance();
+            }
             (Some("open-checklist"), None) => {
                 self.show_window();
                 return self.open_checklist(false);

@@ -227,12 +227,14 @@ pub fn what_changed(old: &Semesters, new: &Semesters) -> Undone {
         return sort_out(&names(old), &names(new), |n| Thing::Named(n.clone())).unwrap_or(Undone::Several);
     }
     let (a, b) = (&old.current().schedule, &new.current().schedule);
-    // The classes that are off or online this week belong to their course.
+    // The classes that are off, online, or marked in attendance belong to their course.
     let of_course =
         |list: &[Cancelled], code: &str| list.iter().filter(|c| c.code == code).cloned().collect::<Vec<_>>();
     let courses = |s: &dili_core::Schedule| {
-        let with =
-            |c: &dili_core::Course| (c.clone(), of_course(&s.cancelled, &c.code), of_course(&s.switched, &c.code));
+        let with = |c: &dili_core::Course| {
+            let att: Vec<_> = s.attendance.iter().filter(|r| r.code == c.code).cloned().collect();
+            (c.clone(), of_course(&s.cancelled, &c.code), of_course(&s.switched, &c.code), att)
+        };
         s.courses.iter().map(with).collect::<Vec<_>>()
     };
     let about = [
@@ -287,6 +289,8 @@ mod tests {
             emoji: None,
             link: None,
             online: false,
+            attendance_limit: None,
+            already_missed: 0,
         }
     }
 

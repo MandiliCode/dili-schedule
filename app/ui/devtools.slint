@@ -161,6 +161,7 @@ export component DevPanel inherits VerticalLayout {
             clicked => { Dev.send(k); }
         }
     }
+    Tools { ToolButton { text: @tr("Were you there?"); clicked => { Dev.send(9); } } }
 
     Heading { text: @tr("Play again"); }
     for row in [0, 1, 2, 3]: Tools {
@@ -193,8 +194,8 @@ export component TestTag inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             App.settings-open = true;
-            if !App.settings-groups[6] {
-                App.toggle-settings-group(6);
+            if !App.settings-groups[7] {
+                App.toggle-settings-group(7);
             }
         }
     }

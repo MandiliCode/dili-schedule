@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+Know how many classes you can safely skip, with a quiet check-in after class and cleaner Arabic wording throughout.
+
+### Added
+- **Attendance ("Can I skip?").** New **Attendance** tab in the navigation bar with an **Unconfirmed** catch-up queue (plus **"Mark all attended"**), semester totals, and per-course budget cards showing how many absences you have left across the semester.
+- **Inline budget pills in the course list.** Each tracked course in the sidebar shows how many skips you have left (`15 left`, `1 left`, `0 left`, `+1 over`), with calm, amber and red states.
+- **Quiet "Were you there?" notification after class.** Sent right when a tracked class ends (never an alarm) with **Attended**, **Absent**, and **Cancelled** buttons. Ignored prompts wait in **Unconfirmed** and are never silently counted as absent. Can be turned off in **Settings → Attendance**.
+- **Per-course rules and mid-semester support.** Default 25 % whole-semester absence limit (excluding holidays and cancelled classes) with a configurable lates ratio (default 3 lates = 1 absence, or Off / noted only). Override any course in the course editor with **Percent**, **Count**, or **Off**, plus an **Already missed** counter for classes missed before tracking started. Excused absences are logged separately and never eat into the limit.
+- **In-app editing and Undo.** Expand any course on the Attendance page to log or change past sessions (**Attended**, **Late**, **Absent**, **Excused**, **Cancelled**), or mark a finished class right from its floating class card. Every attendance change supports **Undo**.
+- **Schedule file format v4** (automatic upgrade from v1–v3), plus **"Were you there?"** test notification and sample attendance data in Dev options.
+- **Friendly duplicate-code note** in the course editor when another course already uses the same code (non-blocking, so labs and lectures can still share a code).
+
+### Fixed
+- **Arabic plurals and Arabic-Indic digits.** Natural six-form Arabic plurals across reminders, titles, checklists, counts and settings, with numbers formatted cleanly in Arabic-Indic digits when enabled.
+- **Singular "1 credit hour"** instead of "1 credit hours", and consistent right-to-left time ranges in Arabic.
+- **Clicking a hidden course** in the sidebar now opens its details card instead of doing nothing.
+
 ## [0.7.4] - 2026-12-25
 
 Semesters know which term is running, dropped courses stay quiet about exams, and scrolling windows give a clear hint.
@@ -367,7 +385,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.4...v0.8.0
 [0.7.4]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...v0.7.2

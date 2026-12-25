@@ -21,6 +21,7 @@
 //!   when loaded, and the original is kept as `schedule.v1-backup.toml`.
 //! * 3 (v0.7.1): the same, plus `[[plans]]`, `[[todos]]` and links. Older versions would drop
 //!   those, so the number makes them say that the file is from a newer one.
+//! * 4 (v0.8.0): attendance records and per-course limits.
 
 #![forbid(unsafe_code)]
 
@@ -41,10 +42,12 @@ use dili_core::{Schedule, ScheduleError, Semesters};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use mistake::Mistake;
-pub use settings::{ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, TimeFormat};
+pub use settings::{
+    AttendanceSettings, ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, TimeFormat,
+};
 
 /// Format version of `schedule.toml` written by this build.
-pub const SCHEDULE_VERSION: u32 = 3;
+pub const SCHEDULE_VERSION: u32 = 4;
 /// Format version of `settings.toml` written by this build.
 pub const SETTINGS_VERSION: u32 = 1;
 
@@ -538,7 +541,7 @@ mod tests {
         let semesters = Semesters::single(schedule);
         store.save_semesters(&semesters).unwrap();
         let text = fs::read_to_string(store.schedule_path()).unwrap();
-        assert!(text.starts_with("version = 3"), "{text}");
+        assert!(text.starts_with(&format!("version = {SCHEDULE_VERSION}")), "{text}");
         assert_eq!(store.load_semesters().value, semesters);
         fs::remove_dir_all(store.dir()).unwrap();
     }
@@ -689,13 +692,39 @@ mod tests {
         let file = |version: u32| {
             format!("version = {version}\nactive = 0\n\n[[semesters]]\nname = \"Fall\"\nweek = [\"Sun\"]\n")
         };
-        for (version, warns) in [(2, false), (SCHEDULE_VERSION, false), (SCHEDULE_VERSION + 1, true)] {
+        for (version, warns) in [(2, false), (3, false), (SCHEDULE_VERSION, false), (SCHEDULE_VERSION + 1, true)] {
             fs::write(store.schedule_path(), file(version)).unwrap();
             let loaded = store.load_semesters();
             assert_eq!(!loaded.notices.is_empty(), warns, "version {version}: {:?}", loaded.notices);
             assert_eq!(loaded.value.current().name, "Fall");
             assert!(!loaded.unusable);
         }
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
+    fn attendance_round_trips_in_schedule_and_settings() {
+        let store = temp_store("attendance-rt");
+        let mut settings = Settings::default();
+        settings.attendance.default_limit = dili_core::AttendanceLimit::Count { value: 5 };
+        settings.attendance.lates_per_absence = 2;
+        settings.attendance.ask_after_class = false;
+        store.save_settings(&settings).unwrap();
+        assert_eq!(store.load_settings().value.attendance, settings.attendance);
+
+        let mut semesters = Semesters::default();
+        let sched = &mut semesters.current_mut().schedule;
+        sched.attendance_since = Some(jiff::civil::date(2026, 9, 1));
+        sched.set_attendance(
+            "CS 201",
+            jiff::civil::date(2026, 9, 6),
+            dili_core::TimeOfDay::new(8, 0).unwrap(),
+            dili_core::AttendanceStatus::Late,
+        );
+        store.save_semesters(&semesters).unwrap();
+        let loaded = store.load_semesters();
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert_eq!(loaded.value, semesters);
         fs::remove_dir_all(store.dir()).unwrap();
     }
 

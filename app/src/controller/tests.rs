@@ -148,6 +148,8 @@ fn sample_course(code: &str, name: &str, day: Weekday, start: TimeOfDay, end: Ti
         emoji: None,
         link: None,
         online: false,
+        attendance_limit: None,
+        already_missed: 0,
     }
 }
 
@@ -178,6 +180,8 @@ fn base_semesters(today: Date) -> Semesters {
             reminders: None,
             done: None,
         }],
+        attendance_since: Some(today),
+        attendance: Vec::new(),
     };
     Semesters {
         active: 0,
@@ -540,5 +544,90 @@ fn dev_load_worst_case_stays_in_test_mode_and_restores_real_data() {
         assert_eq!(app.get_course_count(), 2);
         assert_eq!(app.get_semesters().row_count(), 1);
         assert_eq!(h.saved_semesters(), before);
+    });
+}
+
+#[test]
+fn attendance_unconfirmed_mark_undo_and_notification_buttons() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let mut sem = base_semesters(tue);
+        // CS 201 meets Sun & Tue 08:00–08:50; tracking since Sun 20 Dec leaves 2 unconfirmed at Tue 10:00.
+        sem.semesters[0].schedule.courses[0].meetings[0].days = vec![Weekday::Sun, Weekday::Tue];
+        sem.semesters[0].schedule.attendance_since = Some(jiff::civil::date(2026, 12, 20));
+        let h = Harness::new("attendance", tue.at(10, 0, 0, 0), sem);
+        let app = h.ui.global::<App>();
+
+        app.invoke_open_attendance();
+        assert!(app.get_attendance_open());
+        assert_eq!(app.get_unconfirmed().row_count(), 2);
+
+        let before = h.saved_semesters();
+        let initial_left = app.get_courses().row_data(0).unwrap().attendance_left;
+
+        // Mark Tue 22 Dec 08:00 as Absent (2).
+        app.invoke_mark_attendance("CS 201".into(), "2026-12-22".into(), 8 * 60, 2);
+        assert_eq!(app.get_unconfirmed().row_count(), 1);
+        assert_eq!(app.get_courses().row_data(0).unwrap().attendance_left, initial_left - 1);
+        assert_eq!(h.saved_semesters().current().schedule.attendance.len(), 1);
+
+        // Undo restores Unconfirmed and schedule.toml.
+        app.invoke_undo();
+        assert_eq!(app.get_unconfirmed().row_count(), 2);
+        assert_eq!(h.saved_semesters(), before);
+
+        // Mark all attended clears both in one undoable step.
+        app.invoke_mark_all_attended();
+        assert_eq!(app.get_unconfirmed().row_count(), 0);
+        assert_eq!(app.get_attendance_total_attended(), 2);
+        app.invoke_undo();
+        assert_eq!(app.get_unconfirmed().row_count(), 2);
+
+        // Notification button click ("Absent") marks directly on disk.
+        h.controller.notification_clicked("att|2|2026-12-22|480|CS 201");
+        assert_eq!(app.get_unconfirmed().row_count(), 1);
+        assert_eq!(
+            h.saved_semesters().current().schedule.attendance_for("CS 201", tue, at(8, 0)),
+            Some(dili_core::AttendanceStatus::Absent)
+        );
+
+        // Stepping "Already missed" persists and undoes cleanly.
+        app.invoke_step_already_missed(0, 1);
+        assert_eq!(h.saved_semesters().current().schedule.courses[0].already_missed, 1);
+        app.invoke_undo();
+        assert_eq!(h.saved_semesters().current().schedule.courses[0].already_missed, 0);
+    });
+}
+
+#[test]
+fn duplicate_code_note_and_editor_attendance_override() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("dup-code-att", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+        let e = h.ui.global::<Editor>();
+
+        app.invoke_new_course();
+        e.set_code_letters("CS".into());
+        e.set_code_digits("201".into());
+        e.invoke_code_typed();
+        // Friendly non-blocking note warns about the duplicate code (#7).
+        assert_eq!(e.get_duplicate_code(), "CS 201");
+
+        e.set_name("Data Structures Lab".into());
+        e.set_units("1".into());
+        e.invoke_set_day(0, 4, true); // Thu
+        e.invoke_set_start(0, "14:00".into());
+        e.invoke_set_end(0, "15:50".into());
+        e.set_attendance_mode(2); // Count
+        e.set_attendance_count(5);
+        e.set_already_missed(2);
+        e.invoke_save();
+
+        let saved = h.saved_semesters();
+        let added = saved.current().schedule.courses.last().expect("saved lab");
+        assert_eq!(added.code, "CS 201");
+        assert_eq!(added.attendance_limit, Some(dili_core::AttendanceLimit::Count { value: 5 }));
+        assert_eq!(added.already_missed, 2);
     });
 }

@@ -1,3 +1,4 @@
+use dili_core::{AttendanceConfig, AttendanceLimit};
 use serde::{Deserialize, Serialize};
 
 /// User preferences, saved in `settings.toml`.
@@ -43,6 +44,8 @@ pub struct Settings {
     /// doesn't repeat them (see `dili_core::due_events`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub event_reminders_sent: Vec<String>,
+    /// Attendance tracking preferences (default limit, lates ratio, post-class prompt).
+    pub attendance: AttendanceSettings,
 }
 
 impl Default for Settings {
@@ -66,7 +69,32 @@ impl Default for Settings {
             settings_open: Vec::new(),
             dates_tip_done: false,
             event_reminders_sent: Vec::new(),
+            attendance: AttendanceSettings::default(),
         }
+    }
+}
+
+/// Attendance defaults and post-class prompt settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AttendanceSettings {
+    /// Default limit for courses without their own override (25% by default).
+    pub default_limit: AttendanceLimit,
+    /// How many lates equal 1 absence (`0` = lates are only noted).
+    pub lates_per_absence: u8,
+    /// Send a quiet "Were you there?" Windows notification when a class ends.
+    pub ask_after_class: bool,
+}
+
+impl Default for AttendanceSettings {
+    fn default() -> Self {
+        AttendanceSettings { default_limit: AttendanceLimit::default(), lates_per_absence: 3, ask_after_class: true }
+    }
+}
+
+impl AttendanceSettings {
+    pub fn config(&self) -> AttendanceConfig {
+        AttendanceConfig { default_limit: self.default_limit, lates_per_absence: self.lates_per_absence }
     }
 }
 

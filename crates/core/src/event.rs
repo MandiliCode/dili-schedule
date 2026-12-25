@@ -467,6 +467,8 @@ mod tests {
             hidden: hidden.map(Into::into),
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: Vec::new(),
         };
         let mut dropped_exam = exam(24, Some("19:00"));

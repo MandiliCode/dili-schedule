@@ -23,6 +23,7 @@ export struct CourseView {
     crn: string,
     section: string,
     units: string,    // formatted number, "" if unknown
+    units-count: int, // numeric hours for singular/plural ("1 credit hour")
     instructor: string,
     meetings: [MeetingView],
     hidden: bool,
@@ -35,6 +36,58 @@ export struct CourseView {
     some-online: bool,  // …or at least one of its class times
     link: bool,       // it has a link to join
     platform: string, // "Teams", "" when it isn't known
+    attendance-tracked: bool,
+    attendance-left: int,   // absences remaining (negative = over limit)
+    attendance-tier: int,   // 0 calm, 1 warn (1 left), 2 danger (0 or over)
+}
+
+export struct UnconfirmedView {
+    course: int,
+    code: string,
+    name: string,
+    color: int,
+    emoji: int,
+    date-iso: string,
+    offset: int,
+    weekday: int,
+    date: string,
+    time: string,
+    start: int,
+}
+
+export struct SessionView {
+    date-iso: string,
+    offset: int,
+    weekday: int,
+    date: string,
+    time: string,
+    start: int,
+    status: int,  // -1 unconfirmed, 0 attended, 1 late, 2 absent, 3 excused, 4 cancelled
+}
+
+export struct AttendanceCourseView {
+    course: int,
+    code: string,
+    name: string,
+    color: int,
+    emoji: int,
+    hidden: bool,
+    tracked: bool,
+    limit-kind: int,     // 0 off, 1 percent, 2 count
+    limit-value: int,
+    max-absences: int,
+    total-sessions: int,
+    whole-semester: bool,
+    attended: int,
+    lates: int,
+    absent: int,
+    excused: int,
+    already-missed: int,
+    effective-absences: int,
+    remaining: int,
+    tier: int,           // 0 calm, 1 warn, 2 danger
+    fill: float,         // 0.0..1.0
+    sessions: [SessionView],
 }
 
 export struct BlockView {
@@ -289,8 +342,25 @@ export global App {
 
     // ----- The checklist -----
     in-out property <bool> checklist-open;
+    // ----- Attendance ("Can I skip?") -----
+    in-out property <bool> attendance-open;
+    in property <[UnconfirmedView]> unconfirmed;
+    in property <[AttendanceCourseView]> attendance-courses;
+    in property <int> attendance-total-attended;
+    in property <int> attendance-total-absent;
+    in property <int> attendance-total-excused;
+    in property <int> attendance-default-mode;    // 0 percent, 1 count, 2 off
+    in property <int> attendance-default-percent: 25;
+    in property <int> attendance-default-count: 4;
+    in property <int> attendance-lates-per-absence: 3; // 0 = noted only
+    in property <bool> attendance-ask-after-class: true;
+    // Finished-class attendance row inside CoursePopup.
+    in property <bool> picked-attendance-shown;
+    in property <int> picked-attendance-status: -1;
+    in property <string> picked-attendance-date;
+    in property <int> picked-attendance-start;
     // What fills the window beside the nav bar: the timetable, unless one of the pages is open.
-    out property <bool> timetable-open: !calendar-open && !checklist-open;
+    out property <bool> timetable-open: !calendar-open && !checklist-open && !attendance-open;
     in property <[TodoView]> todos;      // in order: by group, then by deadline
     in property <int> todos-open;        // how many aren't ticked
     in property <int> todos-late;        // how many of those are overdue
@@ -375,6 +445,7 @@ export global App {
     public function open-schedule() {
         calendar-open = false;
         checklist-open = false;
+        attendance-open = false;
         if week-shift != 0 {
             current-week();
         }
@@ -453,6 +524,7 @@ export global App {
     public function show-course(i: int, block: int, x: length, y: length, w: length, h: length, below: bool) {
         if picked == i && anchor-x == x && anchor-y == y {
             picked = -1;
+            picked-changed();
             return;
         }
         picked-block = block;
@@ -462,6 +534,7 @@ export global App {
         anchor-h = h;
         anchor-below = below;
         picked = i;
+        picked-changed();
     }
 
     // ----- Actions (handled in Rust) -----
@@ -518,6 +591,16 @@ export global App {
     callback delete-todo(int);
     /// "Add to the checklist" on a class: before that course's next one.
     callback todo-for-course(int);
+
+    // Attendance
+    callback open-attendance();
+    callback mark-attendance(string /* code */, string /* date_iso */, int /* start */, int /* status 0..4 */);
+    callback mark-all-attended();
+    callback step-already-missed(int /* course */, int /* delta */);
+    callback set-attendance-default(int /* mode 0=pct,1=cnt,2=off */, int /* value */);
+    callback set-attendance-lates(int /* lates_per_absence */);
+    callback set-attendance-ask(bool);
+    callback picked-changed();
     /// Edit, on that quiz's message.
     callback edit-added-event();
     /// While dragging: would this class overlap another one there?
@@ -620,13 +703,13 @@ export global Words {
     }
     // "2 classes", "1 plan", "1 class and 1 plan".
     public pure function count-of(classes: int, plans: int) -> string {
-        let c = @tr("{n} class" | "{n} classes" % classes);
-        let p = @tr("{n} plan" | "{n} plans" % plans);
+        let c = @tr("{} class" | "{} classes" % classes, App.format-number(classes));
+        let p = @tr("{} plan" | "{} plans" % plans, App.format-number(plans));
         return plans == 0 ? c : classes == 0 ? p : @tr("{} and {}", c, p);
     }
     public pure function left-today(classes: int, plans: int) -> string {
-        if plans == 0 { return @tr("{n} class left today" | "{n} classes left today" % classes); }
-        if classes == 0 { return @tr("{n} plan left today" | "{n} plans left today" % plans); }
+        if plans == 0 { return @tr("{} class left today" | "{} classes left today" % classes, App.format-number(classes)); }
+        if classes == 0 { return @tr("{} plan left today" | "{} plans left today" % plans, App.format-number(plans)); }
         return @tr("{} left today", count-of(classes, plans));
     }
     public pure function join-label(platform: string) -> string {
@@ -709,7 +792,7 @@ export global Words {
         if e.offset <= 0 { return @tr("{} today", what); }
         if e.offset == 1 { return @tr("{} tomorrow", what); }
         if e.offset == 2 { return @tr("{} in two days", what); }
-        return @tr("{} in {} days", what, App.format-number(e.offset));
+        return @tr("{} in {} day" | "{} in {} days" % e.offset, what, App.format-number(e.offset));
     }
     // The reminder choices of quizzes and exams, earliest first.
     public pure function lead(i: int) -> string {
@@ -763,8 +846,37 @@ export global Words {
     public pure function course-meta(c: CourseView) -> string {
         let crn = c.crn == "" ? "" : @tr("CRN {}", c.crn);
         let section = c.section == "" ? "" : @tr("Section {}", c.section);
-        let units = c.units == "" ? "" : @tr("{} credit hours", c.units);
+        let units = c.units == "" ? "" : @tr("{} credit hour" | "{} credit hours" % c.units-count, c.units);
         return join(join(join(crn, section), units), c.instructor);
+    }
+
+    // ----- Attendance -----
+    public pure function attendance-left-short(remaining: int) -> string {
+        if remaining < 0 {
+            let over = -remaining;
+            return @tr("+{} over", App.format-number(over));
+        }
+        if remaining == 0 {
+            return @tr("0 left");
+        }
+        return @tr("{} left", App.format-number(remaining));
+    }
+    public pure function attendance-left-badge(remaining: int) -> string {
+        if remaining < 0 {
+            let over = -remaining;
+            return @tr("Over by {}", App.format-number(over));
+        }
+        if remaining == 0 { return @tr("0 left"); }
+        if remaining == 1 { return @tr("Last one!"); }
+        return @tr("{} left", App.format-number(remaining));
+    }
+    public pure function attendance-status(status: int) -> string {
+        if status == 0 { return @tr("Attended"); }
+        if status == 1 { return @tr("Late"); }
+        if status == 2 { return @tr("Absent"); }
+        if status == 3 { return @tr("Excused"); }
+        if status == 4 { return @tr("Cancelled"); }
+        return @tr("Unconfirmed");
     }
 }
 
@@ -780,8 +892,9 @@ export global Messages {
     /// `minutes` is how long until it starts (-1 when the time isn't known).
     public pure function event-title(what: string, days: int, minutes: int, minutes-text: string, variant: int) -> string {
         if days <= 0 && minutes >= 0 && minutes <= 90 {
-            return [@tr("{} in {} min. Deep breath!", what, minutes-text), @tr("{} in {} min. You've got this!", what, minutes-text),
-                @tr("{} in {} min. Got your pen?", what, minutes-text)][Math.mod(variant, 3)];
+            return [@tr("{} in {} min. Deep breath!" | "{} in {} min. Deep breath!" % minutes, what, minutes-text),
+                @tr("{} in {} min. You've got this!" | "{} in {} min. You've got this!" % minutes, what, minutes-text),
+                @tr("{} in {} min. Got your pen?" | "{} in {} min. Got your pen?" % minutes, what, minutes-text)][Math.mod(variant, 3)];
         }
         if days <= 0 {
             return [@tr("{} today. Good luck!", what), @tr("{} is today. You've got this!", what)][Math.mod(variant, 2)];
@@ -793,8 +906,8 @@ export global Messages {
         if days == 2 {
             return [@tr("{} in two days. Start early, thank yourself later.", what), @tr("{} in two days. The books are looking at you.", what)][Math.mod(variant, 2)];
         }
-        return [@tr("{} in {} days. Start early, thank yourself later.", what, App.format-number(days)),
-            @tr("{} in {} days. The books are looking at you.", what, App.format-number(days))][Math.mod(variant, 2)];
+        return [@tr("{} in {} day. Start early, thank yourself later." | "{} in {} days. Start early, thank yourself later." % days, what, App.format-number(days)),
+            @tr("{} in {} day. The books are looking at you." | "{} in {} days. The books are looking at you." % days, what, App.format-number(days))][Math.mod(variant, 2)];
     }
 
     /// The notification's title. `minutes` < 0 means the class already started (after a snooze).
@@ -806,9 +919,9 @@ export global Messages {
             return [@tr("{} starts now", code), @tr("{} is starting. Go go go!", code)][Math.mod(variant, 2)];
         }
         return [
-            @tr("{} starts in {} min", code, minutes-text),
-            @tr("Heads up: {} in {} min", code, minutes-text),
-            @tr("{} in {} min. Time to get going!", code, minutes-text)
+            @tr("{} starts in {} min" | "{} starts in {} min" % minutes, code, minutes-text),
+            @tr("Heads up: {} in {} min" | "Heads up: {} in {} min" % minutes, code, minutes-text),
+            @tr("{} in {} min. Time to get going!" | "{} in {} min. Time to get going!" % minutes, code, minutes-text)
         ][Math.mod(variant, 3)];
     }
 
@@ -820,7 +933,11 @@ export global Messages {
         if days == 1 {
             return [@tr("For tomorrow: {}", what), @tr("Tomorrow needs this: {}", what), @tr("Don't sleep on it: {} (tomorrow)", what)][Math.mod(variant, 3)];
         }
-        return [@tr("In {} days: {}", App.format-number(days), what), @tr("No rush, but: {} (in {} days)", what, App.format-number(days))][Math.mod(variant, 2)];
+        if days == 2 {
+            return [@tr("In two days: {}", what), @tr("No rush, but: {} (in two days)", what)][Math.mod(variant, 2)];
+        }
+        return [@tr("In {} day: {}" | "In {} days: {}" % days, App.format-number(days), what),
+            @tr("No rush, but: {} (in {} day)" | "No rush, but: {} (in {} days)" % days, what, App.format-number(days))][Math.mod(variant, 2)];
     }
     public pure function done-label() -> string {
         return @tr("Done");
@@ -832,13 +949,38 @@ export global Messages {
         return @tr("Online");
     }
 
-    /// Several reminders in one.
-    public pure function events-title(count: string) -> string {
-        return @tr("{} things are coming up", count);
+    // ----- Attendance ("Were you there?") -----
+    public pure function attendance-prompt-title(code: string, variant: int) -> string {
+        return [
+            @tr("Were you at {}?", code),
+            @tr("Did you make it to {}?", code),
+            @tr("{} just ended — were you there?", code)
+        ][Math.mod(variant, 3)];
+    }
+    public pure function attendance-prompt-body(name: string, time: string, remaining: int, remaining-text: string, over-text: string) -> string {
+        let budget = remaining < 0
+            ? @tr("over limit by {}", over-text)
+            : remaining == 0 ? @tr("no skips left")
+            : @tr("{} skip left" | "{} skips left" % remaining, remaining-text);
+        return Words.join(Words.join(name, time), budget);
+    }
+    public pure function attended-label() -> string {
+        return @tr("Attended");
+    }
+    public pure function absent-label() -> string {
+        return @tr("Absent");
+    }
+    public pure function cancelled-label() -> string {
+        return @tr("Cancelled");
     }
 
-    public pure function snooze-label(minutes-text: string) -> string {
-        return @tr("Snooze {} min", minutes-text);
+    /// Several reminders in one.
+    public pure function events-title(count: int, count-text: string) -> string {
+        return @tr("{} thing is coming up" | "{} things are coming up" % count, count-text);
+    }
+
+    public pure function snooze-label(minutes: int, minutes-text: string) -> string {
+        return @tr("Snooze {} min" | "Snooze {} min" % minutes, minutes-text);
     }
 
     public pure function pick-sound-title() -> string {

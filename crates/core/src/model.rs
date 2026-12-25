@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use jiff::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, Plan, ScheduleError, TimeOfDay, Todo, Weekday, days_between};
+use crate::{AttendanceLimit, AttendanceRecord, Event, Plan, ScheduleError, TimeOfDay, Todo, Weekday, days_between};
 
 /// Every semester the student keeps, and which one is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -197,6 +197,13 @@ pub struct Schedule {
     /// Quizzes, exams and holidays, in date order (see [`Schedule::sort_events`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<Event>,
+    /// Date when attendance tracking began for this semester (classes before it are skipped
+    /// by the unconfirmed queue; set automatically to today when upgrading mid-semester).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attendance_since: Option<Date>,
+    /// Recorded attendance statuses for past class sessions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attendance: Vec<AttendanceRecord>,
 }
 
 impl Default for Schedule {
@@ -209,6 +216,8 @@ impl Default for Schedule {
             cancelled: Vec::new(),
             switched: Vec::new(),
             events: Vec::new(),
+            attendance_since: None,
+            attendance: Vec::new(),
         }
     }
 }
@@ -286,6 +295,16 @@ pub struct Course {
     /// An online course: every class of it is online.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub online: bool,
+    /// Per-course attendance limit (`None` = use the default in Settings).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attendance_limit: Option<AttendanceLimit>,
+    /// Absences already missed before attendance tracking started (mid-semester catch-up).
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub already_missed: u16,
+}
+
+fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
 }
 
 impl Course {
@@ -640,6 +659,8 @@ mod tests {
             hidden: Some("finished".into()),
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: Vec::new(),
         });
         let text = toml::to_string(&s).unwrap();
@@ -668,6 +689,8 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: vec![Meeting {
                 days: vec![Weekday::Fri],
                 start: "10:00".parse().unwrap(),
@@ -698,6 +721,8 @@ mod tests {
             hidden: None,
             hue,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: vec![Meeting {
                 days: vec![Weekday::Sun, Weekday::Tue],
                 start: "09:00".parse().unwrap(),

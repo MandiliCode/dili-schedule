@@ -13,13 +13,14 @@ import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView } from "state.slint";
+import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView, UnconfirmedView, SessionView, AttendanceCourseView } from "state.slint";
 import { TopBar, OtherSemesterBar, WarningBanner, DatesTip, EmptyState } from "parts.slint";
 import { MonthView } from "calendar.slint";
 import { EventEditor, EventEditorView, EventProblem } from "event.slint";
 import { DatePicker, DatePickerView, DateCell } from "dates.slint";
 import { PlanEditor, PlanEditorView, PlanProblem, PlanDate } from "plan.slint";
 import { ChecklistPage, TodoEditor, TodoProblem } from "checklist.slint";
+import { AttendancePage } from "attendance.slint";
 import { Sidebar } from "sidebar.slint";
 import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
@@ -38,7 +39,7 @@ import { Tween, Spring } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog, UnconfirmedView, SessionView, AttendanceCourseView }
 
 // The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
 // double-click it to go back to the default width.
@@ -273,6 +274,7 @@ export component AppWindow inherits Window {
             if App.dates-tip && App.timetable-open: DatesTip { }
             if App.calendar-open: MonthView { vertical-stretch: 1; }
             if App.checklist-open: ChecklistPage { vertical-stretch: 1; }
+            if App.attendance-open: AttendancePage { vertical-stretch: 1; }
             // Week ↔ Day: the old view fades out while the new one fades in with a slight zoom.
             if App.timetable-open && App.courses.length > 0: views := Rectangle {
                 vertical-stretch: 1;

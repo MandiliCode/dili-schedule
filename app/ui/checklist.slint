@@ -172,9 +172,9 @@ export component ChecklistPage inherits VerticalLayout {
     property <int> v;
     init => { v = App.phrase("list-empty"); }
     property <string> summary: App.todos-late > 0 && App.todos-today > 0
-        ? Words.join(@tr("{n} overdue" | "{n} overdue" % App.todos-late), @tr("{n} left for today" | "{n} left for today" % App.todos-today))
-        : App.todos-late > 0 ? @tr("{n} overdue" | "{n} overdue" % App.todos-late)
-        : App.todos-today > 0 ? @tr("{n} left for today" | "{n} left for today" % App.todos-today)
+        ? Words.join(@tr("{} overdue" | "{} overdue" % App.todos-late, App.format-number(App.todos-late)), @tr("{} left for today" | "{} left for today" % App.todos-today, App.format-number(App.todos-today)))
+        : App.todos-late > 0 ? @tr("{} overdue" | "{} overdue" % App.todos-late, App.format-number(App.todos-late))
+        : App.todos-today > 0 ? @tr("{} left for today" | "{} left for today" % App.todos-today, App.format-number(App.todos-today))
         : App.todos-open > 0 ? @tr("Nothing left for today") : "";
 
     HorizontalLayout {

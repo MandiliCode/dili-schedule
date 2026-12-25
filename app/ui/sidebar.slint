@@ -11,6 +11,7 @@ import { ScrollHint } from "dialog.slint";
 import { Emoji } from "emoji.slint";
 import { CalendarSide, PlanBar } from "calendar.slint";
 import { ChecklistSide, SideChecklist, DayTodos } from "checklist.slint";
+import { AttendanceSide } from "attendance.slint";
 
 // ----- Week / Day switch -----
 
@@ -365,8 +366,23 @@ component CourseRow inherits Rectangle {
     HorizontalLayout {
         padding-left: 4px;
         padding-right: 4px;
-        spacing: 10px;
+        spacing: 8px;
         if Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
+        if Theme.rtl && root.c.attendance-tracked: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 20px;
+                width: att-rtl.preferred-width + 10px;
+                border-radius: 6px;
+                background: root.c.attendance-tier == 2 ? Theme.fill(8) : root.c.attendance-tier == 1 ? Theme.warn-fill : Theme.surface-2;
+                att-rtl := Text {
+                    text: Words.attendance-left-short(root.c.attendance-left);
+                    color: root.c.attendance-tier == 2 ? Theme.ink(8) : root.c.attendance-tier == 1 ? Theme.warn-ink : Theme.text-2;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                }
+            }
+        }
         if Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 13px; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
         if Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 15px; height: 15px; } }
         if Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; horizontal-alignment: right; overflow: elide; }
@@ -374,6 +390,21 @@ component CourseRow inherits Rectangle {
         if !Theme.rtl: Mono { text: root.c.code; font-size: 12px; font-weight: 600; width: 66px; overflow: elide; }
         if !Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 15px; height: 15px; } }
         if !Theme.rtl: Text { text: root.c.name; color: Theme.text-2; font-size: 12.5px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        if !Theme.rtl && root.c.attendance-tracked: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 20px;
+                width: att-ltr.preferred-width + 10px;
+                border-radius: 6px;
+                background: root.c.attendance-tier == 2 ? Theme.fill(8) : root.c.attendance-tier == 1 ? Theme.warn-fill : Theme.surface-2;
+                att-ltr := Text {
+                    text: Words.attendance-left-short(root.c.attendance-left);
+                    color: root.c.attendance-tier == 2 ? Theme.ink(8) : root.c.attendance-tier == 1 ? Theme.warn-ink : Theme.text-2;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                }
+            }
+        }
         if !Theme.rtl: Mono { text: root.c.units; font-size: 12.5px; font-weight: 600; }
     }
 }
@@ -408,6 +439,10 @@ component HiddenRow inherits Rectangle {
     min-height: lay.preferred-height;
 
     TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            App.show-course(root.index, -1, root.absolute-position.x, root.absolute-position.y, root.width, root.height, false);
+        }
         pointer-event(e) => {
             if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
                 ActionMenu.show-course(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -850,6 +885,7 @@ export component Sidebar inherits Rectangle {
 
         if App.calendar-open: CalendarSide { vertical-stretch: 1; }
         if App.checklist-open: ChecklistSide { vertical-stretch: 1; }
+        if App.attendance-open: AttendanceSide { vertical-stretch: 1; }
         if App.timetable-open && !App.compact: ViewSwitch { }
         if App.timetable-open && !App.show-day && App.courses.length > 0 && App.status.kind != StatusKind.empty: NowCard { }
         // The course list gives way first (it scrolls), then the empty room under the checklist.

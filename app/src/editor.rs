@@ -116,6 +116,12 @@ pub struct DraftFields {
     pub reminder_custom: String,
     /// Names typed for the other languages: (language code, name). Empty = not set.
     pub other_names: Vec<(String, String)>,
+    /// Attendance limit override: 0 = default, 1 = percent, 2 = count, 3 = off.
+    pub attendance_mode: i32,
+    pub attendance_percent: u8,
+    pub attendance_count: u16,
+    /// Absences already missed before attendance tracking started.
+    pub already_missed: u16,
 }
 
 /// Everything the editor is working on.
@@ -208,6 +214,21 @@ impl Draft {
                 .collect::<Vec<_>>()
                 .join(", "),
             other_names: Vec::new(), // filled by the caller
+            attendance_mode: match course.attendance_limit {
+                None => 0,
+                Some(dili_core::AttendanceLimit::Percent { .. }) => 1,
+                Some(dili_core::AttendanceLimit::Count { .. }) => 2,
+                Some(dili_core::AttendanceLimit::Off) => 3,
+            },
+            attendance_percent: match course.attendance_limit {
+                Some(dili_core::AttendanceLimit::Percent { value }) => value,
+                _ => 25,
+            },
+            attendance_count: match course.attendance_limit {
+                Some(dili_core::AttendanceLimit::Count { value }) => value,
+                _ => 4,
+            },
+            already_missed: course.already_missed,
         };
         (draft, fields)
     }
@@ -235,6 +256,12 @@ impl Draft {
             _ => None,
         };
         let optional = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+        let attendance_limit = match f.attendance_mode {
+            1 => Some(dili_core::AttendanceLimit::Percent { value: f.attendance_percent.clamp(1, 100) }),
+            2 => Some(dili_core::AttendanceLimit::Count { value: f.attendance_count }),
+            3 => Some(dili_core::AttendanceLimit::Off),
+            _ => None,
+        };
         let mut course = Course {
             code: f.code.trim().to_owned(),
             name,
@@ -254,6 +281,8 @@ impl Draft {
             hidden: None,
             hue: f.hue.map(|h| h % 360),
             emoji: f.emoji.clone().filter(|e| !e.is_empty()),
+            attendance_limit,
+            already_missed: f.already_missed,
         };
         course.tidy(week);
         Ok(course)
@@ -275,6 +304,8 @@ impl Draft {
             hidden: None,
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: self.kept().filter_map(|m| m.to_meeting().ok()).collect(),
         }
     }
@@ -397,7 +428,7 @@ pub fn fingerprint<'a>(fields: &DraftFields, meetings: impl IntoIterator<Item = 
     names.sort();
     let custom = if fields.reminder_mode == 1 { fields.reminder_custom.trim() } else { "" };
     format!(
-        "{}|{}|{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
+        "{}|{}|{}|{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}",
         fields.code.trim(),
         fields.name.trim(),
         if fields.hue.is_some() { 99 } else { fields.color },
@@ -411,6 +442,10 @@ pub fn fingerprint<'a>(fields: &DraftFields, meetings: impl IntoIterator<Item = 
         fields.link.trim(),
         fields.reminder_mode,
         custom,
+        fields.attendance_mode,
+        fields.attendance_percent,
+        fields.attendance_count,
+        fields.already_missed,
         names,
         meetings,
     )
@@ -428,6 +463,21 @@ pub fn total_with(schedule: &Schedule, index: Option<usize>, units: &str) -> u32
         .map(u32::from)
         .sum();
     others + course_hours(units)
+}
+
+/// The code of another course in the same semester that already uses `code`,
+/// skipping the course being edited (`#7` friendly non-blocking note).
+pub fn code_twin(schedule: &Schedule, index: Option<usize>, code: &str) -> Option<String> {
+    let code = code.trim();
+    if code.is_empty() {
+        return None;
+    }
+    schedule
+        .courses
+        .iter()
+        .enumerate()
+        .find(|(i, c)| Some(*i) != index && c.code.eq_ignore_ascii_case(code))
+        .map(|(_, c)| c.code.clone())
 }
 
 /// The code of another course that already wears this colour (or one that looks the same),

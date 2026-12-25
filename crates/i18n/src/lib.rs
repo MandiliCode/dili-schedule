@@ -160,6 +160,8 @@ impl Format {
     }
 
     /// "8:00 – 8:50 AM" (one AM/PM when both share it), "11:00 AM – 12:15 PM", or "08:00 – 08:50".
+    /// In right-to-left Arabic, an RLM mark before the en-dash keeps both same-half and mixed-half
+    /// ranges flowing in the same direction.
     pub fn range(&self, start: u32, end: u32) -> String {
         let same_half = (start / 60 % 24 >= 12) == (end / 60 % 24 >= 12);
         let first = if !self.h24 && same_half {
@@ -168,7 +170,8 @@ impl Format {
         } else {
             self.time(start)
         };
-        format!("{first} – {}", self.time(end))
+        let mark = if self.language.right_to_left { "\u{200f}" } else { "" };
+        format!("{first}{mark} – {}", self.time(end))
     }
 
     /// 13 → "1 PM" or "13:00", for the timetable's hour labels.
@@ -270,7 +273,7 @@ mod tests {
         assert_eq!(en.range(480, 530), "8:00 – 8:50 AM");
         assert_eq!(en.range(660, 735), "11:00 AM – 12:15 PM");
         assert_eq!(Format::new("id", None, false).range(480, 530), "08:00 – 08:50");
-        assert_eq!(Format::new("ar", None, true).range(780, 830), "١:٠٠ – ١:٥٠ م");
+        assert_eq!(Format::new("ar", None, true).range(780, 830), "١:٠٠\u{200f} – ١:٥٠ م");
     }
 
     #[test]

@@ -134,6 +134,37 @@ export component NavBar inherits Rectangle {
                 }
             }
         }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                NavButton {
+                    icon: Icons.attendance;
+                    label: App.unconfirmed.length > 0 ? @tr("Attendance · unconfirmed classes") : @tr("Attendance");
+                    active: !App.settings-open && App.attendance-open;
+                    clicked => {
+                        App.settings-open = false;
+                        App.sidebar-open = false;
+                        if !App.attendance-open {
+                            App.open-attendance();
+                        }
+                    }
+                }
+                // Classes waiting to be confirmed ("Were you there?").
+                unc := Spring { target: App.unconfirmed.length > 0 ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.002; }
+                if unc.value > 0.01: Rectangle {
+                    x: 27px + (1 - unc.value) * 5px;
+                    y: 5px + (1 - unc.value) * 5px;
+                    width: 10px * unc.value;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Theme.now;
+                    border-width: 1.5px;
+                    border-color: App.attendance-open && !App.settings-open ? Theme.accent : Theme.bg;
+                }
+            }
+        }
         // Narrow windows: the side panel folds away; this brings it back.
         if App.narrow: HorizontalLayout {
             alignment: center;

@@ -201,10 +201,31 @@ impl Controller {
     }
 
     /// 0 a class, 1 an alarm, 2 a quiz tomorrow, 3 a quiz in an hour, 4 several events at once,
-    /// 5 a class again after Snooze, 6 a plan, 7 an online class, 8 something on the checklist.
+    /// 5 a class again after Snooze, 6 a plan, 7 an online class, 8 something on the checklist,
+    /// 9 post-class "Were you there?" attendance prompt.
     pub(super) fn test_send(&self, what: i32) {
         let now = self.state.borrow().clock.now();
         let at = self.test_now();
+        if what == 9 {
+            let (session, schedule) = {
+                let st = self.state.borrow();
+                let sched = st.schedule();
+                let session = sched.blocks().first().map(|b| dili_core::ClassSession {
+                    course: b.course,
+                    code: sched.courses[b.course].code.clone(),
+                    date: now.date,
+                    start: b.start,
+                    end: b.end,
+                    status: None,
+                });
+                (session, sched.clone())
+            };
+            match session {
+                Some(session) => self.send_attendance_prompt(&session, &schedule),
+                None => self.with_ui(|ui| ui.global::<Dev>().set_nothing(true)),
+            }
+            return;
+        }
         if what >= 6 {
             return self.test_send_new(what);
         }

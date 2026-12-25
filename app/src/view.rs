@@ -4,16 +4,16 @@
 use std::{collections::HashSet, fmt::Write};
 
 use dili_core::{
-    Agenda, DAY, DayOff, EventLead, Happening, Outlook, Platform, Schedule, TimeOfDay, Weekday, What, clashes,
-    days_after, days_between, lanes, weekday_of,
+    Agenda, AttendanceConfig, AttendanceLimit, DAY, DayOff, EventLead, Happening, Outlook, Platform, Schedule,
+    TimeOfDay, Weekday, What, clashes, days_after, days_between, lanes, weekday_of,
 };
 use dili_i18n::Format;
 use jiff::civil::{Date, DateTime};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{
-    AgendaItem, BlockView, CalendarCell, CalendarDay, CourseView, DayInfo, EventView, MeetingView, StatusKind,
-    StatusView,
+    AgendaItem, AttendanceCourseView, BlockView, CalendarCell, CalendarDay, CourseView, DayInfo, EventView,
+    MeetingView, SessionView, StatusKind, StatusView, UnconfirmedView,
 };
 
 /// Week choices offered in the welcome tour and in Settings.
@@ -254,7 +254,14 @@ fn platform(link: Option<&str>) -> SharedString {
 
 /// The courses, then the plans (see [`plan_index`]).
 /// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
-pub fn courses(agenda: Agenda, lang: &str, fmt: &Format, rtl: bool, today: Date) -> Vec<CourseView> {
+pub fn courses(
+    agenda: Agenda,
+    lang: &str,
+    fmt: &Format,
+    rtl: bool,
+    today: Date,
+    attendance: AttendanceConfig,
+) -> Vec<CourseView> {
     let schedule = agenda.schedule;
     let colors = color_indices(schedule);
     let plan_colors = plan_colors(agenda);
@@ -269,46 +276,152 @@ pub fn courses(agenda: Agenda, lang: &str, fmt: &Format, rtl: bool, today: Date)
         room: p.place.as_deref().unwrap_or("").into(),
         ..Default::default()
     });
-    let courses = schedule.courses.iter().enumerate().map(|(i, c)| CourseView {
-        code: c.code.as_str().into(),
-        name: c.name.get(lang).into(),
-        color: colors[i],
-        emoji: emoji_index(c.emoji.as_deref()),
-        classes: c.meetings.iter().flat_map(|m| &m.days).filter(|d| schedule.week.contains(d)).count() as i32,
-        crn: fmt.digits(c.crn.as_deref().unwrap_or("")).into(),
-        section: c.section.as_deref().unwrap_or("").into(),
-        units: c.units.map(|u| fmt.number(u.into())).unwrap_or_default().into(),
-        instructor: c.instructor.as_deref().unwrap_or("").into(),
-        meetings: model(
-            c.meetings
-                .iter()
-                .map(|m| MeetingView {
-                    days: model({
-                        let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
-                        if rtl {
-                            days.reverse();
-                        }
-                        days
-                    }),
-                    date: SharedString::default(),
-                    time: range(fmt, m.start, m.end).into(),
-                    room: m.room.as_deref().unwrap_or("").into(),
-                    online: c.online || m.online,
-                })
-                .collect(),
-        ),
-        hidden: c.is_hidden(),
-        hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
-        initials: initials(&c.code).into(),
-        plan: false,
-        weekly: true,
-        room: SharedString::default(),
-        online: c.online,
-        some_online: c.online || c.meetings.iter().any(|m| m.online),
-        link: c.link.as_deref().and_then(dili_core::clean_link).is_some(),
-        platform: platform(c.link.as_deref().and_then(dili_core::clean_link).as_deref()),
+    let courses = schedule.courses.iter().enumerate().map(|(i, c)| {
+        let att = schedule.course_attendance(i, attendance);
+        CourseView {
+            code: c.code.as_str().into(),
+            name: c.name.get(lang).into(),
+            color: colors[i],
+            emoji: emoji_index(c.emoji.as_deref()),
+            classes: c.meetings.iter().flat_map(|m| &m.days).filter(|d| schedule.week.contains(d)).count() as i32,
+            crn: fmt.digits(c.crn.as_deref().unwrap_or("")).into(),
+            section: c.section.as_deref().unwrap_or("").into(),
+            units: c.units.map(|u| fmt.number(u.into())).unwrap_or_default().into(),
+            units_count: c.units.map_or(0, i32::from),
+            instructor: c.instructor.as_deref().unwrap_or("").into(),
+            meetings: model(
+                c.meetings
+                    .iter()
+                    .map(|m| MeetingView {
+                        days: model({
+                            let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
+                            if rtl {
+                                days.reverse();
+                            }
+                            days
+                        }),
+                        date: SharedString::default(),
+                        time: range(fmt, m.start, m.end).into(),
+                        room: m.room.as_deref().unwrap_or("").into(),
+                        online: c.online || m.online,
+                    })
+                    .collect(),
+            ),
+            hidden: c.is_hidden(),
+            hidden_reason: c.hidden.as_deref().unwrap_or("").into(),
+            initials: initials(&c.code).into(),
+            plan: false,
+            weekly: true,
+            room: SharedString::default(),
+            online: c.online,
+            some_online: c.online || c.meetings.iter().any(|m| m.online),
+            link: c.link.as_deref().and_then(dili_core::clean_link).is_some(),
+            platform: platform(c.link.as_deref().and_then(dili_core::clean_link).as_deref()),
+            attendance_tracked: att.tracked && !c.is_hidden(),
+            attendance_left: att.remaining,
+            attendance_tier: i32::from(att.tier),
+        }
     });
     courses.chain(plans).collect()
+}
+
+/// Ready-to-show models for the Attendance page: unconfirmed queue, per-course cards, and
+/// `(total_attended, total_absent, total_excused)` across the semester.
+pub fn attendance_views(
+    schedule: &Schedule,
+    lang: &str,
+    fmt: &Format,
+    now: DateTime,
+    config: AttendanceConfig,
+) -> (Vec<UnconfirmedView>, Vec<AttendanceCourseView>, (i32, i32, i32)) {
+    let today = now.date();
+    let colors = color_indices(schedule);
+    let unconfirmed: Vec<UnconfirmedView> = schedule
+        .unconfirmed_sessions(now, config)
+        .into_iter()
+        .filter_map(|s| {
+            let c = schedule.courses.get(s.course)?;
+            Some(UnconfirmedView {
+                course: s.course as i32,
+                code: s.code.into(),
+                name: c.name.get(lang).into(),
+                color: colors[s.course],
+                emoji: emoji_index(c.emoji.as_deref()),
+                date_iso: s.date.to_string().into(),
+                offset: days_between(today, s.date) as i32,
+                weekday: weekday_of(s.date).index() as i32,
+                date: fmt.day_month(s.date.month() as u8, s.date.day() as u8).into(),
+                time: fmt.clock(s.start.minutes().into()).into(),
+                start: s.start.minutes().into(),
+            })
+        })
+        .collect();
+
+    let (mut total_attended, mut total_absent, mut total_excused) = (0i32, 0i32, 0i32);
+    let mut cards: Vec<AttendanceCourseView> = schedule
+        .courses
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let att = schedule.course_attendance(i, config);
+            if !c.is_hidden() {
+                total_attended += att.attended as i32;
+                total_absent += att.effective_absences as i32;
+                total_excused += att.excused as i32;
+            }
+            let (limit_kind, limit_value) = match att.limit {
+                AttendanceLimit::Off => (0, 0),
+                AttendanceLimit::Percent { value } => (1, i32::from(value)),
+                AttendanceLimit::Count { value } => (2, i32::from(value)),
+            };
+            let fill = if !att.tracked || att.max_absences == 0 {
+                if att.effective_absences > 0 { 1.0 } else { 0.0 }
+            } else {
+                (att.effective_absences as f32 / att.max_absences as f32).clamp(0.0, 1.0)
+            };
+            let sessions: Vec<SessionView> = schedule
+                .course_sessions(i, now)
+                .into_iter()
+                .take(40)
+                .map(|s| SessionView {
+                    date_iso: s.date.to_string().into(),
+                    offset: days_between(today, s.date) as i32,
+                    weekday: weekday_of(s.date).index() as i32,
+                    date: fmt.day_month(s.date.month() as u8, s.date.day() as u8).into(),
+                    time: fmt.clock(s.start.minutes().into()).into(),
+                    start: s.start.minutes().into(),
+                    status: s.status.map_or(-1, |st| st.index() as i32),
+                })
+                .collect();
+            AttendanceCourseView {
+                course: i as i32,
+                code: c.code.as_str().into(),
+                name: c.name.get(lang).into(),
+                color: colors[i],
+                emoji: emoji_index(c.emoji.as_deref()),
+                hidden: c.is_hidden(),
+                tracked: att.tracked,
+                limit_kind,
+                limit_value,
+                max_absences: att.max_absences as i32,
+                total_sessions: att.total_sessions as i32,
+                whole_semester: att.whole_semester,
+                attended: att.attended as i32,
+                lates: att.lates as i32,
+                absent: att.absent as i32,
+                excused: att.excused as i32,
+                already_missed: att.already_missed as i32,
+                effective_absences: att.effective_absences as i32,
+                remaining: att.remaining,
+                tier: i32::from(att.tier),
+                fill,
+                sessions: model(sessions),
+            }
+        })
+        .collect();
+    // Active tracked courses first, then active untracked, then hidden.
+    cards.sort_by_key(|c| (c.hidden, !c.tracked, c.course));
+    (unconfirmed, cards, (total_attended, total_absent, total_excused))
 }
 
 /// A plan's days or dates, as the card shows them: its weekdays in one line, or its next dates.

@@ -62,6 +62,8 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: vec![Meeting {
                 days: vec![Sun, Tue],
                 start: t(start),

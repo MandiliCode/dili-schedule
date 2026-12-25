@@ -164,6 +164,8 @@ impl Schedule {
         self.courses = courses;
         self.cancelled.clear();
         self.switched.clear();
+        self.attendance.clear();
+        self.attendance_since = None;
         self.events.retain(|e| !e.kind.is_timed() || e.course.is_none());
     }
 }
@@ -214,6 +216,9 @@ impl Semesters {
         if rename {
             let events = schedule.events.iter_mut().map(|e| &mut e.course);
             events.filter(|c| c.as_ref() == Some(&old.code)).for_each(|c| *c = Some(code.clone()));
+            for rec in schedule.attendance.iter_mut().filter(|r| r.code == old.code) {
+                rec.code.clone_from(&code);
+            }
             let todos = self.todos.iter_mut().map(|t| &mut t.course);
             todos.filter(|c| c.as_ref() == Some(&old.code)).for_each(|c| *c = Some(code.clone()));
         }
@@ -231,6 +236,7 @@ impl Semesters {
         let has_code = |s: &Schedule| s.courses.iter().any(|c| c.code == gone.code);
         if !has_code(schedule) {
             schedule.events.retain(|e| e.course.as_ref() != Some(&gone.code));
+            schedule.attendance.retain(|r| r.code != gone.code);
         }
         if !self.semesters.iter().any(|s| has_code(&s.schedule)) {
             self.todos.retain(|t| t.course.as_ref() != Some(&gone.code));
@@ -264,6 +270,8 @@ mod tests {
             hidden: None,
             hue: None,
             emoji: None,
+            attendance_limit: None,
+            already_missed: 0,
             meetings: vec![Meeting {
                 days: vec![Sun, Tue, Thu],
                 start: t("08:00"),
