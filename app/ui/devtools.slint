@@ -22,6 +22,7 @@ export global Dev {
     callback send(int);
     callback replay(int);
     callback load-schedule();
+    callback load-worst();
     callback crash();
 }
 
@@ -139,7 +140,18 @@ export component DevPanel inherits VerticalLayout {
     }
 
     Heading { text: @tr("Schedule"); }
-    Tools { ToolButton { text: @tr("Load the test schedule"); clicked => { Dev.load-schedule(); } } }
+    Tools {
+        for k in Theme.rtl ? [1, 0] : [0, 1]: ToolButton {
+            text: k == 0 ? @tr("Load the test schedule") : @tr("Load the worst case");
+            clicked => {
+                if k == 0 {
+                    Dev.load-schedule();
+                } else {
+                    Dev.load-worst();
+                }
+            }
+        }
+    }
 
     Heading { text: @tr("Send a notification"); }
     for row in [0, 1, 2]: Tools {

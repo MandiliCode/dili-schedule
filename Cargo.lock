@@ -1046,6 +1046,7 @@ dependencies = [
  "dili-i18n",
  "dili-platform",
  "dili-storage",
+ "i-slint-backend-testing",
  "jiff",
  "opener",
  "png",

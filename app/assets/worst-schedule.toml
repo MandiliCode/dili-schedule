@@ -1,0 +1,748 @@
+# Dili Schedule: worst-case test data (Dev options -> "Load the worst case").
+# Every value is something a student could really type or paste.
+# Dates are anchored to Sunday 20 December 2026 and shifted to the current week on load.
+version = 3
+active = 0
+
+[[semesters]]
+name = "Second Semester 2026/2027 (Engineering)"
+week = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+starts = "2026-08-30"
+ends = "2027-01-14"
+
+[[semesters.courses]]
+code = "CS 201"
+name = { en = "Data Structures and Algorithm Analysis for Engineering Students", ar = "هياكل البيانات وتحليل الخوارزميات لطلاب كلية الهندسة", id = "Struktur Data dan Analisis Algoritma untuk Mahasiswa Teknik" }
+color = "violet"
+crn = "40112"
+section = "A1-LAB-02"
+units = 4
+instructor = "Dr. Abdulrahman bin Saad Al-Ghamdi"
+emoji = "💻"
+link = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE%40thread.v2/0?context=%7b%22Tid%22%3a%2200000000-0000-0000-0000-000000000000%22%2c%22Oid%22%3a%2200000000-0000-0000-0000-000000000000%22%7d"
+reminders = [120, 60, 45, 30, 20, 15, 10, 5]
+
+[[semesters.courses.meetings]]
+days = ["Sun", "Tue", "Thu"]
+start = "08:00"
+end = "08:50"
+room = "B11-204"
+
+[[semesters.courses.meetings]]
+days = ["Mon", "Wed"]
+start = "08:00"
+end = "09:15"
+room = "Engineering Building, 2nd floor, Lab 3"
+
+[[semesters.courses.meetings]]
+days = ["Tue"]
+start = "10:30"
+end = "13:30"
+room = "Engineering Building, 2nd floor, Lab 3"
+
+[[semesters.courses.meetings]]
+days = ["Sun"]
+start = "13:00"
+end = "13:50"
+room = "B11-204"
+
+[[semesters.courses.meetings]]
+days = ["Mon"]
+start = "13:00"
+end = "13:25"
+room = "A"
+
+[[semesters.courses.meetings]]
+days = ["Wed"]
+start = "16:00"
+end = "17:40"
+online = true
+link = "https://zoom.us/j/00000000000?pwd=EXAMPLEexampleEXAMPLEexample01234567&from=addon"
+
+[[semesters.courses.meetings]]
+days = ["Thu"]
+start = "11:00"
+end = "12:15"
+room = "B11-204"
+
+[[semesters.courses.meetings]]
+days = ["Thu"]
+start = "14:00"
+end = "14:50"
+room = "B11-204"
+
+[[semesters.courses]]
+code = "MATH 202"
+name = { en = "Linear Algebra", ar = "الجبر الخطي", id = "Aljabar Linear" }
+color = "blue"
+crn = "40318"
+section = "B2"
+units = 3
+instructor = "أ.د. نور الهدى عبد الرحمن الشهري"
+online = true
+link = "https://blackboard.example.edu/ultra/courses/_12345_1/outline"
+
+[[semesters.courses.meetings]]
+days = ["Sun", "Tue", "Thu"]
+start = "11:00"
+end = "12:15"
+room = "A2-110"
+
+[[semesters.courses]]
+code = "CHEM 101"
+name = { en = "🧪 Organic Chemistry II 👩🏽‍🔬 (Honours)", ar = "🧪 الكيمياء العضوية ٢ 👩🏽‍🔬" }
+color = "orange"
+crn = "40590"
+section = "C1"
+units = 4
+instructor = "Prof. Dr. Ir. Bambang Sutrisno, M.Sc., Ph.D."
+emoji = "🧪"
+
+[[semesters.courses.meetings]]
+days = ["Tue"]
+start = "11:00"
+end = "12:40"
+room = "S3-020"
+
+[[semesters.courses.meetings]]
+days = ["Thu"]
+start = "11:30"
+end = "13:10"
+room = "Lab 1"
+
+[[semesters.courses]]
+code = "عال 101"
+name = "مقدمة في C++ و Python للمبتدئين (الفصل 2) 101"
+color = "aqua"
+crn = "٤٠٧٣٣"
+section = "٣"
+units = 3
+instructor = "د. سارة"
+emoji = "🤖"
+
+[[semesters.courses.meetings]]
+days = ["Tue"]
+start = "11:10"
+end = "12:00"
+room = "قاعة 12-ب"
+
+[[semesters.courses.meetings]]
+days = ["Sun", "Mon", "Wed", "Thu"]
+start = "10:00"
+end = "10:50"
+room = "قاعة 12-ب"
+
+[[semesters.courses]]
+code = "PHYS-110 LAB"
+name = "Neuropsychopharmacology"
+color = "magenta"
+units = 1
+instructor = "Jo"
+
+[[semesters.courses.meetings]]
+days = ["Tue"]
+start = "11:15"
+end = "12:05"
+room = "X"
+
+[[semesters.courses.meetings]]
+days = ["Mon"]
+start = "18:00"
+end = "19:40"
+room = "B11-204"
+
+[[semesters.courses]]
+code = "S"
+name = "J"
+color = "yellow"
+
+[[semesters.courses.meetings]]
+days = ["Sun"]
+start = "15:00"
+end = "15:20"
+
+[[semesters.courses]]
+code = "ENG 101"
+name = "<b>Ethics</b> &amp; Law **1**"
+color = "green"
+units = 0
+section = "E4"
+
+[[semesters.courses.meetings]]
+days = ["Mon", "Wed"]
+start = "12:00"
+end = "12:50"
+room = "L1-012"
+
+[[semesters.courses]]
+code = "STAT 210"
+name = "CS201_Section02_FinalVersion_edited_edited"
+color = "red"
+units = 3
+hue = 315
+instructor = "Đặng Thị Ngọc Hân"
+
+[[semesters.courses.meetings]]
+days = ["Tue"]
+start = "23:30"
+end = "01:00"
+room = "https://maps.example.com/campus?building=B11&room=204&floor=2"
+
+[[semesters.courses]]
+code = "ART 105"
+name = "Digital Design"
+color = "gray"
+units = 12
+crn = "40864"
+instructor = "Seán O'Brien-Ó Súilleabháin"
+emoji = "🎨"
+
+[[semesters.courses.meetings]]
+days = ["Thu"]
+start = "08:00"
+end = "12:00"
+room = "Studio 2"
+
+[[semesters.courses]]
+code = "MATH 203"
+name = "Linear Algebra"
+color = "blue"
+units = 3
+section = "B3"
+hue = 250
+
+[[semesters.courses.meetings]]
+days = ["Mon"]
+start = "14:00"
+end = "15:15"
+room = "A2-110"
+
+[[semesters.courses]]
+code = "GE 1101"
+name = "Islamic Culture and Contemporary Issues"
+color = "green"
+units = 2
+
+[[semesters.courses.meetings]]
+days = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+start = "07:00"
+end = "07:50"
+room = "Main Auditorium"
+
+[[semesters.courses]]
+code = "BUS 330"
+name = "Entrepreneurship"
+color = "orange"
+units = 6
+hidden = "I moved it to the summer term because it clashes with the lab every single Tuesday"
+
+[[semesters.courses.meetings]]
+days = ["Wed"]
+start = "13:30"
+end = "15:10"
+room = "C4"
+
+[[semesters.courses]]
+code = "HIST 100"
+name = "World History"
+color = "gray"
+units = 2
+hidden = "finished"
+
+[[semesters.courses.meetings]]
+days = ["Sun"]
+start = "16:00"
+end = "16:50"
+room = "C2"
+
+[[semesters.cancelled]]
+code = "MATH 202"
+day = "Thu"
+start = "11:00"
+week_of = "2026-12-20"
+
+[[semesters.switched]]
+code = "CHEM 101"
+day = "Thu"
+start = "11:30"
+week_of = "2026-12-20"
+
+[[semesters.events]]
+kind = "quiz"
+course = "MATH 202"
+date = "2026-12-15"
+time = "11:00"
+room = "A2-110"
+
+[[semesters.events]]
+kind = "assignment"
+course = "CS 201"
+title = "Assignment 3: balanced trees (late)"
+date = "2026-12-20"
+time = "23:59"
+
+[[semesters.events]]
+kind = "assignment"
+course = "ENG 101"
+date = "2026-12-21"
+done = "2026-12-22"
+
+[[semesters.events]]
+kind = "quiz"
+course = "CHEM 101"
+date = "2026-12-22"
+time = "11:00"
+
+[[semesters.events]]
+kind = "midterm"
+course = "CS 201"
+title = "Midterm 2 (chapters 4 to 9, closed book, bring a calculator)"
+date = "2026-12-22"
+time = "13:30"
+room = "Main Auditorium, gate 4"
+reminders = ["7d", "3d", "1d", "60m", "10m"]
+
+[[semesters.events]]
+kind = "custom"
+title = "عرض المشروع النهائي مع الدكتور خالد في المدرج الكبير"
+date = "2026-12-22"
+time = "16:30"
+room = "المدرج الكبير"
+hue = 20
+color = "red"
+emoji = "🎤"
+
+[[semesters.events]]
+kind = "assignment"
+course = "عال 101"
+title = "واجب 4 (C++)"
+date = "2026-12-22"
+time = "23:59"
+
+[[semesters.events]]
+kind = "final"
+course = "PHYS-110 LAB"
+date = "2026-12-22"
+
+[[semesters.events]]
+kind = "custom"
+course = "CS 201"
+title = "Q"
+date = "2026-12-23"
+time = "00:30"
+emoji = "☕"
+color = "yellow"
+reminders = []
+
+[[semesters.events]]
+kind = "midterm"
+course = "STAT 210"
+date = "2026-12-24"
+time = "19:00"
+
+[[semesters.events]]
+kind = "holiday"
+title = "Mid-year break and National Reading Week (no classes, library stays open)"
+date = "2026-12-27"
+until = "2027-01-02"
+
+[[semesters.events]]
+kind = "holiday"
+date = "2027-01-05"
+
+[[semesters.events]]
+kind = "final"
+course = "CS 201"
+title = "Final exam"
+date = "2027-01-10"
+time = "08:00"
+room = "Hall 1"
+
+[[semesters.events]]
+kind = "final"
+course = "OLD 999"
+date = "2027-04-01"
+time = "08:00"
+
+[[semesters]]
+name = "S"
+week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+[[semesters.courses]]
+code = "CS 1"
+name = "One course"
+color = "violet"
+units = 1
+
+[[semesters.courses.meetings]]
+days = ["Mon"]
+start = "09:00"
+end = "09:50"
+
+[[semesters]]
+name = "الفصل الدراسي الأول 1448هـ"
+week = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+starts = "2027-01-24"
+
+[[plans]]
+name = "Study group with Noura and Abdulrahman at the library"
+emoji = "📚"
+color = "blue"
+days = ["Tue", "Thu"]
+start = "11:45"
+end = "13:15"
+place = "King Salman Central Library, 3rd floor, group room 12"
+reminders = [120, 60, 30, 15, 10]
+skipped = ["2026-12-24"]
+
+[[plans]]
+name = "🍔 عشاء مع الشباب (Al-Baik) الساعة 8"
+emoji = "🍔"
+color = "orange"
+dates = ["2026-12-22", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29", "2027-02-05", "2027-02-12", "2027-02-19", "2027-02-26"]
+start = "20:00"
+end = "23:00"
+
+[[plans]]
+name = "G"
+color = "red"
+days = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+start = "17:00"
+end = "18:15"
+
+[[plans]]
+name = "Movie night"
+emoji = "🍿"
+color = "magenta"
+hue = 340
+dates = ["2026-12-23"]
+start = "22:30"
+end = "00:45"
+place = "X"
+
+[[todos]]
+text = "Send Dr. Abdulrahman the signed lab safety form, the group list and the photos from last week before the office closes"
+course = "CS 201"
+due = "date"
+date = "2026-12-18"
+
+[[todos]]
+text = "اطبع تقرير المعمل (Lab 3) وسلّمه للمعيد قبل الساعة 2"
+course = "CHEM 101"
+due = "date"
+date = "2026-12-21"
+time = "14:00"
+
+[[todos]]
+text = "Print"
+due = "date"
+date = "2026-12-22"
+time = "10:00"
+
+[[todos]]
+text = "Q3_Report_FINAL_(revised)_v12_approved_by_doctor_edited.pdf"
+course = "PHYS-110 LAB"
+due = "date"
+date = "2026-12-22"
+time = "22:00"
+
+[[todos]]
+text = "Return the library book"
+due = "date"
+date = "2026-12-22"
+ticked = "2026-12-22"
+
+[[todos]]
+text = "https://docs.example.com/document/d/1a2b3c4d5e6f7g8h9i0j/edit?tab=t.0#heading=h.0000"
+due = "date"
+date = "2026-12-22"
+
+[[todos]]
+text = "🎂 Buy a cake for Sara 👩‍👩‍👧‍👦"
+due = "date"
+date = "2026-12-23"
+time = "00:15"
+
+[[todos]]
+text = "Read chapter 4 and write down every question you have about recursion"
+course = "CS 201"
+due = "before-class"
+since = "2026-12-22T09:00:00"
+
+[[todos]]
+text = "Bring the calculator"
+course = "BUS 330"
+due = "before-class"
+since = "2026-12-22T09:00:00"
+
+[[todos]]
+text = "Review the whole week: lectures, notes, homework and the recordings"
+course = "MATH 202"
+due = "weekly"
+days = ["Sun", "Mon", "Tue", "Wed", "Thu"]
+time = "23:30"
+
+[[todos]]
+text = "Vitamins"
+due = "weekly"
+days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+[[todos]]
+text = "Call home"
+due = "weekly"
+days = ["Fri"]
+time = "21:00"
+
+[[todos]]
+text = "Old course thing"
+course = "OLD 999"
+due = "date"
+date = "2027-03-15"
+reminders = ["7d", "3d", "1d", "60m"]
+
+[[todos]]
+text = "X"
+due = "someday"
+
+[[todos]]
+text = "Problem set 1"
+course = "CS 201"
+due = "date"
+date = "2026-12-23"
+time = "08:00"
+
+[[todos]]
+text = "Watch the recording 2"
+course = "MATH 202"
+due = "date"
+date = "2026-12-24"
+time = "13:30"
+
+[[todos]]
+text = "Summary of the lecture 3"
+due = "date"
+date = "2026-12-25"
+
+[[todos]]
+text = "Email the group 4"
+course = "CS 201"
+due = "date"
+date = "2026-12-26"
+time = "08:00"
+
+[[todos]]
+text = "Lab notes 5"
+course = "MATH 202"
+due = "date"
+date = "2026-12-27"
+time = "13:30"
+
+[[todos]]
+text = "Practice quiz 6"
+due = "date"
+date = "2026-12-23"
+
+[[todos]]
+text = "تمارين الفصل 7"
+course = "CS 201"
+due = "date"
+date = "2026-12-24"
+time = "08:00"
+
+[[todos]]
+text = "ملخص المحاضرة 8"
+course = "MATH 202"
+due = "date"
+date = "2026-12-25"
+time = "13:30"
+
+[[todos]]
+text = "Problem set 9"
+due = "date"
+date = "2026-12-26"
+
+[[todos]]
+text = "Watch the recording 10"
+course = "CS 201"
+due = "date"
+date = "2026-12-27"
+time = "08:00"
+
+[[todos]]
+text = "Summary of the lecture 11"
+due = "date"
+date = "2027-01-10"
+
+[[todos]]
+text = "Email the group 12"
+course = "S"
+due = "date"
+date = "2027-01-11"
+
+[[todos]]
+text = "Lab notes 13"
+course = "CHEM 101"
+due = "date"
+date = "2027-01-12"
+
+[[todos]]
+text = "Practice quiz 14"
+course = "عال 101"
+due = "date"
+date = "2027-01-13"
+
+[[todos]]
+text = "تمارين الفصل 15"
+due = "date"
+date = "2027-01-14"
+
+[[todos]]
+text = "ملخص المحاضرة 16"
+course = "S"
+due = "date"
+date = "2027-01-15"
+
+[[todos]]
+text = "Problem set 17"
+course = "CHEM 101"
+due = "date"
+date = "2027-01-16"
+
+[[todos]]
+text = "Watch the recording 18"
+course = "عال 101"
+due = "date"
+date = "2027-01-17"
+
+[[todos]]
+text = "Summary of the lecture 19"
+due = "date"
+date = "2027-01-18"
+
+[[todos]]
+text = "Email the group 20"
+course = "S"
+due = "date"
+date = "2027-01-19"
+
+[[todos]]
+text = "Lab notes 21"
+course = "CHEM 101"
+due = "date"
+date = "2027-01-20"
+
+[[todos]]
+text = "Practice quiz 22"
+course = "عال 101"
+due = "date"
+date = "2027-01-21"
+
+[[todos]]
+text = "تمارين الفصل 23"
+due = "date"
+date = "2027-01-22"
+
+[[todos]]
+text = "ملخص المحاضرة 24"
+course = "S"
+due = "date"
+date = "2027-01-23"
+
+[[todos]]
+text = "Problem set 25"
+course = "CHEM 101"
+due = "date"
+date = "2027-01-24"
+
+[[todos]]
+text = "Watch the recording 26"
+course = "عال 101"
+due = "date"
+date = "2027-01-25"
+
+[[todos]]
+text = "Summary of the lecture 27"
+due = "date"
+date = "2027-01-26"
+
+[[todos]]
+text = "Email the group 28"
+course = "S"
+due = "date"
+date = "2027-01-27"
+
+[[todos]]
+text = "Lab notes 29"
+course = "CHEM 101"
+due = "date"
+date = "2027-01-28"
+
+[[todos]]
+text = "Practice quiz 30"
+course = "عال 101"
+due = "date"
+date = "2027-01-29"
+
+[[todos]]
+text = "تمارين الفصل 31"
+due = "someday"
+
+[[todos]]
+text = "ملخص المحاضرة 32"
+due = "someday"
+
+[[todos]]
+text = "Problem set 33"
+due = "someday"
+
+[[todos]]
+text = "Watch the recording 34"
+due = "someday"
+
+[[todos]]
+text = "Summary of the lecture 35"
+due = "someday"
+
+[[todos]]
+text = "Email the group 36"
+due = "someday"
+
+[[todos]]
+text = "Lab notes 37"
+due = "someday"
+
+[[todos]]
+text = "Practice quiz 38"
+due = "someday"
+
+[[todos]]
+text = "تمارين الفصل 39"
+due = "someday"
+
+[[todos]]
+text = "ملخص المحاضرة 40"
+due = "someday"
+
+[[todos]]
+text = "Problem set 41"
+due = "someday"
+
+[[todos]]
+text = "Watch the recording 42"
+due = "someday"
+
+[[todos]]
+text = "Summary of the lecture 43"
+due = "someday"
+
+[[todos]]
+text = "Email the group 44"
+due = "someday"
+
+[[todos]]
+text = "Lab notes 45"
+due = "someday"
+
+[[todos]]
+text = "Practice quiz 46"
+due = "someday"

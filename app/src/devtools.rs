@@ -3,9 +3,13 @@
 
 use dili_core::{
     Course, CourseColor, Due, Event, EventKind, EventLead, LocalizedText, Meeting, Plan, Schedule, Semesters,
-    TimeOfDay, Todo, Weekday, days_after, weekday_of,
+    TimeOfDay, Todo, Weekday, days_after, days_between, weekday_of,
 };
 use jiff::civil::{Date, DateTime};
+
+const WORST_TOML: &str = include_str!("../assets/worst-schedule.toml");
+/// The Sunday of the week `worst-schedule.toml` is written around (Sun 20 Dec 2026).
+const WORST_ANCHOR: Date = jiff::civil::date(2026, 12, 20);
 
 fn at(hour: u16, minute: u16) -> TimeOfDay {
     TimeOfDay::new(hour, minute).unwrap_or(TimeOfDay::MIDNIGHT)
@@ -181,6 +185,59 @@ pub fn add_extras(s: &mut Semesters, now: DateTime, arabic: bool) {
     ];
 }
 
+/// The bundled worst-case dataset (3 semesters, 13 courses, 5-lane clashes, 14 events, 4 plans,
+/// 60 checklist lines), with every date moved from Sun 20 Dec 2026 to the week of `today`.
+pub fn worst_schedule(today: Date) -> Semesters {
+    let mut semesters = dili_storage::parse_semesters(WORST_TOML).expect("bundled worst-schedule.toml must parse");
+    // Semester 0's week starts on Sunday, so `shift` is always a multiple of 7 days and keeps
+    // every weekday alignment (Tuesday 5-lane clashes, Thursday cancelled/switched, Friday plan).
+    let week_start = semesters.current().schedule.week_start(today);
+    let shift = days_between(WORST_ANCHOR, week_start);
+    let move_date = |d: Date| days_after(d, shift);
+    let move_week_of = |w: &mut String| {
+        if let Ok(d) = w.parse::<Date>() {
+            *w = move_date(d).to_string();
+        }
+    };
+    let move_dt = |dt: DateTime| move_date(dt.date()).at(dt.hour(), dt.minute(), dt.second(), dt.subsec_nanosecond());
+
+    for sem in &mut semesters.semesters {
+        let s = &mut sem.schedule;
+        s.starts = s.starts.map(move_date);
+        s.ends = s.ends.map(move_date);
+        for c in &mut s.cancelled {
+            move_week_of(&mut c.week_of);
+        }
+        for c in &mut s.switched {
+            move_week_of(&mut c.week_of);
+        }
+        for e in &mut s.events {
+            e.date = move_date(e.date);
+            e.until = e.until.map(move_date);
+            e.done = e.done.map(move_date);
+        }
+        s.sort_events();
+    }
+    for plan in &mut semesters.plans {
+        for d in &mut plan.dates {
+            *d = move_date(*d);
+        }
+        for d in &mut plan.skipped {
+            *d = move_date(*d);
+        }
+    }
+    for todo in &mut semesters.todos {
+        match &mut todo.due {
+            Due::Date { date, .. } => *date = move_date(*date),
+            Due::BeforeClass { since } => *since = move_dt(*since),
+            Due::Weekly { .. } | Due::Someday => {}
+        }
+        todo.ticked = todo.ticked.map(move_date);
+        todo.ticked_for = todo.ticked_for.map(move_date);
+    }
+    semesters
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +280,59 @@ mod tests {
                 assert!(
                     s.events.iter().all(|e| e.emoji.is_none() || crate::view::emoji_index(e.emoji.as_deref()) >= 0)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_worst_schedule_has_everything() {
+        for today in [
+            jiff::civil::date(2026, 12, 20),
+            jiff::civil::date(2026, 12, 22),
+            jiff::civil::date(2026, 12, 26),
+            jiff::civil::date(2027, 3, 10),
+        ] {
+            let s = worst_schedule(today);
+            assert_eq!(s.semesters.len(), 3);
+            assert_eq!(s.current().schedule.courses.len(), 13);
+            assert_eq!(s.plans.len(), 4);
+            assert_eq!(s.todos.len(), 60);
+            for sem in &s.semesters {
+                assert!(sem.schedule.validate().is_empty(), "invalid semester {}", sem.name);
+                assert!(
+                    sem.schedule
+                        .courses
+                        .iter()
+                        .all(|c| c.emoji.is_none() || crate::view::emoji_index(c.emoji.as_deref()) >= 0)
+                );
+                assert!(
+                    sem.schedule
+                        .events
+                        .iter()
+                        .all(|e| e.emoji.is_none() || crate::view::emoji_index(e.emoji.as_deref()) >= 0)
+                );
+            }
+            assert!(s.plans.iter().all(|p| p.problems().is_empty()));
+            assert!(s.plans.iter().all(|p| p.emoji.is_none() || crate::view::emoji_index(p.emoji.as_deref()) >= 0));
+
+            let sched = &s.current().schedule;
+            let week_start = sched.week_start(today);
+            assert_eq!(weekday_of(week_start), Weekday::Sun);
+            let tue = days_after(week_start, 2);
+            let thu = days_after(week_start, 4);
+            let fri = days_after(week_start, 5);
+            assert_eq!(sched.cancelled[0].week_of, week_start.to_string());
+            assert_eq!(sched.switched[0].week_of, week_start.to_string());
+            // Five events land on Tuesday, and the skipped weekly plan lands on Thursday.
+            assert_eq!(sched.events.iter().filter(|e| e.date == tue).count(), 5);
+            assert!(s.plans[0].skipped.contains(&thu));
+            assert!(s.plans[1].dates.contains(&fri));
+            // BeforeClass `since` shifted to Tuesday of this week.
+            assert!(s.todos.iter().any(|t| matches!(t.due, Due::BeforeClass { since } if since.date() == tue)));
+            // Checklist covers Overdue, Today, ThisWeek, Later and Someday on Tuesday 11:20.
+            let list = s.checklist(tue.at(11, 20, 0, 0));
+            for group in [0, 1, 2, 3, 4] {
+                assert!(list.iter().any(|e| e.group as i32 == group), "missing checklist group {group} for {today}");
             }
         }
     }

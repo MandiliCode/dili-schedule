@@ -257,7 +257,7 @@ impl Store {
     }
 
     fn parse_and_keep(&self, text: &str) -> Result<(Semesters, u32), Mistake> {
-        let (semesters, version) = parse_semesters(text)?;
+        let (semesters, version) = parse_semesters_versioned(text)?;
         if version < 2 {
             // Keep the original next to the upgraded file, in case anything looks wrong.
             let backup = self.dir.join("schedule.v1-backup.toml");
@@ -389,6 +389,16 @@ pub fn parse_schedule(text: &str) -> Result<Schedule, toml::de::Error> {
     parse(text).map(|(s, _)| s)
 }
 
+/// Parses semesters (with plans and checklist) from TOML text, e.g. bundled test data.
+pub fn parse_semesters(text: &str) -> Result<Semesters, Mistake> {
+    let (mut semesters, _) = parse_semesters_versioned(text)?;
+    semesters.repair();
+    for semester in &mut semesters.semesters {
+        semester.schedule.sort_events();
+    }
+    Ok(semesters)
+}
+
 /// Every file is `version = N` followed by the value's own fields.
 #[derive(Serialize, Deserialize)]
 struct Versioned<T> {
@@ -408,7 +418,7 @@ fn parse<T: DeserializeOwned>(text: &str) -> Result<(T, u32), toml::de::Error> {
 }
 
 /// Reads a schedule file of any version into semesters.
-fn parse_semesters(text: &str) -> Result<(Semesters, u32), Mistake> {
+fn parse_semesters_versioned(text: &str) -> Result<(Semesters, u32), Mistake> {
     #[derive(Deserialize)]
     struct VersionOnly {
         #[serde(default = "first_version")]
