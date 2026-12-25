@@ -152,6 +152,11 @@ Split into two releases, so each part can be tried on its own.
 - [x] Edits to `schedule.toml` load by themselves, a mistake in it never empties the app, a daily backup, `crash.log`
 - [x] Reminders that behave when paused, snoozed, blocked or late; "Stop the alarm" in the tray menu
 
+### v0.7.3: clicks, keys and Undo
+- [x] "Save your changes?" on Esc and on a click outside, for courses, events and plans
+- [x] Undo per semester, with a message that says what it did
+- [x] Clicks that don't get swallowed or land twice, and a keyboard that never gets stuck
+
 Later: `.ics` import and export
 
 ## M8 — v0.8: Attendance and "Can I skip?"

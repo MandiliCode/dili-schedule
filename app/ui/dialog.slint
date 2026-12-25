@@ -37,8 +37,8 @@ export component Dialog inherits Rectangle {
     // Placed as if it were at least this tall, so its top stays put while its contents change.
     in property <length> steady-height;
     callback dismissed();
-    // Nothing happens unless the dialog handles it. Not called in the first half second: that's
-    // the second click of the double-click that opened the dialog.
+    // Nothing happens unless the dialog handles it. Not called in the first half second (see
+    // `settled`).
     callback outside-clicked();
     callback save-key();   // Ctrl+S
     public function focus-keys() {
@@ -46,12 +46,13 @@ export component Dialog inherits Rectangle {
     }
 
     // Rises in on a spring and settles; sinks back when it closes.
-    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 60; damping: Theme.bounce-d + 5; precision: 0.002; }
+    pop := Spring { target: root.open ? 1 : 0; stiffness: root.open ? Theme.bounce-k + 60 : Theme.leave-k; damping: root.open ? Theme.bounce-d + 5 : Theme.leave-d; precision: 0.002; }
     property <float> shown: clamp(pop.value, 0, 1.1);
     // Visible as soon as it opens, so it can take the keyboard focus right away.
-    visible: open || pop.value > 0.01;
+    visible: open || pop.value > 0.05;
 
-    // Open for half a second.
+    // Open for half a second. Until then a click does nothing: it's the second one of the
+    // double-click that opened the dialog.
     property <bool> settled;
     changed open => { settled = false; }
     Timer {
@@ -66,6 +67,8 @@ export component Dialog inherits Rectangle {
         // A click outside: the dialog decides (the course editor closes, or asks first
         // when something changed).
         TouchArea {
+            // While it fades away, clicks go to the window below.
+            enabled: root.open;
             clicked => {
                 if root.settled {
                     root.outside-clicked();
@@ -111,8 +114,9 @@ export component Dialog inherits Rectangle {
                 @children
             }
         }
-        // While it closes, its buttons are done: a second click must not do it again.
-        TouchArea { enabled: !root.open; }
+        // While it closes, its buttons are done: a second click must not do it again. And just
+        // after it opens they wait for `settled`.
+        TouchArea { enabled: !root.open || !root.settled; }
     }
 }
 
@@ -208,11 +212,29 @@ export component FloatingCard inherits Rectangle {
     public function focus-keys() {
         keys.focus();
     }
-    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d + 3; precision: 0.002; }
+    pop := Spring { target: root.open ? 1 : 0; stiffness: root.open ? Theme.bounce-k + 80 : Theme.leave-k; damping: root.open ? Theme.bounce-d + 3 : Theme.leave-d; precision: 0.002; }
     property <float> shown: clamp(pop.value, 0, 1.1);
-    visible: open || pop.value > 0.01;
+    visible: open || pop.value > 0.05;
 
-    TouchArea { clicked => { root.close(); } }   // a tap outside closes it
+    // Open for half a second. Until then a click does nothing: it's the second one of the
+    // double-click that opened the card.
+    property <bool> settled;
+    changed open => { settled = false; }
+    Timer {
+        interval: 500ms;
+        running: root.open && !root.settled;
+        triggered => { root.settled = true; }
+    }
+
+    // A tap outside closes it.
+    TouchArea {
+        enabled: root.open;
+        clicked => {
+            if root.settled {
+                root.close();
+            }
+        }
+    }
 
     Rectangle {
         width: root.card-w;
@@ -245,6 +267,8 @@ export component FloatingCard inherits Rectangle {
             }
             @children
         }
+        // While it closes, and just after it opened, its buttons do nothing.
+        TouchArea { enabled: !root.open || !root.settled; }
     }
 }
 

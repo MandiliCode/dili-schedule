@@ -40,7 +40,8 @@ export global EventEditor {
     callback pick-hue(int);
     callback save();
     callback delete();
-    callback cancel();
+    callback cancel();   // closes it at once
+    callback leave();    // Esc or a click outside: asks first when something changed
 }
 
 // One of the kinds, three to a row.
@@ -160,11 +161,11 @@ export component EventEditorView inherits Dialog {
         } else if EmojiPicker.open {
             EmojiPicker.open = false;
         } else {
-            EventEditor.cancel();
+            EventEditor.leave();
         }
     }
     save-key => { EventEditor.save(); }
-    outside-clicked => { EventEditor.cancel(); }
+    outside-clicked => { EventEditor.leave(); }
     property <bool> is-open: EventEditor.open;
     changed is-open => {
         if is-open {
@@ -175,7 +176,7 @@ export component EventEditorView inherits Dialog {
 
     head := DialogHeader {
         title: EventEditor.is-new ? @tr("New event") : @tr("Edit event");
-        close => { EventEditor.cancel(); }
+        close => { EventEditor.leave(); }
     }
 
     body := DialogBody {

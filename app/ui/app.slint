@@ -107,6 +107,8 @@ export component AppWindow inherits Window {
     property <bool> in-settings: App.settings-open;
     changed in-settings => {
         if in-settings {
+            // Away from a text box behind it, which would go on taking what's typed.
+            keys.focus();
             App.settings-opened();
         }
     }
@@ -156,6 +158,10 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             // The language card can't be skipped, and what's open on top comes first.
             if App.language-moment || root.covered {
+                return accept;
+            }
+            // The welcome tour hides what these would change.
+            if event.modifiers.control && App.show-welcome {
                 return accept;
             }
             if event.modifiers.control && (event.text == "z" || event.text == "Z") {
@@ -325,7 +331,7 @@ export component AppWindow inherits Window {
         Rectangle {
             background: Theme.scrim;
             opacity: clamp(parent.shown, 0, 1);
-            TouchArea { clicked => { App.sidebar-open = false; } }
+            TouchArea { enabled: App.sidebar-open; clicked => { App.sidebar-open = false; } }
         }
         Sidebar {
             width: root.side-w;
@@ -474,6 +480,12 @@ export component AppWindow inherits Window {
             keys.focus();
         }
     }
+    property <bool> on-checklist: App.checklist-open;
+    changed on-checklist => {
+        if !on-checklist && !covered {
+            keys.focus();
+        }
+    }
     property <bool> menu-open: ActionMenu.open;
     changed menu-open => {
         if !menu-open && !dialog-open && !Confirm.open {
@@ -493,6 +505,10 @@ export component AppWindow inherits Window {
         closed => {
             if Editor.open {
                 course-editor.focus-keys();
+            } else if EventEditor.open {
+                event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
             } else if !App.show-welcome {
                 keys.focus();
             }

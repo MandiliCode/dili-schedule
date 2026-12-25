@@ -169,6 +169,11 @@ impl Controller {
             let Some(d) = draft.as_mut() else { return };
             let now = st.clock.now();
             d.now = moment(now.date, now.time);
+            // The box was just emptied by saving: that's Enter pressed twice.
+            let just_saved = self.todo_saved.get().is_some_and(|at| at.elapsed().as_millis() < 500);
+            if just_saved && d.line.is_none() && e.get_text().trim().is_empty() {
+                return;
+            }
             d.build(&e.get_text(), st.schedule()).map(|built| (d.line.clone(), built))
         };
         let (line, built) = match built {
@@ -205,6 +210,7 @@ impl Controller {
             self.play_effect(Effect::Save);
         }
         self.clear_todo_draft();
+        self.todo_saved.set(Some(std::time::Instant::now()));
         // Ready for the next one.
         if is_new {
             self.write_todo();
@@ -480,7 +486,7 @@ impl Controller {
 }
 
 /// Fits a line's text into a message.
-fn shorten(text: &str) -> String {
+pub(super) fn shorten(text: &str) -> String {
     if text.chars().count() <= 40 { text.to_owned() } else { text.chars().take(38).chain(['…']).collect() }
 }
 

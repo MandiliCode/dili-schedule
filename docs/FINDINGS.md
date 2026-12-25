@@ -1,6 +1,6 @@
 # Findings: full test of v0.7.1
 
-Tested on 23 December 2026 at commit `0ee2c78`. The most serious ones were fixed before v0.7.1 was published, and those about files and reminders in v0.7.2; they say so and keep their numbers. The rest has no version yet: we spread it over the roadmap later.
+Tested on 23 December 2026 at commit `0ee2c78`. The most serious ones were fixed before v0.7.1 was published, those about files and reminders in v0.7.2, and those about clicks, keys and Undo in v0.7.3; they say so and keep their numbers. The rest has no version yet: we spread it over the roadmap later.
 
 **16 High, 43 Medium, 45 Low, 9 about the code, 7 ideas.** All 154 existing tests pass.
 
@@ -44,9 +44,9 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 19 | No backup, and a power cut can leave an empty file **(fixed)** | Files | Medium | Small | Read |
 | 20 | Going back to v0.7.0 erases plans and the checklist without a warning **(fixed)** | Files | Medium | Small | Read |
 | 21 | A crash leaves no trace **(fixed)** | App | Medium | Small | Read |
-| 22 | The message's Undo can undo something else | Undo | Medium | Small | Seen |
-| 23 | After "Keep both", one Undo takes back several edits | Undo | Medium | Small | Read |
-| 24 | Undo after switching semester also switches the semester back | Undo | Medium | Small | Read |
+| 22 | The message's Undo can undo something else **(fixed)** | Undo | Medium | Small | Seen |
+| 23 | After "Keep both", one Undo takes back several edits **(fixed)** | Undo | Medium | Small | Read |
+| 24 | Undo after switching semester also switches the semester back **(fixed)** | Undo | Medium | Small | Read |
 | 25 | Dropping a class on the same course's class at the same time deletes one | Timetable | Medium | Small | Tested |
 | 26 | Pressing another mouse button while dragging leaves the class stuck in the air | Timetable | Medium | Small | Seen |
 | 27 | A drag can't be cancelled with Esc | Timetable | Medium | Small | Seen |
@@ -55,13 +55,13 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 30 | The classes' entrance when the app opens never plays | Timetable | Medium | Small | Seen |
 | 31 | Changing the study week hides classes without a word | Timetable | Medium | Medium | Tested |
 | 32 | A holiday isn't named on days that have a plan | Timetable | Medium | Small | Seen |
-| 33 | Most ways out of an editor throw your work away without asking | Editors | Medium | Medium | Seen (Esc), Read (rest) |
-| 34 | Ctrl+S says yes to "Delete CS 201?" | Editors | Medium | Small | Seen |
-| 35 | A typed reminder time is ignored | Editors | Medium | Small | Seen |
-| 36 | Many custom reminders push half of the course editor out of the window | Editors | Medium | Small | Seen |
-| 37 | The keyboard stops working in two places | Keyboard | Medium | Small | Seen (Hide), Read (calendar) |
-| 38 | After double-clicking a course and cancelling, the next click on it is ignored | Side panel | Medium | Small | Seen |
-| 39 | Clicks are swallowed just after something closes | Motion | Medium | Small | Read |
+| 33 | Most ways out of an editor throw your work away without asking **(fixed)** | Editors | Medium | Medium | Seen (Esc), Read (rest) |
+| 34 | Ctrl+S says yes to "Delete CS 201?" **(fixed)** | Editors | Medium | Small | Seen |
+| 35 | A typed reminder time is ignored **(fixed)** | Editors | Medium | Small | Seen |
+| 36 | Many custom reminders push half of the course editor out of the window **(fixed)** | Editors | Medium | Small | Seen |
+| 37 | The keyboard stops working in two places **(fixed)** | Keyboard | Medium | Small | Seen (Hide), Read (calendar) |
+| 38 | After double-clicking a course and cancelling, the next click on it is ignored **(fixed)** | Side panel | Medium | Small | Seen |
+| 39 | Clicks are swallowed just after something closes **(fixed)** | Motion | Medium | Small | Read |
 | 40 | With Windows' animations off, windows snap instead of fading | Motion | Medium | Medium | Read, check on Windows |
 | 41 | The side panel overshoots and shows a gap at the window's edge | Motion | Medium | Small | Seen |
 | 42 | A class card in another week says "this week" | Calendar | Medium | Small | Seen |
@@ -304,6 +304,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Undo** · Size: Small · Seen
 
+**Fixed in v0.7.3.** A change hides an older message, and so does unticking. What Undo says has no Undo button, so a double-click undoes once.
+
 - **What happens:** Delete a checklist line, then add a new one while the message is still there. Pressing Undo on "Return the library book is gone" removed the **new** line; the book stayed gone.
 - **Cause:** `commit()` (`controller.rs:836`) leaves an older message up, and Undo always takes the latest step.
 - **Fix:** Hide the message in `commit()`; `commit_with_toast` shows its own right after.
@@ -313,6 +315,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Undo** · Size: Small · Read
 
+**Fixed in v0.7.3.** Only a change that causes a clash starts a run; later ones join it while it goes on.
+
 - **What happens:** Keep a clash on purpose, later edit that course's teacher, then its CRN. One Undo removes both edits.
 - **Cause:** `controller.rs:985-989` marks every save of a course that clashes *at all*, not only new clashes.
 - **Fix:** Mark only when this change caused the clash, or when the previous step is already marked for the same course.
@@ -320,6 +324,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 24. Undo after switching semester also switches the semester back
 
 **Undo** · Size: Small · Read
+
+**Fixed in v0.7.3.** The owner's choice: Undo belongs to the semester it was made in, is grey in another one, and works again back there. A step only restores what it changed.
 
 - **What happens:** Tick something, switch to Semester 2, press Undo: you're back in Semester 1 without being told.
 - **Cause:** An undo step is the whole `Semesters`, including which one is active (`controller.rs:837, 892`).
@@ -395,6 +401,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Editors** · Size: Medium · Seen (Esc), Read (rest)
 
+**Fixed in v0.7.3.** The owner's choice: always ask, on Esc and on a click outside. Quit from the tray still doesn't ask.
+
 - **What happens:** The course editor asks "Save your changes?" on a click outside, but not on Esc. The event and plan windows drop everything on a click outside. Quit from the tray doesn't ask either.
 - **Cause:** `editor.slint:665-684`, `event.slint:167`, `plan.slint:179`, `controller.rs:3095, 3126`.
 - **Fix:** One `leave()` rule for Esc, outside clicks and Quit: ask when something changed. Cancel can stay immediate. Give events and plans a `dirty` flag.
@@ -402,6 +410,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 34. Ctrl+S says yes to "Delete CS 201?"
 
 **Editors** · Size: Small · Seen
+
+**Fixed in v0.7.3.** Ctrl+S only answers "Save your changes?".
 
 - **What happens:** Hit Delete by mistake and press Ctrl+S to be safe: the course is deleted.
 - **Cause:** `editor.slint:1342`: `save-key => { Confirm.yes(); }` for every question.
@@ -411,6 +421,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Editors** · Size: Small · Seen
 
+**Fixed in v0.7.3.** Add takes what is in the box, and Enter adds it too.
+
 - **What happens:** Course editor → Custom → Other time, type 45, press Add: a **30 minute** reminder is saved.
 - **Cause:** `picker.slint:380-385` reads the number before the box has handed over what was typed. Enter closes the picker without adding (`:298`).
 - **Fix:** Report the number while typing, and let Enter add it.
@@ -418,6 +430,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 36. Many custom reminders push half of the course editor out of the window
 
 **Editors** · Size: Small · Seen
+
+**Fixed in v0.7.3.** They wrap to as many lines as they need.
 
 - **What happens:** With 7 reminder times (6 in Indonesian) the right side is cut off: end times, the bin, the emoji button. The 3 standard chips count, so 4 of your own are enough.
 - **Cause:** `editor.slint:898-910`: the chips are one row that can't wrap, and it stretches the whole form.
@@ -429,6 +443,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Keyboard** · Size: Small · Seen (Hide), Read (calendar)
 
+**Fixed in v0.7.3.** Settings takes the keyboard as well when it opens (N3).
+
 - **What happens:** In "Hide CS 201 for now?" Esc opens Settings behind the window instead of closing it. After typing in the checklist and opening the calendar, by the code the arrow keys, Ctrl+Z and Esc do nothing.
 - **Cause:** `HideDialogView` (`editor.slint:1102`) never takes the focus; `app.slint:459-464` only gives it back on the timetable.
 - **Fix:** Call `focus-keys()` when the Hide window opens, and `keys.focus()` when the checklist closes.
@@ -437,6 +453,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Side panel** · Size: Small · Seen
 
+**Fixed in v0.7.3.**
+
 - **What happens:** Double-click CS 201 in the side panel, press Esc, click it again: nothing. The click after that works.
 - **Cause:** `sidebar.slint:341-355, 707-725`: Slint calls `clicked` before `double-clicked`, so `skip-tap` waits for the wrong click.
 - **Fix:** Delete `skip-tap` in both rows; stopping the pending tap is enough.
@@ -444,6 +462,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 ### 39. Clicks are swallowed just after something closes
 
 **Motion** · Size: Small · Read
+
+**Fixed in v0.7.3.** Windows and cards also close without a bounce, in about 0.16 s.
 
 - **What happens:** Close a window and click the timetable at once: nothing happens for 0.12 to 0.45 s, depending on the window. The closing bounce makes some of them block again for a moment.
 - **Cause:** Full-window TouchAreas in `dialog.slint:55, 170`, `picker.slint:276`, `settings.slint` and `app.slint:316` stay on while fading. The right-click menu already does it correctly (`menu.slint:226`).
@@ -652,11 +672,11 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 63 | "+2" under a date opens the first event; the others can't be reached from there | Timetable | `timetable.slint:970, 825` | Open that day in the Day view | Read |
 | 64 | In Arabic, a quiz above the Day view shows its time without ص / م | Timetable | `timetable.slint:815` | Use the same expression as line 820 | Read |
 | 65 | Saving anything rebuilds every class block, even a settings click | Timetable | `controller.rs:1523, 1741` | Refresh the timetable only when something in it changed | Read |
-| 66 | Pressing Ctrl+S within 0.2 s of the bin saves the class time anyway; removing one ends with an 8 px jump | Editors | `editor.slint:378-396` | Tell Rust on the click; put the gap inside the row | Read |
-| 67 | Holding + or − gives one step too many on release | Editors | `picker.slint:122-137` | Skip the click when it was repeating | Read |
-| 68 | The time picker says "Starts" for a due time | Editors | `picker.slint:310` | Use the neutral "Time" for events | Read |
-| 69 | Saving without a change adds an empty Undo step | Editors | `controller.rs:1498` | Compare before and after in `commit()` | Read |
-| 70 | The message for "online this week" sits behind the link window and runs out there | Editors | `controller/online.rs` | Pause messages while a window is open | Read |
+| 66 | Pressing Ctrl+S within 0.2 s of the bin saves the class time anyway; removing one ends with an 8 px jump **(fixed)** | Editors | `editor.slint:378-396` | Tell Rust on the click; put the gap inside the row | Read |
+| 67 | Holding + or − gives one step too many on release **(fixed)** | Editors | `picker.slint:122-137` | Skip the click when it was repeating | Read |
+| 68 | The time picker says "Starts" for a due time **(fixed)** | Editors | `picker.slint:310` | Use the neutral "Time" for events | Read |
+| 69 | Saving without a change adds an empty Undo step **(fixed)** | Editors | `controller.rs:1498` | Compare before and after in `commit()` | Read |
+| 70 | The message for "online this week" sits behind the link window and runs out there **(fixed)** | Editors | `controller/online.rs` | Pause messages while a window is open | Read |
 | 71 | Double-clicking a grey day opens the wrong date | Calendar | `calendar.slint:112` | Turn the page after the tap delay | Read |
 | 72 | On a touch screen, the invisible "+" still takes taps | Calendar | `calendar.slint:218-236` | Ignore it when it wasn't visible | Read |
 | 73 | A colour wheel dot, "Esc", bins and several chips are small targets (15 to 26 px) | Calendar | list in `editor.slint:1188`, `dialog.slint:99`, `editor.slint:330` | Bigger touch areas, as `TickBox` has | Read |
@@ -685,8 +705,8 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 96 | Nothing shows that a list goes on | Layout | `sidebar.slint:496`, `checklist.slint:218` | Use the calendar's small arrow | Seen |
 | 97 | The Week and Day labels slide about 17 px when switching; Save moves down when a problem shows | Layout | `sidebar.slint:25`, `event.slint:308` | Reserve the space | Read |
 | 98 | The same thing looks different in different windows (12 cases: paddings, Save size, close buttons, chips, "Color"/"colour") | Layout | `dialog.slint`, `editor.slint`, `event.slint`, `checklist.slint` | Shared parts, one spelling | Read |
-| 99 | Undo and Reload don't say what they did | App | `controller.rs:888, 1537` | "Brought back CS 201", "Reloaded. 6 courses." | Read |
-| 100 | Ctrl+N and Ctrl+Z work behind the welcome tour | App | `app.slint:149-162` | Ignore them during the tour | Read |
+| 99 | Undo and Reload don't say what they did **(fixed)** | App | `controller.rs:888, 1537` | "Brought back CS 201", "Reloaded. 6 courses." | Read |
+| 100 | Ctrl+N and Ctrl+Z work behind the welcome tour **(fixed)** | App | `app.slint:149-162` | Ignore them during the tour | Read |
 | 101 | A hidden course has Edit and Delete only on right-click | App | `sidebar.slint:409` | Open its card on a click | Read |
 | 102 | Test mode still changes the real "Start with Windows" **(fixed)** | App | `controller.rs:471` | Grey it out while testing | Read |
 | 103 | File warnings are always in English **(fixed)** | App | `crates/storage/src/lib.rs:142-194` | Translate them in Slint | Seen |

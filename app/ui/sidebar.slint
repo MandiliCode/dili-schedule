@@ -329,7 +329,6 @@ component CourseRow inherits Rectangle {
 
     // A single tap waits a moment, so a double-click opens only the editor.
     property <bool> tap-pending;
-    property <bool> skip-tap;   // the second click of a double-click
     Timer {
         interval: Theme.tap-delay;
         running: root.tap-pending;
@@ -340,16 +339,9 @@ component CourseRow inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            if root.skip-tap {
-                root.skip-tap = false;
-            } else {
-                root.tap-pending = true;
-            }
-        }
+        clicked => { root.tap-pending = true; }
         double-clicked => {
             root.tap-pending = false;
-            root.skip-tap = true;
             App.picked = -1;
             App.edit-course(root.index);
         }
@@ -695,7 +687,6 @@ component AgendaRow inherits Rectangle {
     accessible-label: c.code + " " + c.name + " " + b.time;
 
     property <bool> tap-pending;
-    property <bool> skip-tap;
     Timer {
         interval: Theme.tap-delay;
         running: root.tap-pending;
@@ -706,16 +697,9 @@ component AgendaRow inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            if root.skip-tap {
-                root.skip-tap = false;
-            } else {
-                root.tap-pending = true;
-            }
-        }
+        clicked => { root.tap-pending = true; }
         double-clicked => {
             root.tap-pending = false;
-            root.skip-tap = true;
             App.picked = -1;
             if root.b.plan {
                 App.edit-plan(root.b.course);

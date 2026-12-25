@@ -915,6 +915,60 @@ msgstr "‏{} حضوري هالأسبوع. البس جزمتك!"
 msgid "I saw your changes in schedule.toml and loaded them."
 msgstr "‏شفت تعديلاتك في ملف schedule.toml وحطيتها في الجدول."
 
+msgid "Reloaded. {n} course."
+msgid_plural "Reloaded. {n} courses."
+msgstr[0] "‏تم التحديث. ما فيه مواد."
+msgstr[1] "‏تم التحديث. مادة وحدة."
+msgstr[2] "‏تم التحديث. مادتين."
+msgstr[3] "‏تم التحديث. {n} مواد."
+msgstr[4] "‏تم التحديث. {n} مادة."
+msgstr[5] "‏تم التحديث. {n} مادة."
+
+msgid "Fresh from the file: {n} course"
+msgid_plural "Fresh from the file: {n} courses"
+msgstr[0] "‏طازة من الملف: بدون مواد"
+msgstr[1] "‏طازة من الملف: مادة وحدة"
+msgstr[2] "‏طازة من الملف: مادتين"
+msgstr[3] "‏طازة من الملف: {n} مواد"
+msgstr[4] "‏طازة من الملف: {n} مادة"
+msgstr[5] "‏طازة من الملف: {n} مادة"
+
+msgid "Brought back {}"
+msgstr "‏رجّعت لك {}"
+
+msgid "{} is back, like it never left"
+msgstr "‏رجّعت {} وكأن ما صار شي"
+
+msgid "Phew. {} is back."
+msgstr "‏الحمد لله، لقيت {}."
+
+msgid "Took {} off again"
+msgstr "‏شلت {} مرة ثانية"
+
+msgid "Okay, no {} then"
+msgstr "‏خلاص، بدون {}"
+
+msgid "Never mind {}. It's gone again."
+msgstr "‏انسَ {}، كأن ما صار شي."
+
+msgid "{} is back to how it was"
+msgstr "‏رجّعت {} زي أول"
+
+msgid "Took back the change to {}"
+msgstr "‏تراجعت عن تعديل {}"
+
+msgid "{}, just like before"
+msgstr "‏{} زي أول بالضبط"
+
+msgid "Undone."
+msgstr "‏تراجعنا."
+
+msgid "Undone. Where were we?"
+msgstr "‏تراجعنا. وين كنا؟"
+
+msgid "One step back."
+msgstr "‏رجعنا خطوة."
+
 msgid "{} is back on"
 msgstr "‏{} رجعت"
 

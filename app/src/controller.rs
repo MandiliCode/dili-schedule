@@ -30,7 +30,7 @@ use crate::plans::PlanDraft;
 use crate::reminders::{About, Engine, Fire, Subject, moment};
 use crate::sound::{Effect, Play, Speaker};
 use crate::todos::{Built, TodoDraft, When};
-use crate::undo::UndoStack;
+use crate::undo::{Thing, UndoStack, Undone};
 use crate::{
     App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor, EditorProblem,
     EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, PlanDate, PlanEditor,
@@ -40,16 +40,11 @@ use crate::{
 pub use files::Warning;
 
 /// The editor's reminder chips, labelled in the current language's digits.
-/// The editor's reminder chips in reading order (reversed for right-to-left).
 fn reminder_chips_view(custom: &str, fmt: &Format) -> Vec<LeadView> {
-    let mut chips: Vec<LeadView> = crate::editor::reminder_chips(custom)
+    crate::editor::reminder_chips(custom)
         .into_iter()
         .map(|(minutes, on)| LeadView { minutes: minutes.into(), label: fmt.number(minutes.into()).into(), on })
-        .collect();
-    if fmt.language.right_to_left {
-        chips.reverse();
-    }
-    chips
+        .collect()
 }
 
 /// Updates the chips in place: only chips that really come or go are added or removed,
@@ -147,7 +142,7 @@ pub struct Real {
     settings: Settings,
     semesters: Semesters,
     clock: Clock,
-    undo: UndoStack<Semesters>,
+    undo: UndoStack,
 }
 
 impl State {
@@ -191,7 +186,7 @@ const COUNTDOWN_DAYS: i64 = 7;
 pub struct Controller {
     ui: slint::Weak<AppWindow>,
     state: RefCell<State>,
-    undo: RefCell<UndoStack<Semesters>>,
+    undo: RefCell<UndoStack>,
     /// Picks fresh phrasings for friendly messages (see [`crate::phrases`]).
     phrases: RefCell<Phrases>,
     /// The editor's slot for friendly comments (twin colour, heavy hours, late night…).
@@ -214,6 +209,8 @@ pub struct Controller {
     event_draft: RefCell<Option<EventDraft>>,
     plan_draft: RefCell<Option<PlanDraft>>,
     todo_draft: RefCell<Option<TodoDraft>>,
+    /// When a line of the checklist was last saved.
+    todo_saved: Cell<Option<std::time::Instant>>,
     /// The checklist on screen, what its lines show, and the side panel's short list.
     todo_rows: Rc<VecModel<TodoView>>,
     todos_shown: RefCell<Vec<checklist::Shown>>,
@@ -240,6 +237,8 @@ pub struct Controller {
     draft_hue: Cell<Option<u16>>,
     /// The editor's contents when it opened (see [`crate::editor::fingerprint`]).
     editor_baseline: RefCell<String>,
+    /// The same for the event window and the plan window (one of them at most is open).
+    window_baseline: RefCell<String>,
     /// Plays reminders, alarms, previews and the clash sound.
     speaker: RefCell<Speaker>,
     /// While a preview plays: notices when it ends (and stops an alarm's after a few rounds).
@@ -291,6 +290,7 @@ impl Controller {
             event_draft: RefCell::default(),
             plan_draft: RefCell::default(),
             todo_draft: RefCell::default(),
+            todo_saved: Cell::new(None),
             todo_rows: Rc::new(VecModel::default()),
             todos_shown: RefCell::default(),
             todos_next: Rc::new(VecModel::default()),
@@ -307,6 +307,7 @@ impl Controller {
             motion: Cell::new(None),
             draft_hue: Cell::new(None),
             editor_baseline: RefCell::default(),
+            window_baseline: RefCell::default(),
             speaker: RefCell::default(),
             preview_timer: slint::Timer::default(),
             preview_started: Cell::new(None),
@@ -568,6 +569,7 @@ impl Controller {
             }
         });
         on!(plan.on_cancel, |c| c.close_plan_editor());
+        on!(plan.on_leave, |c| c.leave_plan());
 
         // The checklist
         on!(app.on_open_checklist, |c, write| c.open_checklist(write));
@@ -613,6 +615,8 @@ impl Controller {
                 st.save_semesters()
             };
             c.saved(result);
+            // Its Undo is about the other semester.
+            c.hide_toast();
             c.with_ui(|ui| ui.global::<App>().set_picked(-1));
             c.week_shift.set(0);
             c.refit_todo_draft(&before);
@@ -758,6 +762,10 @@ impl Controller {
             }
         });
         on!(events.on_cancel, |c| c.close_event_editor());
+        on!(events.on_leave, |c| {
+            let changed = c.event_contents() != *c.window_baseline.borrow();
+            c.leave(changed, Self::close_event_editor);
+        });
 
         // The date picker
         on!(dates.on_begin, |c, target| {
@@ -788,7 +796,7 @@ impl Controller {
         on!(editor.on_set_row_online, |c, row, on| c.edit_row(row, |m| m.online = on));
         on!(editor.on_add_meeting, |c| {
             // Start the new row with the same days and times as the last one; usually only the day changes.
-            let copy = c.draft.borrow().as_ref().and_then(|d| d.meetings.last().cloned());
+            let copy = c.draft.borrow().as_ref().and_then(|d| d.kept().last().cloned());
             let row = DraftMeeting {
                 days: [false; 7],
                 room: String::new(),
@@ -802,19 +810,29 @@ impl Controller {
             c.draft_rows.push(row.view());
             c.check_draft();
         });
+        on!(editor.on_drop_meeting, |c, row| {
+            let row = row as usize;
+            let dropped = {
+                let mut draft = c.draft.borrow_mut();
+                draft.as_mut().and_then(|d| d.drop_meeting(row).then(|| d.meetings[row].view()))
+            };
+            if let Some(view) = dropped {
+                c.draft_rows.set_row_data(row, view);
+                c.play_effect(Effect::Delete);
+                c.check_draft();
+            }
+        });
         on!(editor.on_remove_meeting, |c, row| {
             let row = row as usize;
-            let removed = match c.draft.borrow_mut().as_mut() {
-                Some(d) if d.meetings.len() > 1 && row < d.meetings.len() => {
+            let folded = match c.draft.borrow_mut().as_mut() {
+                Some(d) if d.meetings.get(row).is_some_and(|m| m.gone) => {
                     d.meetings.remove(row);
                     true
                 }
                 _ => false,
             };
-            if removed {
-                c.play_effect(Effect::Delete);
+            if folded {
                 c.draft_rows.remove(row);
-                c.check_draft();
             }
         });
         on!(editor.on_save, |c| c.save_draft());
@@ -874,6 +892,10 @@ impl Controller {
             c.edit_row(row, |m| if which == 0 { m.start = text } else { m.end = text });
         });
         on!(editor.on_cancel, |c| c.close_editor());
+        on!(editor.on_leave, |c| {
+            let changed = c.editor_contents() != *c.editor_baseline.borrow();
+            c.leave(changed, Self::close_editor);
+        });
         on!(editor.on_delete, |c| {
             let index = c.draft.borrow().as_ref().and_then(|d| d.place(c.state.borrow().schedule()));
             c.close_editor();
@@ -886,7 +908,8 @@ impl Controller {
     // ----- Changing the schedule -----
 
     /// Applies a change to the semesters with an undo snapshot, then saves and refreshes.
-    /// `change` returns false when it didn't change anything.
+    /// `change` returns false when it didn't change anything. A change that leaves everything as
+    /// it was doesn't count either: there would be nothing to undo.
     fn commit(&self, change: impl FnOnce(&mut Semesters) -> bool) -> bool {
         let snapshot = self.state.borrow().semesters.clone();
         let result = {
@@ -895,12 +918,17 @@ impl Controller {
                 return false;
             }
             st.semesters.repair();
+            if st.semesters == snapshot {
+                return false;
+            }
             st.save_semesters()
         };
         self.settle_reminders(&snapshot);
         self.refit_todo_draft(&snapshot.current().schedule);
-        self.undo.borrow_mut().push(snapshot);
+        self.undo.borrow_mut().record(snapshot, &self.state.borrow().semesters);
         self.saved(result);
+        // An older message's Undo would take back this change instead.
+        self.hide_toast();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
         true
@@ -962,19 +990,33 @@ impl Controller {
         changed
     }
 
+    /// Takes back the latest change made in this semester, and says what that was. The message
+    /// has no Undo button: the second click of a double-click must not undo one more.
     fn undo(&self) {
-        let Some(previous) = self.undo.borrow_mut().pop() else { return };
-        let (before, result) = {
+        let (before, undone, result) = {
             let mut st = self.state.borrow_mut();
+            let Some(previous) = self.undo.borrow_mut().undo(&st.semesters) else { return };
             let before = std::mem::replace(&mut st.semesters, previous);
-            (before, st.save_semesters())
+            let undone = crate::undo::what_changed(&before, &st.semesters);
+            (before, undone, st.save_semesters())
         };
         self.settle_reminders(&before);
         self.saved(result);
-        self.hide_toast();
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refit_todo_draft(&before.current().schedule);
         self.refresh_schedule();
+        let name = |thing: &Thing| match thing {
+            Thing::Named(name) => name.clone(),
+            Thing::Event(event) => self.event_subject(event),
+            Thing::Todo(text) => checklist::shorten(text),
+        };
+        let (kind, subject) = match &undone {
+            Undone::Back(thing) => (ToastKind::UndoneBack, name(thing)),
+            Undone::Gone(thing) => (ToastKind::UndoneGone, name(thing)),
+            Undone::Changed(thing) => (ToastKind::UndoneChanged, name(thing)),
+            Undone::Several => (ToastKind::Undone, String::new()),
+        };
+        self.show_toast(kind, &subject, false);
         self.play_effect(Effect::Undo);
     }
 
@@ -1044,16 +1086,7 @@ impl Controller {
             &code,
         );
         if changed {
-            self.tag_clash(course, &code);
-        }
-        self.warn_new_clash(course, &code, &before);
-    }
-
-    /// The change just made left `course` clashing: Undo takes back the whole run of such
-    /// changes at once (see [`UndoStack`]).
-    fn tag_clash(&self, course: usize, code: &str) {
-        if !self.clash_partners(course).is_empty() {
-            self.undo.borrow_mut().tag_clash(code);
+            self.warn_new_clash(course, &code, &before);
         }
     }
 
@@ -1079,11 +1112,17 @@ impl Controller {
     /// After a move or save: if `course` now overlaps something it didn't before, the toast
     /// says so, with "Keep both" and Undo. True when it did.
     fn warn_new_clash(&self, course: usize, code: &str, before: &[String]) -> bool {
-        self.warn_clash(code, before, &self.clash_partners(course))
+        self.warn_clash(code, code, before, &self.clash_partners(course))
     }
 
-    fn warn_clash(&self, code: &str, before: &[String], after: &[String]) -> bool {
-        if let Some(other) = after.iter().find(|o| !before.contains(o)) {
+    /// `run`: what the clashing changes are tagged with, so Undo takes them back at once (see
+    /// [`UndoStack`]).
+    fn warn_clash(&self, code: &str, run: &str, before: &[String], after: &[String]) -> bool {
+        let new = after.iter().find(|o| !before.contains(o));
+        if !after.is_empty() {
+            self.undo.borrow_mut().tag_clash(run, new.is_some());
+        }
+        if let Some(other) = new {
             self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
             self.show_toast(ToastKind::Clash, code, true);
             // Once per move or save: a little "bonk".
@@ -1354,12 +1393,23 @@ impl Controller {
             e.set_dirty(false);
             e.set_open(true);
         });
-        let baseline = {
-            let draft = self.draft.borrow();
-            draft.as_ref().map(|d| crate::editor::fingerprint(&self.fields(), &d.meetings)).unwrap_or_default()
-        };
-        *self.editor_baseline.borrow_mut() = baseline;
+        *self.editor_baseline.borrow_mut() = self.editor_contents();
         self.check_draft();
+    }
+
+    /// What's in the course editor, to notice changes (see [`crate::editor::fingerprint`]).
+    fn editor_contents(&self) -> String {
+        let draft = self.draft.borrow();
+        draft.as_ref().map(|d| crate::editor::fingerprint(&self.fields(), d.kept())).unwrap_or_default()
+    }
+
+    /// Esc, or a click outside a window: closes it, but asks first when something changed. The
+    /// answer goes to the window that's open (see `Confirm` in editor.slint).
+    fn leave(&self, changed: bool, close: impl FnOnce(&Self)) {
+        if !changed {
+            return close(self);
+        }
+        self.with_ui(|ui| ui.global::<Confirm>().invoke_ask(ConfirmKind::Unsaved, "".into(), -1));
     }
 
     fn close_editor(&self) {
@@ -1458,7 +1508,7 @@ impl Controller {
         } else if hours > crate::editor::BIG_COURSE_HOURS {
             fun.push((Fun::Big, fmt.number(hours.into())));
         }
-        if let Some(late) = crate::editor::late_start(&draft.meetings) {
+        if let Some(late) = crate::editor::late_start(draft.kept()) {
             fun.push((Fun::Late, fmt.time(late.minutes().into())));
         }
         let comment = |slot: &RefCell<FunSlot>, now: &[(Fun, String)]| {
@@ -1469,7 +1519,7 @@ impl Controller {
         };
         let shown = comment(&self.fun_slot, &fun);
         let twin = comment(&self.twin_slot, &twin);
-        let dirty = crate::editor::fingerprint(&fields, &draft.meetings) != *self.editor_baseline.borrow();
+        let dirty = crate::editor::fingerprint(&fields, draft.kept()) != *self.editor_baseline.borrow();
         self.with_ui(|ui| {
             let e = ui.global::<Editor>();
             let (kind, arg, phrasing) = shown.map_or((0, String::new(), 0), |(k, a, p)| (k as i32, a, p));
@@ -1484,7 +1534,7 @@ impl Controller {
             e.set_link_ok(link.is_ok());
             let platform = link.ok().flatten().and_then(|l| dili_core::Platform::of(&l).name());
             e.set_link_platform(platform.unwrap_or("").into());
-            e.set_some_online(fields.online || draft.meetings.iter().any(|m| m.online));
+            e.set_some_online(fields.online || draft.kept().any(|m| m.online));
             match clash {
                 Some((other, day, start, count)) => {
                     e.set_clash_count(count as i32);
@@ -1549,11 +1599,8 @@ impl Controller {
                     kind,
                     &code,
                 );
-                if changed {
-                    self.tag_clash(saved_at, &code);
-                }
                 // The clash "bonk" says enough on its own.
-                if !self.warn_new_clash(saved_at, &code, &before) && changed {
+                if changed && !self.warn_new_clash(saved_at, &code, &before) {
                     self.play_effect(Effect::Save);
                 }
             }
@@ -1715,7 +1762,7 @@ impl Controller {
         let st = self.state.borrow();
         let schedule = st.schedule();
         let clash_count = dili_core::clashes(schedule).len();
-        let undo_available = !self.undo.borrow().is_empty();
+        let undo_available = self.undo.borrow().can_undo(&self.state.borrow().semesters);
         drop(st);
         self.set_custom_colors();
         let st = self.state.borrow();
@@ -2648,6 +2695,21 @@ impl Controller {
             e.set_open(true);
         });
         self.show_event_draft();
+        *self.window_baseline.borrow_mut() = self.event_contents();
+    }
+
+    /// The window's text boxes: name, room and emoji.
+    fn event_texts(&self) -> (String, String, Option<&'static str>) {
+        let Some(ui) = self.ui.upgrade() else { return Default::default() };
+        let e = ui.global::<EventEditor>();
+        let emoji = usize::try_from(e.get_emoji()).ok().and_then(|i| crate::emoji_list::EMOJI.get(i)).copied();
+        (e.get_title().into(), e.get_room().into(), emoji)
+    }
+
+    /// What's in the event window, to notice changes.
+    fn event_contents(&self) -> String {
+        let (title, room, emoji) = self.event_texts();
+        self.event_draft.borrow().as_ref().map(|d| d.fingerprint(&title, &room, emoji)).unwrap_or_default()
     }
 
     /// Changes the event being edited (with the schedule at hand) and shows it.
@@ -2698,8 +2760,8 @@ impl Controller {
             let st = self.state.borrow();
             let draft = self.event_draft.borrow();
             let Some(d) = draft.as_ref() else { return };
-            let emoji = usize::try_from(e.get_emoji()).ok().and_then(|i| crate::emoji_list::EMOJI.get(i)).copied();
-            d.build(&e.get_title(), &e.get_room(), emoji, st.schedule()).map(|event| (d.index, event))
+            let (title, room, emoji) = self.event_texts();
+            d.build(&title, &room, emoji, st.schedule()).map(|event| (d.index, event))
         };
         let (index, event) = match built {
             Ok(built) => built,
@@ -3156,7 +3218,7 @@ impl Controller {
     /// dates, 5 the language card, 6 the welcome tour, 7 the checklist's last tick, 8 the box
     /// that asks for a link.
     fn test_replay(&self, what: i32) {
-        const TOASTS: [ToastKind; 21] = [
+        const TOASTS: [ToastKind; 26] = [
             ToastKind::Added,
             ToastKind::Saved,
             ToastKind::Moved,
@@ -3178,6 +3240,11 @@ impl Controller {
             ToastKind::Online,
             ToastKind::InPerson,
             ToastKind::FileLoaded,
+            ToastKind::Reloaded,
+            ToastKind::UndoneBack,
+            ToastKind::UndoneGone,
+            ToastKind::UndoneChanged,
+            ToastKind::Undone,
         ];
         let code = self.state.borrow().schedule().courses.first().map_or("CS 201".to_owned(), |c| c.code.clone());
         // Out of the way, so the message or card can be seen.
@@ -3190,7 +3257,9 @@ impl Controller {
                     ui.global::<App>().set_toast_subject_2("MATH 202".into());
                     ui.global::<App>().set_settings_open(true);
                 });
-                self.show_toast(TOASTS[i], &code, true);
+                // What Undo did, and a file that was the same, have nothing to undo.
+                let undo = i < TOASTS.len() - 5;
+                self.show_toast(TOASTS[i], &code, undo);
                 // As after "Add a quiz to this class".
                 self.with_ui(|ui| ui.global::<App>().set_toast_edit(TOASTS[i] == ToastKind::EventAdded));
             }

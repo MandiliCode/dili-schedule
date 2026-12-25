@@ -128,6 +128,25 @@ impl EventDraft {
         }
     }
 
+    /// Everything in the window, to notice changes.
+    pub fn fingerprint(&self, title: &str, room: &str, emoji: Option<&str>) -> String {
+        // In the order they're shown, whatever order they were tapped in.
+        let leads = EventLead::CHOICES.map(|l| self.leads.contains(&l));
+        format!(
+            "{:?}|{:?}|{}|{:?}|{:?}|{}|{}|{emoji:?}|{:?}|{:?}|{leads:?}",
+            self.kind,
+            self.course,
+            self.date,
+            // Only a holiday has a last day; it has no time.
+            (self.kind == EventKind::Holiday).then_some(self.until),
+            (self.kind != EventKind::Holiday).then_some(self.time),
+            title.trim(),
+            room.trim(),
+            self.hue.is_none().then_some(self.color),
+            self.hue,
+        )
+    }
+
     pub fn build(
         &self,
         title: &str,
@@ -208,6 +227,25 @@ mod tests {
     /// Saturday 12 December 2026, noon.
     fn now() -> DateTime {
         date(2026, 12, 12).at(12, 0, 0, 0)
+    }
+
+    #[test]
+    fn only_real_changes_count() {
+        let s = sample_for_week(WEEK_PRESETS[0]);
+        let mut d = EventDraft::new(date(2026, 12, 13), &s, now());
+        let base = d.fingerprint("", "", None);
+        assert_ne!(d.fingerprint("Chapter 3", "", None), base);
+        assert_eq!(d.fingerprint("  ", "", None), base);
+        // Off and on again: nothing changed, though it stands at the end of the list now.
+        d.toggle_lead(EventLead::USUAL[0]);
+        assert_ne!(d.fingerprint("", "", None), base);
+        d.toggle_lead(EventLead::USUAL[0]);
+        assert_eq!(d.fingerprint("", "", None), base);
+        // A quiz has no last day; a holiday has.
+        d.until = date(2026, 12, 20);
+        assert_eq!(d.fingerprint("", "", None), base);
+        d.kind = EventKind::Holiday;
+        assert_ne!(d.fingerprint("", "", None), base);
     }
 
     #[test]

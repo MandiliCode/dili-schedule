@@ -162,6 +162,26 @@ impl PlanDraft {
         self.leads.sort_unstable_by(|a, b| b.cmp(a));
     }
 
+    /// Everything in the window, to notice changes. What was chosen on the other side of
+    /// "Every week / Certain dates" counts too: it would be lost as well.
+    pub fn fingerprint(&self, name: &str, place: &str, emoji: Option<&str>) -> String {
+        let mut leads = self.leads.clone();
+        leads.sort_unstable();
+        format!(
+            "{}|{}|{emoji:?}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{leads:?}",
+            name.trim(),
+            place.trim(),
+            // With a hue of its own, the preset doesn't show.
+            self.hue.is_none().then_some(self.color),
+            self.hue,
+            self.weekly,
+            self.days,
+            self.dates,
+            self.start,
+            self.end,
+        )
+    }
+
     /// The plan as it is now, finished or not.
     pub fn plan(&self, name: &str, place: &str, emoji: Option<&str>, defaults: &[u16]) -> Plan {
         let text = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
@@ -224,6 +244,20 @@ mod tests {
 
     fn on(day: i8) -> Date {
         jiff::civil::date(2026, 12, day)
+    }
+
+    #[test]
+    fn only_real_changes_count() {
+        let mut d = PlanDraft::new(Some(on(25)), None, &[30, 10], now());
+        let base = d.fingerprint("Gym", "", None);
+        assert_eq!(d.fingerprint("Gym ", " ", None), base);
+        assert_ne!(d.fingerprint("Gym", "Main hall", None), base);
+        d.toggle_lead(30);
+        assert_ne!(d.fingerprint("Gym", "", None), base);
+        d.toggle_lead(30);
+        assert_eq!(d.fingerprint("Gym", "", None), base);
+        d.set_time(true, 20 * 60);
+        assert_ne!(d.fingerprint("Gym", "", None), base);
     }
 
     #[test]

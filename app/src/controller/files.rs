@@ -186,12 +186,14 @@ impl Controller {
                 self.settle_reminders(&before);
             }
             self.refit_todo_draft(&before.current().schedule);
-            self.undo.borrow_mut().push(before);
+            self.undo.borrow_mut().record(before, &self.state.borrow().semesters);
         }
         self.with_ui(|ui| ui.global::<App>().set_picked(-1));
         self.refresh_schedule();
         self.refresh_warning();
-        if changed && by_itself {
+        if !by_itself {
+            self.show_toast(ToastKind::Reloaded, "", changed);
+        } else if changed {
             self.show_toast(ToastKind::FileLoaded, "", true);
         }
     }

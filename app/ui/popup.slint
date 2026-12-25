@@ -290,9 +290,9 @@ export component CoursePopup inherits Rectangle {
     }
 
     // Pops open on a spring (a small grow and settle) and glides when it moves to another class.
-    pop := Spring { target: root.open ? 1 : 0; stiffness: Theme.bounce-k + 80; damping: Theme.bounce-d + 4; precision: 0.002; }
+    pop := Spring { target: root.open ? 1 : 0; stiffness: root.open ? Theme.bounce-k + 80 : Theme.leave-k; damping: root.open ? Theme.bounce-d + 4 : Theme.leave-d; precision: 0.002; }
     property <float> shown: clamp(pop.value, 0, 1.2);
-    visible: open || pop.value > 0.01;
+    visible: open || pop.value > 0.05;
     changed open => {
         if open {
             glide-x.settle();

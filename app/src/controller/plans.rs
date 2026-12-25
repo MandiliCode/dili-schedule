@@ -63,6 +63,20 @@ impl Controller {
             e.set_open(true);
         });
         self.show_plan_draft();
+        *self.window_baseline.borrow_mut() = self.plan_contents();
+    }
+
+    /// What's in the window, to notice changes.
+    fn plan_contents(&self) -> String {
+        let (name, place, emoji) = self.plan_texts();
+        let draft = self.plan_draft.borrow();
+        draft.as_ref().map(|d| d.fingerprint(&name, &place, emoji)).unwrap_or_default()
+    }
+
+    /// Esc, or a click outside.
+    pub(super) fn leave_plan(&self) {
+        let changed = self.plan_contents() != *self.window_baseline.borrow();
+        self.leave(changed, Self::close_plan_editor);
     }
 
     pub(super) fn edit_plan_draft(&self, change: impl FnOnce(&mut PlanDraft)) {
@@ -295,11 +309,7 @@ impl Controller {
     /// After a plan was saved or moved: a run of clashing changes is undone at once, and a new
     /// clash is pointed out. True when it was.
     fn after_plan_change(&self, plan: usize, name: &str, before: &[String]) -> bool {
-        let after = self.plan_partners(plan);
-        if !after.is_empty() {
-            self.undo.borrow_mut().tag_clash(&format!("plan {name}"));
-        }
-        self.warn_clash(name, before, &after)
+        self.warn_clash(name, &format!("plan {name}"), before, &self.plan_partners(plan))
     }
 }
 

@@ -1,40 +1,122 @@
-//! The undo history. Each step keeps the state from before a change.
+//! The undo history. Each step knows what one change touched, and how that was before.
 //!
-//! A change to a class that leaves it clashing is tagged with that course's code. Undo jumps
-//! back past a whole run of such steps for the same course, to the last state where it didn't
-//! clash. "Keep both" accepts the clash: it removes the tags of that run, so Undo goes back one
-//! step at a time again.
+//! A step belongs to the semester it was made in: in another one, Undo leaves it alone, and it
+//! can be undone again back there. Taking a step back only restores what that change touched,
+//! so what was done in another semester since then stays.
+//!
+//! A change that makes a class clash is tagged with that course's code, and so are the ones
+//! after it while it still clashes. Undo jumps back past a whole run of such steps, to the last
+//! state where it didn't clash. "Keep both" accepts the clash: it removes the tags of that run,
+//! so Undo goes back one step at a time again.
+
+use dili_core::{Cancelled, Event, Semesters};
 
 /// How many changes can be undone.
 pub const LIMIT: usize = 50;
 
-struct Step<T> {
-    before: T,
+/// Names a semester for as long as the app runs (its place changes when others come and go).
+type Id = u32;
+
+struct Step {
+    before: Semesters,
+    /// The ids of `before`'s semesters.
+    ids: Vec<Id>,
+    /// The semester that was shown before the change, and after it: that's whose step it is.
+    from: Id,
+    owner: Id,
+    /// The semesters whose contents it changed (with the ones it added or removed).
+    semesters: Vec<Id>,
+    /// It added or removed one.
+    list: bool,
+    plans: bool,
+    todos: bool,
+    /// So much changed (a file edited by hand) that it only goes back as a whole.
+    whole: bool,
     /// The course this change left clashing (and not accepted with "Keep both").
     clash: Option<String>,
 }
 
-pub struct UndoStack<T> {
-    steps: Vec<Step<T>>,
-}
-
-impl<T> Default for UndoStack<T> {
-    fn default() -> Self {
-        UndoStack { steps: Vec::new() }
+impl Step {
+    /// Whether both changed the same thing, so the later one has to be undone first.
+    fn overlaps(&self, other: &Step) -> bool {
+        self.whole
+            || other.whole
+            || (self.list && other.list)
+            || (self.plans && other.plans)
+            || (self.todos && other.todos)
+            || self.semesters.iter().any(|id| other.semesters.contains(id))
     }
 }
 
-impl<T> UndoStack<T> {
-    pub fn push(&mut self, before: T) {
-        self.steps.push(Step { before, clash: None });
+#[derive(Default)]
+pub struct UndoStack {
+    steps: Vec<Step>,
+    /// The ids of the semesters as they are now.
+    ids: Vec<Id>,
+    next_id: Id,
+}
+
+impl UndoStack {
+    fn new_id(&mut self) -> Id {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    /// Remembers a change that was just made.
+    pub fn record(&mut self, before: Semesters, after: &Semesters) {
+        if self.ids.len() != before.semesters.len() {
+            // Only at the start.
+            self.steps.clear();
+            self.ids = (0..before.semesters.len()).map(|_| self.new_id()).collect();
+        }
+        let ids = self.ids.clone();
+        let (old, new) = (&before.semesters, &after.semesters);
+        // The place of the one that `long` has and `short` doesn't.
+        let extra = |long: &[dili_core::Semester], short: &[dili_core::Semester]| {
+            (0..long.len()).rev().find(|&i| long[..i] == short[..i] && long[i + 1..] == short[i..])
+        };
+        let (mut semesters, mut list, mut whole) = (Vec::new(), false, false);
+        if new.len() == old.len() {
+            semesters.extend((0..old.len()).filter(|&i| old[i] != new[i]).map(|i| ids[i]));
+        } else if new.len() == old.len() + 1
+            && let Some(i) = extra(new, old)
+        {
+            let id = self.new_id();
+            self.ids.insert(i, id);
+            semesters.push(id);
+            list = true;
+        } else if new.len() + 1 == old.len()
+            && let Some(i) = extra(old, new)
+        {
+            semesters.push(self.ids.remove(i));
+            list = true;
+        } else {
+            self.ids = new.iter().map(|_| self.new_id()).collect();
+            whole = true;
+        }
+        self.steps.push(Step {
+            from: ids[before.active.min(ids.len() - 1)],
+            owner: self.ids[after.active.min(self.ids.len() - 1)],
+            plans: before.plans != after.plans,
+            todos: before.todos != after.todos,
+            before,
+            ids,
+            semesters,
+            list,
+            whole,
+            clash: None,
+        });
         if self.steps.len() > LIMIT {
             self.steps.remove(0);
         }
     }
 
-    /// Marks the latest change as one that left `code` clashing.
-    pub fn tag_clash(&mut self, code: &str) {
-        if let Some(step) = self.steps.last_mut() {
+    /// The latest change left `code` clashing. `new_clash`: with something it didn't overlap
+    /// before. Without that it only counts as part of a run that's still going.
+    pub fn tag_clash(&mut self, code: &str, new_clash: bool) {
+        let Some((step, earlier)) = self.steps.split_last_mut() else { return };
+        let goes_on = earlier.last().is_some_and(|s| s.owner == step.owner && s.clash.as_deref() == Some(code));
+        if new_clash || goes_on {
             step.clash = Some(code.to_owned());
         }
     }
@@ -50,105 +132,419 @@ impl<T> UndoStack<T> {
         }
     }
 
-    /// Takes back the latest change, or the whole run of changes that kept the same course
-    /// clashing, and returns the state to go back to.
-    pub fn pop(&mut self) -> Option<T> {
-        let top = self.steps.pop()?;
-        let mut before = top.before;
-        if let Some(code) = top.clash {
-            while self.steps.last().is_some_and(|s| s.clash.as_deref() == Some(code.as_str())) {
-                if let Some(step) = self.steps.pop() {
-                    before = step.before;
-                }
-            }
-        }
-        Some(before)
+    /// The step Undo takes back now: the latest one of the semester that's shown, unless
+    /// something was changed on top of it in another semester (the plans and the checklist are
+    /// the same everywhere).
+    fn next(&self, now: &Semesters) -> Option<usize> {
+        let shown = self.ids.get(now.active)?;
+        let i = self.steps.iter().rposition(|s| s.whole || s.owner == *shown)?;
+        self.steps[i + 1..].iter().all(|later| !later.overlaps(&self.steps[i])).then_some(i)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.steps.is_empty()
+    /// Whether Undo would do anything.
+    pub fn can_undo(&self, now: &Semesters) -> bool {
+        self.next(now).is_some()
     }
+
+    /// Takes back the latest change, or the whole run of changes that kept the same course
+    /// clashing, and returns what `now` becomes.
+    pub fn undo(&mut self, now: &Semesters) -> Option<Semesters> {
+        let step = self.steps.remove(self.next(now)?);
+        let clash = step.clash.clone();
+        let mut state = self.take_back(step, now);
+        while clash.is_some()
+            && let Some(i) = self.next(&state)
+            && self.steps[i].clash == clash
+        {
+            let step = self.steps.remove(i);
+            state = self.take_back(step, &state);
+        }
+        Some(state)
+    }
+
+    fn take_back(&mut self, step: Step, now: &Semesters) -> Semesters {
+        if step.whole {
+            self.ids = step.ids;
+            return step.before;
+        }
+        let mut state = now.clone();
+        for id in &step.semesters {
+            let was = step.ids.iter().position(|i| i == id);
+            let is = self.ids.iter().position(|i| i == id);
+            match (was, is) {
+                (Some(was), Some(is)) => state.semesters[is] = step.before.semesters[was].clone(),
+                (Some(was), None) => {
+                    let place = was.min(self.ids.len());
+                    self.ids.insert(place, *id);
+                    state.semesters.insert(place, step.before.semesters[was].clone());
+                }
+                (None, Some(is)) => {
+                    self.ids.remove(is);
+                    state.semesters.remove(is);
+                }
+                (None, None) => {}
+            }
+        }
+        if step.plans {
+            state.plans = step.before.plans;
+        }
+        if step.todos {
+            state.todos = step.before.todos;
+        }
+        // The semester stays as it is, unless the change itself had switched it.
+        state.active = self.ids.iter().position(|id| *id == step.from).unwrap_or(0);
+        state
+    }
+}
+
+/// What Undo did, for its message.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Undone {
+    /// Something that was deleted is there again.
+    Back(Thing),
+    /// Something that was added is gone again.
+    Gone(Thing),
+    /// Something is as it was before.
+    Changed(Thing),
+    /// Several things at once.
+    Several,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Thing {
+    /// A semester, a course or a plan, by its name.
+    Named(String),
+    Event(Event),
+    /// A line of the checklist.
+    Todo(String),
+}
+
+/// Compares the state before and after Undo. A course that comes back brings its quizzes and
+/// its lines of the checklist along: then it's about the course.
+pub fn what_changed(old: &Semesters, new: &Semesters) -> Undone {
+    let names = |s: &Semesters| s.semesters.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+    if old.semesters.len() != new.semesters.len() {
+        return sort_out(&names(old), &names(new), |n| Thing::Named(n.clone())).unwrap_or(Undone::Several);
+    }
+    let (a, b) = (&old.current().schedule, &new.current().schedule);
+    // The classes that are off or online this week belong to their course.
+    let of_course =
+        |list: &[Cancelled], code: &str| list.iter().filter(|c| c.code == code).cloned().collect::<Vec<_>>();
+    let courses = |s: &dili_core::Schedule| {
+        let with =
+            |c: &dili_core::Course| (c.clone(), of_course(&s.cancelled, &c.code), of_course(&s.switched, &c.code));
+        s.courses.iter().map(with).collect::<Vec<_>>()
+    };
+    let about = [
+        sort_out(&courses(a), &courses(b), |c| Thing::Named(c.0.code.clone())),
+        sort_out(&old.plans, &new.plans, |p| Thing::Named(p.name.clone())),
+        sort_out(&a.events, &b.events, |e| Thing::Event(e.clone())),
+        sort_out(&old.todos, &new.todos, |t| Thing::Todo(t.text.clone())),
+    ];
+    // Classes and plans together: no single thing was changed (the test extras do that).
+    if about[0].is_some() && about[1].is_some() {
+        return Undone::Several;
+    }
+    if let Some(undone) = about.into_iter().flatten().next() {
+        return undone;
+    }
+    // Its name, its dates or its study days.
+    let semester = &new.current().name;
+    if old.current() != new.current() { Undone::Changed(Thing::Named(semester.clone())) } else { Undone::Several }
+}
+
+/// `None` when both lists hold the same.
+fn sort_out<T: PartialEq>(old: &[T], new: &[T], thing: impl Fn(&T) -> Thing) -> Option<Undone> {
+    let came: Vec<&T> = new.iter().filter(|x| !old.contains(x)).collect();
+    let went: Vec<&T> = old.iter().filter(|x| !new.contains(x)).collect();
+    Some(match (&came[..], &went[..]) {
+        ([], []) => return None,
+        ([one], []) => Undone::Back(thing(one)),
+        ([], [one]) => Undone::Gone(thing(one)),
+        ([one], [_]) => Undone::Changed(thing(one)),
+        _ => Undone::Several,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dili_core::{Course, CourseColor, Semester, Todo};
+
+    fn course(code: &str) -> Course {
+        Course {
+            code: code.into(),
+            name: code.into(),
+            color: CourseColor::Gray,
+            crn: None,
+            section: None,
+            units: None,
+            instructor: None,
+            reminders: None,
+            meetings: Vec::new(),
+            hidden: None,
+            hue: None,
+            emoji: None,
+            link: None,
+            online: false,
+        }
+    }
+
+    fn todo(text: &str) -> Todo {
+        let due = dili_core::Due::Someday;
+        Todo { text: text.into(), course: None, due, reminders: None, ticked: None, ticked_for: None }
+    }
+
+    /// The app in small: changes go through `change`, like the controller's `commit`.
+    #[derive(Default)]
+    struct App {
+        now: Semesters,
+        stack: UndoStack,
+    }
+
+    impl App {
+        fn change(&mut self, f: impl FnOnce(&mut Semesters)) {
+            let before = self.now.clone();
+            f(&mut self.now);
+            self.stack.record(before, &self.now);
+        }
+
+        fn add(&mut self, code: &str) {
+            self.change(|s| s.current_mut().schedule.courses.push(course(code)));
+        }
+
+        fn teacher(&mut self, name: &str) {
+            self.change(|s| s.current_mut().schedule.courses[0].instructor = Some(name.into()));
+        }
+
+        fn undo(&mut self) -> bool {
+            match self.stack.undo(&self.now) {
+                Some(state) => {
+                    self.now = state;
+                    true
+                }
+                None => false,
+            }
+        }
+
+        fn codes(&self) -> Vec<&str> {
+            self.now.current().schedule.courses.iter().map(|c| c.code.as_str()).collect()
+        }
+
+        fn taught_by(&self) -> Option<&str> {
+            self.now.current().schedule.courses[0].instructor.as_deref()
+        }
+    }
+
+    fn semester(name: &str) -> Semester {
+        Semester { name: name.into(), ..Default::default() }
+    }
 
     #[test]
     fn plain_steps_undo_one_at_a_time() {
-        let mut u = UndoStack::default();
-        u.push(1);
-        u.push(2);
-        assert_eq!(u.pop(), Some(2));
-        assert_eq!(u.pop(), Some(1));
-        assert_eq!(u.pop(), None);
+        let mut app = App::default();
+        app.add("CS 201");
+        app.add("MATH 202");
+        assert!(app.undo());
+        assert_eq!(app.codes(), ["CS 201"]);
+        assert!(app.undo());
+        assert!(app.codes().is_empty());
+        assert!(!app.undo());
+    }
+
+    #[test]
+    fn another_semesters_steps_wait_until_you_are_back() {
+        let mut app = App::default();
+        app.add("CS 201");
+        app.change(|s| s.add(semester("Semester 2")));
+        app.add("PHYS 101");
+        app.now.active = 0;
+        assert!(app.stack.can_undo(&app.now), "adding CS 201");
+        app.add("MATH 202");
+        app.now.active = 1;
+        // In Semester 2 Undo takes back what was done there, and leaves MATH 202 alone.
+        assert!(app.undo());
+        assert_eq!((app.now.active, app.codes()), (1, vec![]));
+        app.now.active = 0;
+        assert_eq!(app.codes(), ["CS 201", "MATH 202"]);
+        assert!(app.undo());
+        assert_eq!((app.now.active, app.codes()), (0, vec!["CS 201"]));
+    }
+
+    #[test]
+    fn nothing_to_undo_in_a_semester_without_changes() {
+        let mut app = App {
+            now: Semesters { semesters: vec![semester("1"), semester("2")], ..Default::default() },
+            ..Default::default()
+        };
+        app.add("CS 201");
+        app.now.active = 1;
+        assert!(!app.stack.can_undo(&app.now));
+        assert!(!app.undo());
+        app.now.active = 0;
+        assert!(app.undo());
+    }
+
+    #[test]
+    fn the_shared_checklist_never_loses_a_later_change() {
+        let mut app = App {
+            now: Semesters { semesters: vec![semester("1"), semester("2")], ..Default::default() },
+            ..Default::default()
+        };
+        app.change(|s| s.todos.push(todo("one")));
+        app.now.active = 1;
+        app.change(|s| s.todos.push(todo("two")));
+        app.now.active = 0;
+        assert!(!app.undo(), "\"two\" came later, and would be lost");
+        app.now.active = 1;
+        assert!(app.undo());
+        app.now.active = 0;
+        assert!(app.undo());
+        assert!(app.now.todos.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_semester_comes_back_with_its_own_steps() {
+        let mut app = App {
+            now: Semesters { semesters: vec![semester("1"), semester("2"), semester("3")], ..Default::default() },
+            ..Default::default()
+        };
+        app.add("CS 201");
+        app.change(|s| {
+            s.remove(0);
+        });
+        assert_eq!(app.now.current().name, "2");
+        app.now.active = 1;
+        app.add("BIO 101");
+        assert!(app.undo(), "adding BIO 101");
+        app.add("CHEM 101");
+        app.now.active = 0;
+        assert!(app.undo());
+        assert_eq!((app.now.current().name.as_str(), app.codes()), ("1", vec!["CS 201"]));
+        assert_eq!(app.now.semesters[2].schedule.courses.len(), 1, "CHEM 101 in Semester 3 stays");
+        assert!(app.undo(), "adding CS 201, from before the semester was deleted");
+        assert!(app.codes().is_empty());
+    }
+
+    #[test]
+    fn a_new_semester_goes_away_again() {
+        let mut app = App::default();
+        app.add("CS 201");
+        app.change(|s| s.add(semester("Semester 2")));
+        assert!(app.undo());
+        assert_eq!((app.now.semesters.len(), app.codes()), (1, vec!["CS 201"]));
+    }
+
+    #[test]
+    fn a_file_with_other_semesters_goes_back_as_a_whole() {
+        let mut app = App::default();
+        app.add("CS 201");
+        let old = app.now.clone();
+        app.change(|s| {
+            *s = Semesters { semesters: vec![semester("A"), semester("B"), semester("C")], ..Default::default() }
+        });
+        app.add("PHYS 101");
+        app.now.active = 2;
+        assert!(!app.undo(), "PHYS 101 in A would be lost");
+        app.now.active = 0;
+        assert!(app.undo());
+        app.now.active = 2;
+        assert!(app.undo());
+        assert_eq!(app.now, old);
+        assert!(app.undo());
     }
 
     #[test]
     fn a_run_of_clashing_changes_undoes_together() {
-        let mut u = UndoStack::default();
-        u.push(0); // state 0 → 1: fine
-        u.push(1); // 1 → 2: CS 201 clashes
-        u.tag_clash("CS 201");
-        u.push(2); // 2 → 3: still clashing
-        u.tag_clash("CS 201");
-        u.push(3); // 3 → 4: still clashing
-        u.tag_clash("CS 201");
-        assert_eq!(u.pop(), Some(1), "back to the last state without the clash");
-        assert_eq!(u.pop(), Some(0));
+        let mut app = App::default();
+        app.add("CS 201"); // fine
+        app.teacher("1");
+        app.stack.tag_clash("CS 201", true);
+        for name in ["2", "3"] {
+            app.teacher(name); // still clashing
+            app.stack.tag_clash("CS 201", false);
+        }
+        assert!(app.undo());
+        assert_eq!(app.taught_by(), None, "back to the last state without the clash");
+        assert!(app.undo());
+        assert!(app.codes().is_empty());
     }
 
     #[test]
     fn another_course_breaks_the_run() {
-        let mut u = UndoStack::default();
-        u.push(0);
-        u.tag_clash("MATH 202");
-        u.push(1);
-        u.tag_clash("CS 201");
-        u.push(2);
-        u.tag_clash("CS 201");
-        assert_eq!(u.pop(), Some(1));
-        assert_eq!(u.pop(), Some(0));
+        let mut app = App::default();
+        app.add("CS 201");
+        app.stack.tag_clash("MATH 202", true);
+        app.teacher("1");
+        app.stack.tag_clash("CS 201", true);
+        app.teacher("2");
+        app.stack.tag_clash("CS 201", false);
+        assert!(app.undo());
+        assert_eq!((app.codes(), app.taught_by()), (vec!["CS 201"], None));
     }
 
     #[test]
-    fn keep_both_ends_the_run() {
-        let mut u = UndoStack::default();
-        u.push(0);
-        u.push(1);
-        u.tag_clash("CS 201");
-        u.push(2);
-        u.tag_clash("CS 201");
-        u.keep_clash();
-        assert_eq!(u.pop(), Some(2), "one step at a time after Keep both");
-        assert_eq!(u.pop(), Some(1));
-    }
-
-    #[test]
-    fn keep_both_then_more_clashing_changes() {
-        let mut u = UndoStack::default();
-        u.push(0);
-        u.tag_clash("CS 201");
-        u.keep_clash();
-        u.push(1);
-        u.tag_clash("CS 201");
-        u.push(2);
-        u.tag_clash("CS 201");
-        // The accepted step isn't part of the new run.
-        assert_eq!(u.pop(), Some(1));
-        assert_eq!(u.pop(), Some(0));
+    fn after_keep_both_edits_undo_one_at_a_time() {
+        let mut app = App::default();
+        app.add("CS 201");
+        app.stack.tag_clash("CS 201", true);
+        app.teacher("1");
+        app.stack.tag_clash("CS 201", false);
+        app.stack.keep_clash();
+        // Later edits don't change what it clashes with.
+        for name in ["2", "3"] {
+            app.teacher(name);
+            app.stack.tag_clash("CS 201", false);
+        }
+        for name in [Some("2"), Some("1"), None] {
+            assert!(app.undo());
+            assert_eq!(app.taught_by(), name);
+        }
+        // A new clash starts a new run.
+        app.teacher("4");
+        app.stack.tag_clash("CS 201", true);
+        app.teacher("5");
+        app.stack.tag_clash("CS 201", false);
+        assert!(app.undo());
+        assert_eq!(app.taught_by(), None);
     }
 
     #[test]
     fn limit_drops_the_oldest() {
-        let mut u = UndoStack::default();
+        let mut app = App::default();
         for i in 0..LIMIT + 5 {
-            u.push(i);
+            app.add(&i.to_string());
         }
-        let mut count = 0;
-        while u.pop().is_some() {
-            count += 1;
-        }
-        assert_eq!(count, LIMIT);
+        let count = std::iter::from_fn(|| app.undo().then_some(())).count();
+        assert_eq!((count, app.codes().len()), (LIMIT, 5));
+    }
+
+    #[test]
+    fn it_knows_what_it_did() {
+        let named = |n: &str| Thing::Named(n.into());
+        let mut full = Semesters::default();
+        full.current_mut().schedule.courses = vec![course("CS 201"), course("MATH 202")];
+        full.todos = vec![todo("Read chapter 4")];
+        // Deleting a course takes its lines along.
+        let mut without = full.clone();
+        without.current_mut().schedule.courses.remove(0);
+        without.todos.clear();
+        assert_eq!(what_changed(&without, &full), Undone::Back(named("CS 201")));
+        assert_eq!(what_changed(&full, &without), Undone::Gone(named("CS 201")));
+        let mut edited = full.clone();
+        edited.current_mut().schedule.courses[1].units = Some(3);
+        assert_eq!(what_changed(&edited, &full), Undone::Changed(named("MATH 202")));
+        let mut unticked = full.clone();
+        unticked.todos.clear();
+        assert_eq!(what_changed(&unticked, &full), Undone::Back(Thing::Todo("Read chapter 4".into())));
+        let mut cleared = full.clone();
+        cleared.current_mut().schedule.courses.clear();
+        assert_eq!(what_changed(&cleared, &full), Undone::Several);
+        let mut renamed = full.clone();
+        renamed.current_mut().name = "Spring".into();
+        assert_eq!(what_changed(&full, &renamed), Undone::Changed(named("Spring")));
+        let mut two = full.clone();
+        two.add(semester("Semester 2"));
+        assert_eq!(what_changed(&two, &full), Undone::Gone(named("Semester 2")));
     }
 }

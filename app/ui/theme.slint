@@ -129,6 +129,10 @@ export global Theme {
     out property <float> quick-d: 30;
     out property <float> bounce-k: 340;
     out property <float> bounce-d: 17;
+    // Windows and cards going away: quick (0.16 s) and without a bounce, which would show them,
+    // and let them take clicks, once more.
+    out property <float> leave-k: 900;
+    out property <float> leave-d: 60;
     out property <float> soft-k: 210;
     out property <float> soft-d: 24;
     out property <float> wobble-k: 380;

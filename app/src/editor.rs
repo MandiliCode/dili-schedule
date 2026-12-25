@@ -19,6 +19,8 @@ pub struct DraftMeeting {
     pub online: bool,
     /// Which of the course's class times it was when the editor opened; `None` for a new row.
     pub was: Option<usize>,
+    /// Removed; its row is still folding away. It counts for nothing any more.
+    pub gone: bool,
 }
 
 impl DraftMeeting {
@@ -35,6 +37,7 @@ impl DraftMeeting {
             link: m.link.clone().unwrap_or_default(),
             online: m.online,
             was: None,
+            gone: false,
         }
     }
 
@@ -62,6 +65,7 @@ impl DraftMeeting {
             online: self.online,
             link: self.link.as_str().into(),
             link_ok: typed_link(&self.link).is_ok(),
+            leaving: self.gone,
             next_day: matches!((start, end), (Some(s), Some(e)) if e < s),
         }
     }
@@ -126,6 +130,23 @@ pub struct Draft {
 }
 
 impl Draft {
+    /// The class times it has: all rows but the ones folding away.
+    pub fn kept(&self) -> impl Iterator<Item = &DraftMeeting> {
+        self.meetings.iter().filter(|m| !m.gone)
+    }
+
+    /// Takes a class time out, though its row stays a moment longer. Not the last one.
+    pub fn drop_meeting(&mut self, row: usize) -> bool {
+        let others = self.meetings.iter().enumerate().any(|(i, m)| i != row && !m.gone);
+        match self.meetings.get_mut(row) {
+            Some(m) if others && !m.gone => {
+                m.gone = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Where the course being edited is now; `None` for a new one, or when it's gone.
     pub fn place(&self, schedule: &Schedule) -> Option<usize> {
         let same = |c: &Course| Some(c) == self.original.as_ref();
@@ -136,7 +157,7 @@ impl Draft {
     pub fn moves(&self) -> Vec<ClassMove> {
         let Some(original) = &self.original else { return Vec::new() };
         let mut moves = Vec::new();
-        for row in &self.meetings {
+        for row in self.kept() {
             let Some(old) = row.was.and_then(|i| original.meetings.get(i)) else { continue };
             let Some(to) = row.times().0 else { continue };
             let days = old.days.iter().filter(|d| row.days[d.index()]);
@@ -199,7 +220,7 @@ impl Draft {
         if f.name.trim().is_empty() {
             return Err(EditorProblem::MissingName);
         }
-        let meetings = self.meetings.iter().map(DraftMeeting::to_meeting).collect::<Result<Vec<_>, _>>()?;
+        let meetings = self.kept().map(DraftMeeting::to_meeting).collect::<Result<Vec<_>, _>>()?;
         // An empty box means 0 hours.
         let units = match digits_to_ascii(f.units.trim()).as_str() {
             "" => Some(0),
@@ -254,7 +275,7 @@ impl Draft {
             hidden: None,
             hue: None,
             emoji: None,
-            meetings: self.meetings.iter().filter_map(|m| m.to_meeting().ok()).collect(),
+            meetings: self.kept().filter_map(|m| m.to_meeting().ok()).collect(),
         }
     }
 
@@ -296,9 +317,8 @@ const LATE_FROM: u16 = 20 * 60;
 const LATE_UNTIL: u16 = 4 * 60;
 
 /// When the first class time that starts late at night starts (in the draft's order).
-pub fn late_start(meetings: &[DraftMeeting]) -> Option<TimeOfDay> {
+pub fn late_start<'a>(meetings: impl Iterator<Item = &'a DraftMeeting>) -> Option<TimeOfDay> {
     meetings
-        .iter()
         .filter_map(|m| TimeOfDay::parse_flexible(&m.start))
         .find(|t| !(LATE_UNTIL..LATE_FROM).contains(&t.minutes()))
 }
@@ -371,7 +391,8 @@ pub fn course_hours(units: &str) -> u32 {
 
 /// Everything the student can change in the editor, as one comparable string, so the editor
 /// knows whether anything changed since it opened (a click outside then asks before closing).
-pub fn fingerprint(fields: &DraftFields, meetings: &[DraftMeeting]) -> String {
+pub fn fingerprint<'a>(fields: &DraftFields, meetings: impl IntoIterator<Item = &'a DraftMeeting>) -> String {
+    let meetings: Vec<_> = meetings.into_iter().collect();
     let mut names: Vec<&(String, String)> = fields.other_names.iter().filter(|(_, n)| !n.trim().is_empty()).collect();
     names.sort();
     let custom = if fields.reminder_mode == 1 { fields.reminder_custom.trim() } else { "" };
@@ -490,12 +511,13 @@ mod tests {
             link: String::new(),
             online: false,
             was: None,
+            gone: false,
         }
     }
 
     #[test]
     fn late_night_classes() {
-        let at = |s: &[&str]| late_start(&s.iter().map(|t| meeting(t)).collect::<Vec<_>>()).map(|t| t.minutes());
+        let at = |s: &[&str]| late_start(s.iter().map(|t| meeting(t)).collect::<Vec<_>>().iter()).map(|t| t.minutes());
         assert_eq!(at(&["08:00", "19:59"]), None);
         assert_eq!(at(&["08:00", "20:00"]), Some(20 * 60));
         assert_eq!(at(&["23:30"]), Some(23 * 60 + 30));
@@ -835,5 +857,28 @@ mod tests {
         let moves = [("09:00", "11:00"), ("11:00", "13:00")].map(|(a, b)| ClassMove { day: Wed, from: t(a), to: t(b) });
         assert_eq!(draft.moves(), moves);
         assert_eq!(Draft::new_course().moves(), []);
+    }
+
+    #[test]
+    fn a_removed_class_time_counts_for_nothing_while_its_row_folds_away() {
+        let schedule = sample_for_week(WEEK_PRESETS[0]);
+        let fmt = dili_i18n::Format::new("en", Some(true), false);
+        let (mut draft, mut fields) = Draft::edit_course(0, &schedule.courses[0], &fmt);
+        fields.name = "Data Structures".into();
+        let baseline = fingerprint(&fields, draft.kept());
+        draft.meetings.push(DraftMeeting { days: [true; 7], end: "22:00".into(), ..meeting("21:00") });
+        let row = draft.meetings.len() - 1;
+        assert!(draft.drop_meeting(row));
+        assert!(!draft.drop_meeting(row), "a second click");
+        assert!(draft.meetings[row].view().leaving);
+        assert_eq!(fingerprint(&fields, draft.kept()), baseline);
+        assert_eq!(late_start(draft.kept()), None);
+        let saved = draft.build(&fields, "en", &schedule.week).unwrap();
+        assert_eq!(saved.meetings, schedule.courses[0].meetings);
+        // The last one stays.
+        for row in 0..row {
+            draft.drop_meeting(row);
+        }
+        assert_eq!(draft.kept().count(), 1);
     }
 }

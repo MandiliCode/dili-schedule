@@ -236,7 +236,7 @@ export component SettingsSheet inherits Rectangle {
     Rectangle {
         background: Theme.scrim;
         opacity: clamp(root.open, 0, 1);
-        TouchArea { clicked => { App.settings-open = false; } }
+        TouchArea { enabled: App.settings-open; clicked => { App.settings-open = false; } }
     }
 
     panel := Rectangle {

@@ -5,6 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-25
+
+Clicks, keys and Undo do what you expect, and nothing you typed gets lost.
+
+### Added
+- **"Save your changes?" before anything is lost.** It asks when you press Esc or click outside, in the windows for courses, events and plans. Only when you changed something, and Cancel still closes right away.
+- **Undo says what it did**, like "Brought back CS 201". Reload says how many courses it found.
+
+### Changed
+- **Undo belongs to the semester you're looking at.** In another semester it's grey, and it works again when you go back.
+- Reminder times in the course window wrap to a second line instead of pushing half of the window out of sight.
+- Windows and cards close faster, and you can click what's behind them right away.
+- A message waits while a window covers it.
+
+### Fixed
+- Undo in a message only takes back what that message is about. An older message goes away when you change something else.
+- After "Keep both", Undo goes back one edit at a time again.
+- Saving without changing anything doesn't add an empty Undo step.
+- Ctrl+S no longer answers "Delete CS 201?" with yes.
+- A reminder time you type is the one that's added, with the button or with Enter.
+- A class time you remove is gone right away, even if you press Ctrl+S at once.
+- Holding + or − doesn't add one more step when you let go.
+- The second click of a double-click can't press something in the window that just opened.
+- Pressing Enter twice on the checklist doesn't complain about an empty line.
+- The keyboard works again on the calendar and in Settings after typing on the checklist.
+- After double-clicking a course in the side panel, the next click on it counts.
+- An event's time picker says "Time" instead of "Starts".
+- Ctrl+N and Ctrl+Z do nothing behind the welcome tour.
+
 ## [0.7.2] - 2026-12-24
 
 Your files are safer, and reminders behave better when they're paused, snoozed or late.
@@ -321,7 +350,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.6.2...v0.7.0

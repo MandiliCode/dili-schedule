@@ -51,7 +51,8 @@ export global PlanEditor {
     callback pick-hue(int);
     callback save();
     callback delete();
-    callback cancel();
+    callback cancel();   // closes it at once
+    callback leave();    // Esc or a click outside: asks first when something changed
 
     public pure function kind-name(kind: int) -> string {
         if kind == 0 { return @tr("Outing"); }
@@ -172,11 +173,11 @@ export component PlanEditorView inherits Dialog {
         } else if EmojiPicker.open {
             EmojiPicker.open = false;
         } else {
-            PlanEditor.cancel();
+            PlanEditor.leave();
         }
     }
     save-key => { PlanEditor.save(); }
-    outside-clicked => { PlanEditor.cancel(); }
+    outside-clicked => { PlanEditor.leave(); }
     property <bool> is-open: PlanEditor.open;
     changed is-open => {
         if is-open {
@@ -187,7 +188,7 @@ export component PlanEditorView inherits Dialog {
 
     head := DialogHeader {
         title: PlanEditor.is-new ? @tr("New plan") : @tr("Edit plan");
-        close => { PlanEditor.cancel(); }
+        close => { PlanEditor.leave(); }
     }
 
     body := DialogBody {

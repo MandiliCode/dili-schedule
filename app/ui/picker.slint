@@ -121,14 +121,22 @@ component StepButton inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.step(); }
+        clicked => {
+            // Letting go after holding it isn't one more step.
+            if !root.repeating {
+                root.step();
+            }
+        }
     }
     // Hold to repeat: after a short pause, about ten steps a second.
     property <bool> repeating;
     Timer {
         interval: 400ms;
         running: ta.pressed && !root.repeating;
-        triggered => { root.repeating = true; }
+        triggered => {
+            root.repeating = true;
+            root.step();
+        }
     }
     Timer {
         interval: 90ms;
@@ -149,6 +157,8 @@ export component NumberBlock inherits VerticalLayout {
     in property <int> width-chars: 2;
     callback step(int /* +1 or -1 */);
     callback typed(int);             // a number was typed and confirmed
+    callback typing(string);         // the box's text so far
+    callback entered();              // Enter in the box (after typed)
     callback finished-typing();      // the typing box closed (give the keyboard back)
     property <bool> editing;
     property <length> wheel;   // mouse wheel amount not used yet
@@ -202,12 +212,14 @@ export component NumberBlock inherits VerticalLayout {
                 self.focus();
                 self.select-all();
             }
+            edited => { root.typing(self.text); }
             accepted => {
                 if self.text.is-float() {
                     root.typed(round(self.text.to-float()));
                 }
                 root.editing = false;
                 root.finished-typing();
+                root.entered();
             }
             changed has-focus => {
                 if !self.has-focus && root.editing {
@@ -253,6 +265,7 @@ export component TimePickerView inherits Rectangle {
     property <float> shown: TimePicker.open ? 1 : 0;
     property <bool> is-open: TimePicker.open;
     changed is-open => {
+        settled = false;
         if is-open {
             keys.focus();
         } else {
@@ -272,8 +285,32 @@ export component TimePickerView inherits Rectangle {
         return n < 10 ? App.format-number(0) + App.format-number(n) : App.format-number(n);
     }
 
+    // Done, or Add for a reminder; Enter does the same.
+    function done() {
+        if TimePicker.mode == 1 {
+            TimePicker.add-reminder(TimePicker.minutes);
+        }
+        TimePicker.open = false;
+    }
+
+    // Open for half a second. Until then a click does nothing: it's the second one of the
+    // double-click that opened it.
+    property <bool> settled;
+    Timer {
+        interval: 500ms;
+        running: root.is-open && !root.settled;
+        triggered => { root.settled = true; }
+    }
+
     // A tap outside closes it.
-    TouchArea { clicked => { TimePicker.open = false; } }
+    TouchArea {
+        enabled: root.is-open;
+        clicked => {
+            if root.settled {
+                TimePicker.open = false;
+            }
+        }
+    }
 
     card := Rectangle {
         width: lay.preferred-width;
@@ -295,7 +332,11 @@ export component TimePickerView inherits Rectangle {
 
         keys := FocusScope {
             key-pressed(event) => {
-                if event.text == Key.Escape || event.text == Key.Return {
+                if event.text == Key.Return {
+                    root.done();
+                    return accept;
+                }
+                if event.text == Key.Escape {
                     TimePicker.open = false;
                     return accept;
                 }
@@ -313,7 +354,8 @@ export component TimePickerView inherits Rectangle {
 
                 Caps {
                     text: Words.caps(TimePicker.mode == 1 ? @tr("Remind me before class")
-                        : TimePicker.row == -4 ? @tr("Time") : TimePicker.which == 0 ? @tr("Starts") : @tr("Ends"));
+                        // An event's time, or a line's in the checklist.
+                        : TimePicker.row == -2 || TimePicker.row == -4 ? @tr("Time") : TimePicker.which == 0 ? @tr("Starts") : @tr("Ends"));
                     horizontal-alignment: center;
                 }
 
@@ -363,6 +405,10 @@ export component TimePickerView inherits Rectangle {
                         text: App.format-number(root.m);
                         step(d) => { TimePicker.set(d > 0 ? (floor(root.m / 5) + 1) * 5 : max(5, (Math.mod(root.m, 5) == 0 ? root.m - 5 : floor(root.m / 5) * 5))); }
                         typed(n) => { TimePicker.set(n); }
+                        // Add is pressed while the box is still open, so it can't wait for it.
+                        // An emptied box counts as not typed in.
+                        typing(t) => { TimePicker.set(t.is-float() ? round(t.to-float()) : 30); }
+                        entered => { root.done(); }
                     }
                     Text { text: @tr("min"); color: Theme.text-2; font-size: 14px; vertical-alignment: center; }
                 }
@@ -382,15 +428,12 @@ export component TimePickerView inherits Rectangle {
                     }
                     done-ta := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => {
-                            if TimePicker.mode == 1 {
-                                TimePicker.add-reminder(TimePicker.minutes);
-                            }
-                            TimePicker.open = false;
-                        }
+                        clicked => { root.done(); }
                     }
                 }
             }
         }
+        // While it closes, and just after it opened, its buttons do nothing.
+        TouchArea { enabled: !root.is-open || !root.settled; }
     }
 }

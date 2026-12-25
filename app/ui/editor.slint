@@ -24,6 +24,7 @@ export struct MeetingDraft {
     online: bool,     // every week, in a course that isn't an online one
     link: string,     // its own link, "" to use the course's
     link-ok: bool,
+    leaving: bool,    // removed, and folding away
 }
 
 export enum EditorProblem { none, missing-code, missing-name, no-days, bad-time, end-before-start, bad-units, bad-reminders, bad-link }
@@ -107,9 +108,11 @@ export global Editor {
     callback add-meeting();
     callback step-units(int);   // the credit hours, one more or less (they can be Arabic digits)
     callback toggle-reminder(int /* minutes */);
-    callback remove-meeting(int);
+    callback drop-meeting(int);     // out of the course at once; its row starts folding away
+    callback remove-meeting(int);   // its row has folded away
     callback save();
-    callback cancel();
+    callback cancel();   // closes it at once
+    callback leave();    // Esc or a click outside: asks first when something changed
     callback delete();
 }
 
@@ -182,16 +185,29 @@ export global Confirm {
             Editor.zero-hours-ok = true;
             Editor.save();
         } else if kind == ConfirmKind.unsaved {
-            Editor.save();
+            // Whichever window asked.
+            if EventEditor.open {
+                EventEditor.save();
+            } else if PlanEditor.open {
+                PlanEditor.save();
+            } else {
+                Editor.save();
+            }
         }
     }
-    // The third choice of "Save your changes?": close the editor without saving.
+    // The third choice of "Save your changes?": close the window without saving.
     public function discard() {
         if !open {
             return;
         }
         open = false;
-        Editor.cancel();
+        if EventEditor.open {
+            EventEditor.cancel();
+        } else if PlanEditor.open {
+            PlanEditor.cancel();
+        } else {
+            Editor.cancel();
+        }
     }
 }
 
@@ -380,100 +396,100 @@ component MeetingRow inherits Rectangle {
     // ----- Sliding in and out -----
     grow := Tween { length: 220ms; }
     shrink := Tween { length: 200ms; }
-    property <bool> leaving;
     init => {
         if Editor.settled {
             grow.start();
         }
     }
-    Timer {
-        interval: 200ms;
-        running: root.leaving;
-        triggered => {
-            root.leaving = false;
-            Editor.remove-meeting(root.index);
-        }
-    }
+    // The class time is gone from the draft at once (Ctrl+S may follow right away); its row
+    // only folds away.
     function remove() {
-        if Theme.motion {
-            leaving = true;
-            shrink.start();
-        } else {
-            Editor.remove-meeting(index);
-        }
+        shrink.start();
+        Editor.drop-meeting(index);
     }
-    property <float> open-share: leaving ? 1 - shrink.eased : grow.eased;
+    Timer {
+        interval: Theme.motion ? 200ms : 1ms;
+        running: root.m.leaving;
+        triggered => { Editor.remove-meeting(root.index); }
+    }
+    property <float> open-share: !Theme.motion ? 1 : m.leaving ? 1 - shrink.eased : grow.eased;
 
-    height: Theme.motion ? lay.preferred-height * open-share : lay.preferred-height;
+    // With the gap to the next row, so that folds away too.
+    height: (lay.preferred-height + 8px) * open-share;
     opacity: open-share;
-    clip: true;
-    border-radius: 11px;
-    border-width: 1px + ring * 1px;
-    border-color: Theme.accent.mix(Theme.line-strong, ring);
-    background: Theme.accent-fill.with-alpha(ring);
 
-    lay := VerticalLayout {
-        height: self.preferred-height;
+    Rectangle {
         y: 0;
-        padding: 10px;
-        spacing: 8px;
+        height: lay.preferred-height * root.open-share;
+        clip: true;
+        border-radius: 11px;
+        border-width: 1px + root.ring * 1px;
+        border-color: Theme.accent.mix(Theme.line-strong, root.ring);
+        background: Theme.accent-fill.with-alpha(root.ring);
 
-        HorizontalLayout {
-            spacing: 4px;
-            if Theme.rtl: RemoveButton { enabled: root.removable && !root.leaving; clicked => { root.remove(); } }
-            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-            for d in App.week-display: DayToggle {
-                text: Days.short(d);
-                on: root.m.days[d];
-                toggled(on) => { Editor.set-day(root.index, d, on); }
-            }
-            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
-            if !Theme.rtl: RemoveButton { enabled: root.removable && !root.leaving; clicked => { root.remove(); } }
-        }
-
-        // Start → end, centered and wide; tap a time to pick it.
-        HorizontalLayout {
+        lay := VerticalLayout {
+            height: self.preferred-height;
+            y: 0;
+            padding: 10px;
             spacing: 8px;
-            TimeChip {
-                meeting-row: root.index;
-                which: Theme.rtl ? 1 : 0;
-                text: Theme.rtl ? root.m.end : root.m.start;
-                minutes: Theme.rtl ? root.m.end-min : root.m.start-min;
-                invalid: Theme.rtl ? (!root.m.end-ok || !root.m.order-ok) : (!root.m.start-ok || !root.m.order-ok);
-                next-day: Theme.rtl && root.m.next-day;
+
+            HorizontalLayout {
+                spacing: 4px;
+                if Theme.rtl: RemoveButton { enabled: root.removable && !root.m.leaving; clicked => { root.remove(); } }
+                if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                for d in App.week-display: DayToggle {
+                    text: Days.short(d);
+                    on: root.m.days[d];
+                    toggled(on) => { Editor.set-day(root.index, d, on); }
+                }
+                if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: RemoveButton { enabled: root.removable && !root.m.leaving; clicked => { root.remove(); } }
             }
-            Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; font-size: 15px; vertical-alignment: center; }
-            TimeChip {
-                meeting-row: root.index;
-                which: Theme.rtl ? 0 : 1;
-                text: Theme.rtl ? root.m.start : root.m.end;
-                minutes: Theme.rtl ? root.m.start-min : root.m.end-min;
-                invalid: Theme.rtl ? (!root.m.start-ok || !root.m.order-ok) : (!root.m.end-ok || !root.m.order-ok);
-                next-day: !Theme.rtl && root.m.next-day;
+
+            // Start → end, centered and wide; tap a time to pick it.
+            HorizontalLayout {
+                spacing: 8px;
+                TimeChip {
+                    meeting-row: root.index;
+                    which: Theme.rtl ? 1 : 0;
+                    text: Theme.rtl ? root.m.end : root.m.start;
+                    minutes: Theme.rtl ? root.m.end-min : root.m.start-min;
+                    invalid: Theme.rtl ? (!root.m.end-ok || !root.m.order-ok) : (!root.m.start-ok || !root.m.order-ok);
+                    next-day: Theme.rtl && root.m.next-day;
+                }
+                Text { text: Theme.rtl ? "←" : "→"; color: Theme.faint; font-size: 15px; vertical-alignment: center; }
+                TimeChip {
+                    meeting-row: root.index;
+                    which: Theme.rtl ? 0 : 1;
+                    text: Theme.rtl ? root.m.start : root.m.end;
+                    minutes: Theme.rtl ? root.m.start-min : root.m.end-min;
+                    invalid: Theme.rtl ? (!root.m.start-ok || !root.m.order-ok) : (!root.m.end-ok || !root.m.order-ok);
+                    next-day: !Theme.rtl && root.m.next-day;
+                }
             }
-        }
-        TextField {
-            text: root.m.room;
-            placeholder: @tr("Room (optional)");
-            edited(t) => { Editor.set-room(root.index, t); }
-            accepted => { Editor.save(); }
-        }
-        // In a course that isn't an online one, this class time can be.
-        if !Editor.online: HorizontalLayout {
-            spacing: 9px;
-            padding-left: 2px;
-            padding-right: 2px;
-            if Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
-            Label { text: @tr("Online every week"); color: Theme.text-2; font-size: 12.5px; font-weight: 500; horizontal-stretch: 1; }
-            if !Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
-        }
-        if Editor.own-links && (Editor.online || root.m.online): TextField {
-            text: root.m.link;
-            align: left;
-            invalid: !root.m.link-ok;
-            placeholder: @tr("This class's own link (optional)");
-            edited(t) => { Editor.set-row-link(root.index, t); }
-            accepted => { Editor.save(); }
+            TextField {
+                text: root.m.room;
+                placeholder: @tr("Room (optional)");
+                edited(t) => { Editor.set-room(root.index, t); }
+                accepted => { Editor.save(); }
+            }
+            // In a course that isn't an online one, this class time can be.
+            if !Editor.online: HorizontalLayout {
+                spacing: 9px;
+                padding-left: 2px;
+                padding-right: 2px;
+                if Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
+                Label { text: @tr("Online every week"); color: Theme.text-2; font-size: 12.5px; font-weight: 500; horizontal-stretch: 1; }
+                if !Theme.rtl: Toggle { checked: root.m.online; toggled(on) => { Editor.set-row-online(root.index, on); } }
+            }
+            if Editor.own-links && (Editor.online || root.m.online): TextField {
+                text: root.m.link;
+                align: left;
+                invalid: !root.m.link-ok;
+                placeholder: @tr("This class's own link (optional)");
+                edited(t) => { Editor.set-row-link(root.index, t); }
+                accepted => { Editor.save(); }
+            }
         }
     }
 }
@@ -677,18 +693,11 @@ export component CourseEditor inherits Dialog {
         } else if EmojiPicker.open {
             EmojiPicker.open = false;
         } else {
-            Editor.cancel();
+            Editor.leave();
         }
     }
     save-key => { Editor.save(); }
-    // A click outside closes the editor when nothing changed; otherwise it asks first.
-    outside-clicked => {
-        if Editor.dirty {
-            Confirm.ask(ConfirmKind.unsaved, Editor.code-legacy ? Editor.code : Editor.code-letters + " " + Editor.code-digits, -1);
-        } else {
-            Editor.cancel();
-        }
-    }
+    outside-clicked => { Editor.leave(); }
 
     property <bool> problem-shown: Editor.show-problem && Editor.problem != EditorProblem.none;
 
@@ -707,7 +716,7 @@ export component CourseEditor inherits Dialog {
 
     DialogHeader {
         title: Editor.is-new ? @tr("New course") : @tr("Edit course");
-        close => { Editor.cancel(); }
+        close => { Editor.leave(); }
     }
 
     body := DialogBody {
@@ -824,7 +833,6 @@ export component CourseEditor inherits Dialog {
         Field {
             label: @tr("Class times");
             VerticalLayout {
-                spacing: 8px;
                 for m[i] in Editor.meetings: MeetingRow {
                     index: i;
                     m: m;
@@ -898,13 +906,12 @@ export component CourseEditor inherits Dialog {
                         Editor.field-changed();
                     }
                 }
-                if Editor.reminder-mode == 1: HorizontalLayout {
+                // On as many lines as they need.
+                if Editor.reminder-mode == 1: FlexboxLayout {
                     spacing: 6px;
-                    alignment: Theme.rtl ? end : start;
-                    if Theme.rtl: OtherReminderChip { }
-                    // Already in reading order (reversed for Arabic by Rust).
+                    flex-direction: Theme.rtl ? row-reverse : row;
                     for lead in Editor.reminder-chips: ReminderChip { lead: lead; }
-                    if !Theme.rtl: OtherReminderChip { }
+                    OtherReminderChip { }
                 }
             }
         }
@@ -1344,7 +1351,12 @@ export component ConfirmDialogView inherits Dialog {
     no-tab: true;
     dialog-width: 440px;
     dismissed => { Confirm.open = false; }
-    save-key => { Confirm.yes(); }
+    // Ctrl+S saves; it never says yes to "Delete CS 201?".
+    save-key => {
+        if Confirm.kind == ConfirmKind.unsaved {
+            Confirm.yes();
+        }
+    }
     callback closed();
     property <bool> is-open: Confirm.open;
     changed is-open => {
@@ -1525,7 +1537,7 @@ export component Toast inherits Rectangle {
     }
     bump := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 4; precision: 0.002; }
     // The time left, 1 → 0: the border drains with it. It waits while the mouse is over the
-    // message. Counted in frames, so it runs only while the message shows.
+    // message, and while a window covers it. Counted in frames, so it runs only while the message shows.
     property <duration> life: 6s;
     property <float> left: 1;
     property <duration> last;
@@ -1537,7 +1549,7 @@ export component Toast inherits Rectangle {
         // A long gap means the window wasn't drawing (hidden): that doesn't count.
         let passed = clamp((frame - last) / 1ms, 0, 100) * 1ms;
         last = frame;
-        if hovered || left <= 0 {
+        if hovered || App.covered || left <= 0 {
             return;
         }
         left = max(0, left - passed / life);
@@ -1608,6 +1620,16 @@ export component Toast inherits Rectangle {
         : kind == ToastKind.in-person
         ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
         : kind == ToastKind.file-loaded ? @tr("I saw your changes in schedule.toml and loaded them.")
+        : kind == ToastKind.reloaded
+        ? [@tr("Reloaded. {n} course." | "Reloaded. {n} courses." % App.course-count), @tr("Fresh from the file: {n} course" | "Fresh from the file: {n} courses" % App.course-count)][Math.mod(v, 2)]
+        : kind == ToastKind.undone-back
+        ? [@tr("Brought back {}", s), @tr("{} is back, like it never left", s), @tr("Phew. {} is back.", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone-gone
+        ? [@tr("Took {} off again", s), @tr("Okay, no {} then", s), @tr("Never mind {}. It's gone again.", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone-changed
+        ? [@tr("{} is back to how it was", s), @tr("Took back the change to {}", s), @tr("{}, just like before", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone
+        ? [@tr("Undone."), @tr("Undone. Where were we?"), @tr("One step back.")][Math.mod(v, 3)]
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash && App.toast-subject-2 == s

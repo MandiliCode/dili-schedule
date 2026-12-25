@@ -905,6 +905,50 @@ msgstr "{} tatap muka minggu ini. Pakai sepatu!"
 msgid "I saw your changes in schedule.toml and loaded them."
 msgstr "Perubahanmu di schedule.toml sudah kumuat."
 
+msgid "Reloaded. {n} course."
+msgid_plural "Reloaded. {n} courses."
+msgstr[0] "Dimuat ulang. {n} mata kuliah."
+
+msgid "Fresh from the file: {n} course"
+msgid_plural "Fresh from the file: {n} courses"
+msgstr[0] "Segar dari file: {n} mata kuliah"
+
+msgid "Brought back {}"
+msgstr "{} sudah dikembalikan"
+
+msgid "{} is back, like it never left"
+msgstr "{} balik lagi, kayak nggak pernah pergi"
+
+msgid "Phew. {} is back."
+msgstr "Fiuh. {} balik lagi."
+
+msgid "Took {} off again"
+msgstr "{} dicabut lagi"
+
+msgid "Okay, no {} then"
+msgstr "Oke, {} nggak jadi"
+
+msgid "Never mind {}. It's gone again."
+msgstr "Lupakan {}. Sudah hilang lagi."
+
+msgid "{} is back to how it was"
+msgstr "{} kembali seperti semula"
+
+msgid "Took back the change to {}"
+msgstr "Perubahan pada {} dibatalkan"
+
+msgid "{}, just like before"
+msgstr "{}, persis seperti tadi"
+
+msgid "Undone."
+msgstr "Dibatalkan."
+
+msgid "Undone. Where were we?"
+msgstr "Dibatalkan. Tadi sampai mana?"
+
+msgid "One step back."
+msgstr "Mundur satu langkah."
+
 msgid "{} is back on"
 msgstr "{} jadi lagi"
 
