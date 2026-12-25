@@ -1,0 +1,478 @@
+// Attendance ("Can I skip?"): Unconfirmed catch-up queue in the side panel,
+// and per-course budget cards with expandable session history on the main page.
+
+import { Theme } from "theme.slint";
+import { App, Days, Words, UnconfirmedView, AttendanceCourseView, SessionView } from "state.slint";
+import { Emoji } from "emoji.slint";
+import { Icon, Icons, Caps, Mono, Label, Button } from "widgets.slint";
+import { ScrollHint } from "dialog.slint";
+
+// A compact pill button used for attendance statuses (Attended / Late / Absent / Excused / Cancelled).
+component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> primary;
+    in property <int> tone; // 0 neutral, 1 ok (green), 2 warn (amber), 3 danger (red)
+    callback clicked;
+
+    height: 27px;
+    width: lbl.preferred-width + 16px;
+    border-radius: 7px;
+    background: active
+        ? (tone == 1 ? Theme.fill(7) : tone == 2 ? Theme.warn-fill : tone == 3 ? Theme.fill(8) : Theme.accent)
+        : primary ? Theme.accent
+        : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : Theme.surface-2;
+    border-width: active || primary ? 0px : 1px;
+    border-color: Theme.line-strong;
+    animate background { duration: Theme.fast; }
+    accessible-role: button;
+    accessible-label: text;
+    accessible-checked: active;
+    accessible-action-default => { root.clicked(); }
+
+    lbl := Text {
+        text: root.text;
+        color: active
+            ? (tone == 1 ? Theme.ink(7) : tone == 2 ? Theme.warn-ink : tone == 3 ? Theme.ink(8) : Theme.on-accent)
+            : primary ? Theme.on-accent : Theme.text;
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// One ended class waiting to be answered ("Were you there?").
+component UnconfirmedCard inherits Rectangle {
+    in property <UnconfirmedView> item;
+    property <string> when: Words.join(Words.day-name(item.offset, item.weekday, item.date), item.time);
+    border-radius: 11px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    min-height: lay.preferred-height;
+
+    lay := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 7px;
+            if Theme.rtl: Text { text: root.when; color: Theme.text-2; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+            if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if Theme.rtl: Mono { text: root.item.code; font-size: 12px; font-weight: 600; }
+            if Theme.rtl && root.item.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.item.emoji]; width: 14px; height: 14px; } }
+            VerticalLayout { alignment: center; Rectangle { width: 9px; height: 9px; border-radius: 3px; background: Theme.dot(root.item.color); } }
+            if !Theme.rtl && root.item.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.item.emoji]; width: 14px; height: 14px; } }
+            if !Theme.rtl: Mono { text: root.item.code; font-size: 12px; font-weight: 600; }
+            if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+            if !Theme.rtl: Text { text: root.when; color: Theme.text-2; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+        }
+
+        VerticalLayout {
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl: StatusPill { text: @tr("Cancelled"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 4); } }
+                if Theme.rtl: StatusPill { text: @tr("Absent"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 2); } }
+                StatusPill { text: @tr("Attended"); primary: true; clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 0); } }
+                if !Theme.rtl: StatusPill { text: @tr("Absent"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 2); } }
+                if !Theme.rtl: StatusPill { text: @tr("Cancelled"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 4); } }
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl: StatusPill { text: @tr("Excused"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 3); } }
+                StatusPill { text: @tr("Late"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 1); } }
+                if !Theme.rtl: StatusPill { text: @tr("Excused"); clicked => { App.mark-attendance(root.item.code, root.item.date-iso, root.item.start, 3); } }
+            }
+        }
+    }
+}
+
+component StatTile inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <color> value-color: Theme.text;
+    border-radius: 10px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    height: 54px;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        Text { text: root.value; color: root.value-color; font-family: Theme.mono; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: root.label; color: Theme.text-2; font-size: 11px; horizontal-alignment: center; overflow: elide; }
+    }
+}
+
+// Left/right side panel when Attendance is open: Unconfirmed queue + semester totals.
+export component AttendanceSide inherits VerticalLayout {
+    spacing: 12px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        if Theme.rtl && App.unconfirmed.length > 1: Rectangle {
+            width: mark-all-rtl.preferred-width;
+            height: mark-all-rtl.preferred-height;
+            mark-all-rtl := Text { text: @tr("Mark all attended"); color: ta-rtl.has-hover ? Theme.text : Theme.text-2; font-size: 12px; font-weight: 600; }
+            ta-rtl := TouchArea { mouse-cursor: pointer; clicked => { App.mark-all-attended(); } }
+        }
+        if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        Caps {
+            text: App.unconfirmed.length > 0
+                ? Words.caps(@tr("Unconfirmed · {}", App.format-number(App.unconfirmed.length)))
+                : Words.caps(@tr("Unconfirmed"));
+            font-size: Theme.rtl ? 12px : 10.5px;
+            vertical-alignment: center;
+        }
+        if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        if !Theme.rtl && App.unconfirmed.length > 1: Rectangle {
+            width: mark-all-ltr.preferred-width;
+            height: mark-all-ltr.preferred-height;
+            mark-all-ltr := Text { text: @tr("Mark all attended"); color: ta-ltr.has-hover ? Theme.text : Theme.text-2; font-size: 12px; font-weight: 600; }
+            ta-ltr := TouchArea { mouse-cursor: pointer; clicked => { App.mark-all-attended(); } }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: 120px;
+        if App.unconfirmed.length > 0: unc-flick := Flickable {
+            content-height: unc-list.preferred-height;
+            interactive: unc-list.preferred-height > self.height;
+            unc-list := VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                for item in App.unconfirmed: UnconfirmedCard { item: item; }
+            }
+            ScrollHint {
+                x: 0;
+                y: unc-flick.height - self.height - unc-flick.content-y;
+                width: unc-flick.width;
+                fade-color: Theme.sidebar;
+                shown: unc-flick.interactive && -unc-flick.content-y < unc-list.preferred-height - unc-flick.height - 6px;
+            }
+        }
+        if App.unconfirmed.length == 0: Rectangle {
+            border-radius: 12px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.card-edge;
+            height: empty-unc.preferred-height;
+            y: 0;
+            empty-unc := VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                HorizontalLayout {
+                    alignment: Theme.rtl ? end : start;
+                    spacing: 7px;
+                    if Theme.rtl: Text { text: @tr("All caught up"); color: Theme.text; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Icon { commands: Icons.attendance; color: Theme.text-2; width: 16px; height: 16px; } }
+                    if !Theme.rtl: Text { text: @tr("All caught up"); color: Theme.text; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                }
+                Label {
+                    text: @tr("Nothing unconfirmed. Classes you finish show up here if you miss the prompt.");
+                    color: Theme.text-2;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    Caps { text: Words.caps(@tr("This semester")); font-size: Theme.rtl ? 12px : 10.5px; horizontal-alignment: Theme.rtl ? right : left; }
+    HorizontalLayout {
+        spacing: 7px;
+        if Theme.rtl: StatTile { horizontal-stretch: 1; value: App.format-number(App.attendance-total-excused); label: @tr("Excused"); }
+        if Theme.rtl: StatTile { horizontal-stretch: 1; value: App.format-number(App.attendance-total-absent); label: @tr("Absent"); value-color: App.attendance-total-absent > 0 ? Theme.danger : Theme.text; }
+        StatTile { horizontal-stretch: 1; value: App.format-number(App.attendance-total-attended); label: @tr("Attended"); }
+        if !Theme.rtl: StatTile { horizontal-stretch: 1; value: App.format-number(App.attendance-total-absent); label: @tr("Absent"); value-color: App.attendance-total-absent > 0 ? Theme.danger : Theme.text; }
+        if !Theme.rtl: StatTile { horizontal-stretch: 1; value: App.format-number(App.attendance-total-excused); label: @tr("Excused"); }
+    }
+}
+
+component MiniStepper inherits Rectangle {
+    in property <int> value;
+    callback step(int);
+    height: 28px;
+    width: lay.preferred-width;
+    border-radius: 8px;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.line-strong;
+
+    lay := HorizontalLayout {
+        padding: 3px;
+        spacing: 6px;
+        Rectangle {
+            width: 22px; height: 22px; border-radius: 5px;
+            background: minus-ta.has-hover && root.value > 0 ? Theme.hover : Theme.surface;
+            opacity: root.value > 0 ? 1 : 0.4;
+            Text { text: "−"; color: Theme.text; font-size: 13px; font-weight: 700; }
+            minus-ta := TouchArea { mouse-cursor: root.value > 0 ? pointer : default; clicked => { if root.value > 0 { root.step(-1); } } }
+        }
+        Mono { text: App.format-number(root.value); font-size: 12.5px; font-weight: 600; min-width: 18px; horizontal-alignment: center; }
+        Rectangle {
+            width: 22px; height: 22px; border-radius: 5px;
+            background: plus-ta.has-hover ? Theme.hover : Theme.surface;
+            Text { text: "+"; color: Theme.text; font-size: 13px; font-weight: 700; }
+            plus-ta := TouchArea { mouse-cursor: pointer; clicked => { root.step(1); } }
+        }
+    }
+}
+
+component SessionRow inherits VerticalLayout {
+    in property <string> code;
+    in property <SessionView> s;
+    property <string> when: Words.join(Words.day-name(s.offset, s.weekday, s.date), s.time);
+    spacing: 5px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        if Theme.rtl: HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            alignment: end;
+            StatusPill { text: @tr("Cancelled"); active: root.s.status == 4; tone: 0; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 4); } }
+            StatusPill { text: @tr("Excused"); active: root.s.status == 3; tone: 0; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 3); } }
+            StatusPill { text: @tr("Absent"); active: root.s.status == 2; tone: 3; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 2); } }
+            StatusPill { text: @tr("Late"); active: root.s.status == 1; tone: 2; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 1); } }
+            StatusPill { text: @tr("Attended"); active: root.s.status == 0; tone: 1; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 0); } }
+        }
+        Mono {
+            text: root.when;
+            font-size: 12px;
+            color: Theme.text-2;
+            vertical-alignment: center;
+            width: 175px;
+            overflow: elide;
+            horizontal-alignment: Theme.rtl ? right : left;
+        }
+        if !Theme.rtl: HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            alignment: start;
+            StatusPill { text: @tr("Attended"); active: root.s.status == 0; tone: 1; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 0); } }
+            StatusPill { text: @tr("Late"); active: root.s.status == 1; tone: 2; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 1); } }
+            StatusPill { text: @tr("Absent"); active: root.s.status == 2; tone: 3; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 2); } }
+            StatusPill { text: @tr("Excused"); active: root.s.status == 3; tone: 0; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 3); } }
+            StatusPill { text: @tr("Cancelled"); active: root.s.status == 4; tone: 0; clicked => { App.mark-attendance(root.code, root.s.date-iso, root.s.start, 4); } }
+        }
+    }
+}
+
+component AttendanceCourseCard inherits Rectangle {
+    in property <AttendanceCourseView> c;
+    in property <bool> expanded;
+    callback toggle();
+    property <string> badge-text: !c.tracked ? @tr("Off") : Words.attendance-left-badge(c.remaining);
+    property <string> usage-text: !c.tracked
+        ? @tr("Tracking is off for this course")
+        : c.limit-kind == 1
+            ? @tr("{} / {} absences ({}% of {})", App.format-number(c.effective-absences), App.format-number(c.max-absences), App.format-number(c.limit-value), App.format-number(c.total-sessions))
+            : @tr("{} / {} absences (limit: {})", App.format-number(c.effective-absences), App.format-number(c.max-absences), App.format-number(c.max-absences));
+    property <string> extras-text: Words.join(
+        c.lates > 0 ? @tr("{} late" | "{} lates" % c.lates, App.format-number(c.lates)) : "",
+        c.excused > 0 ? @tr("{} excused", App.format-number(c.excused)) : ""
+    );
+
+    border-radius: 13px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    opacity: c.hidden ? 0.65 : 1;
+    min-height: lay.preferred-height;
+    clip: true;
+
+    lay := VerticalLayout {
+        spacing: 0px;
+
+        // Clicking anywhere on the summary (header, progress bar, or breakdown) expands or collapses the card.
+        Rectangle {
+            height: summary.preferred-height;
+            background: summary-ta.has-hover ? Theme.surface.mix(Theme.hover, 0.5) : transparent;
+            animate background { duration: Theme.fast; }
+            summary-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle(); }
+            }
+            summary := VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 14px;
+                padding-bottom: root.expanded ? 10px : 14px;
+                spacing: 9px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.expanded ? Icons.chevron-up : Icons.chevron-down; color: Theme.muted; width: 14px; height: 14px; } }
+                    if Theme.rtl: Rectangle {
+                        height: 24px;
+                        width: b-rtl.preferred-width + 16px;
+                        border-radius: 7px;
+                        background: !root.c.tracked ? transparent : root.c.tier == 2 ? Theme.fill(8) : root.c.tier == 1 ? Theme.warn-fill : Theme.surface-2;
+                        b-rtl := Text {
+                            text: root.badge-text;
+                            color: !root.c.tracked ? Theme.muted : root.c.tier == 2 ? Theme.ink(8) : root.c.tier == 1 ? Theme.warn-ink : Theme.text;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+                    if Theme.rtl: Text { text: root.c.name; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+                    if Theme.rtl: Mono { text: root.c.code; font-size: 12.5px; font-weight: 600; color: Theme.text-2; vertical-alignment: center; }
+                    if Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 16px; height: 16px; } }
+                    VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 3px; background: Theme.dot(root.c.color); } }
+                    if !Theme.rtl && root.c.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.c.emoji]; width: 16px; height: 16px; } }
+                    if !Theme.rtl: Mono { text: root.c.code; font-size: 12.5px; font-weight: 600; color: Theme.text-2; vertical-alignment: center; }
+                    if !Theme.rtl: Text { text: root.c.name; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                    if !Theme.rtl: Rectangle {
+                        height: 24px;
+                        width: b-ltr.preferred-width + 16px;
+                        border-radius: 7px;
+                        background: !root.c.tracked ? transparent : root.c.tier == 2 ? Theme.fill(8) : root.c.tier == 1 ? Theme.warn-fill : Theme.surface-2;
+                        b-ltr := Text {
+                            text: root.badge-text;
+                            color: !root.c.tracked ? Theme.muted : root.c.tier == 2 ? Theme.ink(8) : root.c.tier == 1 ? Theme.warn-ink : Theme.text;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+                    if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.expanded ? Icons.chevron-up : Icons.chevron-down; color: Theme.muted; width: 14px; height: 14px; } }
+                }
+
+                // Budget bar
+                if root.c.tracked: Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.progress-track;
+                    clip: true;
+                    Rectangle {
+                        x: Theme.rtl ? parent.width - self.width : 0px;
+                        width: parent.width * root.c.fill;
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: root.c.tier == 2 ? Theme.danger : root.c.tier == 1 ? Theme.warn-ink : Theme.accent;
+                        animate width { duration: Theme.move; easing: ease-out; }
+                    }
+                }
+
+                // Breakdown row
+                HorizontalLayout {
+                    spacing: 8px;
+                    if Theme.rtl && root.extras-text != "": Text { text: root.extras-text; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                    if Theme.rtl: Text { text: root.usage-text; color: Theme.text-2; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; }
+                    if !Theme.rtl: Text { text: root.usage-text; color: Theme.text-2; font-size: 12px; horizontal-stretch: 1; overflow: elide; }
+                    if !Theme.rtl && root.extras-text != "": Text { text: root.extras-text; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Expandable history + mid-semester "Already missed" stepper + quick Edit Course link.
+        if root.expanded: VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-bottom: 14px;
+            spacing: 10px;
+            Rectangle { height: 1px; background: Theme.line; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                if Theme.rtl: MiniStepper { value: root.c.already-missed; step(d) => { App.step-already-missed(root.c.course, d); } }
+                Label { text: @tr("Already missed before tracking"); color: Theme.text-2; font-size: 12.5px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                if !Theme.rtl: MiniStepper { value: root.c.already-missed; step(d) => { App.step-already-missed(root.c.course, d); } }
+            }
+
+            if root.c.sessions.length == 0: Label {
+                text: @tr("No finished classes recorded yet.");
+                color: Theme.muted;
+                font-size: 12px;
+            }
+            for s in root.c.sessions: SessionRow { code: root.c.code; s: s; }
+
+            HorizontalLayout {
+                alignment: Theme.rtl ? start : end;
+                Button {
+                    height: 30px;
+                    font-size: 12px;
+                    text: @tr("Edit course limit");
+                    clicked => { App.edit-course(root.c.course); }
+                }
+            }
+        }
+    }
+}
+
+export component AttendancePage inherits VerticalLayout {
+    spacing: 12px;
+    // Keep the expanded course open across attendance refreshes (marking a past day or stepping already-missed).
+    in-out property <int> expanded-course: -1;
+    property <string> rule-summary: Words.join(
+        App.attendance-default-mode == 0
+            ? @tr("Default: {}%", App.format-number(App.attendance-default-percent))
+            : App.attendance-default-mode == 1
+                ? @tr("Default: {} max", App.format-number(App.attendance-default-count))
+                : @tr("Default: Off"),
+        App.attendance-lates-per-absence > 0
+            ? @tr("{} lates = 1 absence", App.format-number(App.attendance-lates-per-absence))
+            : @tr("Lates noted only")
+    );
+
+    HorizontalLayout {
+        height: 58px;
+        spacing: 10px;
+        if Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.rule-summary; color: Theme.text-2; font-size: 12.5px; } }
+        if Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: end;
+            Text { text: Days.long(App.today-weekday) + (Theme.rtl ? "، " : ", ") + App.today-date; color: Theme.muted; font-size: 13px; font-weight: 500; horizontal-alignment: Theme.rtl ? right : left; }
+            Text {
+                text: @tr("Attendance");
+                color: Theme.text;
+                font-size: Theme.rtl ? 32px : 34px;
+                font-weight: Theme.rtl ? 600 : 800;
+                letter-spacing: Theme.rtl ? 0px : -0.8px;
+                horizontal-alignment: Theme.rtl ? right : left;
+            }
+        }
+        if !Theme.rtl: Rectangle { horizontal-stretch: 1; }
+        if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.rule-summary; color: Theme.text-2; font-size: 12.5px; } }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: 200px;
+        if App.attendance-courses.length > 0: att-flick := Flickable {
+            content-height: att-list.preferred-height;
+            interactive: att-list.preferred-height > self.height;
+            att-list := VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                for c in App.attendance-courses: AttendanceCourseCard {
+                    c: c;
+                    expanded: root.expanded-course == c.course;
+                    toggle => { root.expanded-course = root.expanded-course == c.course ? -1 : c.course; }
+                }
+            }
+            ScrollHint {
+                x: 0;
+                y: att-flick.height - self.height - att-flick.content-y;
+                width: att-flick.width;
+                fade-color: Theme.bg;
+                shown: att-flick.interactive && -att-flick.content-y < att-list.preferred-height - att-flick.height - 6px;
+            }
+        }
+        if App.attendance-courses.length == 0: VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            Text { text: @tr("No courses yet"); color: Theme.text; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: @tr("Add your courses and Attendance will track how many skips you have left."); color: Theme.text-2; font-size: 13px; horizontal-alignment: center; }
+        }
+    }
+}

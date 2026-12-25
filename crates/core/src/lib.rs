@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod attendance;
 mod code;
 mod edit;
 mod event;
@@ -16,6 +17,10 @@ mod schedule;
 mod time;
 mod todo;
 
+pub use attendance::{
+    AttendanceConfig, AttendanceLimit, AttendanceRecord, AttendanceStatus, ClassSession, CourseAttendance, session_end,
+    session_start,
+};
 pub use code::{CodeParts, MAX_CODE_DIGITS, MAX_CODE_LETTERS};
 pub use edit::{ClassMove, CourseProblem};
 pub use event::{DueEvent, Event, EventKind, EventLead, due_events, upgrade_sent, waits_for_morning};

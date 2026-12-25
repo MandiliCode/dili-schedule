@@ -5,7 +5,7 @@ import { Theme, ThemeChoice } from "theme.slint";
 import { App, SemesterView } from "state.slint";
 import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
 import { Dev, DevPanel, VersionTap } from "devtools.slint";
-import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Chip, Spring, Slider } from "widgets.slint";
+import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Mono, Chip, Spring, Slider } from "widgets.slint";
 
 component Line inherits Rectangle {
     height: 1px;
@@ -152,7 +152,7 @@ component SemesterRow inherits Rectangle {
         spacing: 8px;
         if !Theme.rtl: Radio { on: root.active; }
         if Theme.rtl: Text {
-            text: root.semester.dates != "" ? root.semester.dates : @tr("{n} course" | "{n} courses" % root.semester.courses);
+            text: root.semester.dates != "" ? root.semester.dates : @tr("{} course" | "{} courses" % root.semester.courses, App.format-number(root.semester.courses));
             color: Theme.muted;
             font-size: 12px;
             vertical-alignment: center;
@@ -179,7 +179,7 @@ component SemesterRow inherits Rectangle {
             }
         }
         if !Theme.rtl: Text {
-            text: root.semester.dates != "" ? root.semester.dates : @tr("{n} course" | "{n} courses" % root.semester.courses);
+            text: root.semester.dates != "" ? root.semester.dates : @tr("{} course" | "{} courses" % root.semester.courses, App.format-number(root.semester.courses));
             color: Theme.muted;
             font-size: 12px;
             vertical-alignment: center;
@@ -387,7 +387,7 @@ export component SettingsSheet inherits Rectangle {
                                 spacing: 6px;
                                 alignment: Theme.rtl ? end : start;
                                 for lead in App.reminder-leads: Chip {
-                                    text: @tr("{} min", lead.label);
+                                    text: @tr("{} min" | "{} min" % lead.minutes, lead.label);
                                     on: lead.on;
                                     mono: true;
                                     clicked => { App.toggle-reminder-lead(lead.minutes); }
@@ -441,7 +441,11 @@ export component SettingsSheet inherits Rectangle {
 
                             Caption { text: @tr("Snooze for"); }
                             Segmented {
-                                options: [@tr("{} min", 5), @tr("{} min", 10), @tr("{} min", 15)];
+                                options: [
+                                    @tr("{} min" | "{} min" % 5, App.format-number(5)),
+                                    @tr("{} min" | "{} min" % 10, App.format-number(10)),
+                                    @tr("{} min" | "{} min" % 15, App.format-number(15))
+                                ];
                                 selected: App.snooze-minutes == 15 ? 2 : App.snooze-minutes == 10 ? 1 : 0;
                                 picked(i) => { App.set-snooze(i == 2 ? 15 : i == 1 ? 10 : 5); }
                             }
@@ -512,6 +516,85 @@ export component SettingsSheet inherits Rectangle {
 
                     Group {
                         index: 3;
+                        name: @tr("Attendance");
+                        now: root.dot(
+                            App.attendance-default-mode == 0
+                                ? @tr("{}% limit", App.format-number(App.attendance-default-percent))
+                                : App.attendance-default-mode == 1
+                                    ? @tr("{} absences", App.format-number(App.attendance-default-count))
+                                    : @tr("Off"),
+                            App.attendance-lates-per-absence > 0
+                                ? @tr("{} lates = 1", App.format-number(App.attendance-lates-per-absence))
+                                : @tr("Lates noted")
+                        );
+                        icon: Icons.attendance;
+                        Caption { text: @tr("Default limit for courses (override any course in its editor)"); }
+                        Segmented {
+                            options: [@tr("Percent"), @tr("Count"), @tr("Off")];
+                            selected: App.attendance-default-mode;
+                            picked(i) => {
+                                App.set-attendance-default(i, i == 0 ? App.attendance-default-percent : i == 1 ? App.attendance-default-count : 0);
+                            }
+                        }
+                        if App.attendance-default-mode == 0: HorizontalLayout {
+                            spacing: 10px;
+                            if Theme.rtl: HorizontalLayout {
+                                spacing: 6px;
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
+                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
+                            }
+                            Label { text: @tr("Max absence percentage"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
+                            if !Theme.rtl: HorizontalLayout {
+                                spacing: 6px;
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
+                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
+                            }
+                        }
+                        if App.attendance-default-mode == 1: HorizontalLayout {
+                            spacing: 10px;
+                            if Theme.rtl: HorizontalLayout {
+                                spacing: 6px;
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
+                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
+                            }
+                            Label { text: @tr("Max allowed absences"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
+                            if !Theme.rtl: HorizontalLayout {
+                                spacing: 6px;
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
+                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
+                            }
+                        }
+                        Line { }
+                        Caption { text: @tr("How many lates equal 1 absence"); }
+                        Segmented {
+                            options: [
+                                @tr("Off"),
+                                App.format-number(2),
+                                App.format-number(3),
+                                App.format-number(4),
+                                App.format-number(5)
+                            ];
+                            selected: App.attendance-lates-per-absence == 0 ? 0
+                                : App.attendance-lates-per-absence == 2 ? 1
+                                : App.attendance-lates-per-absence == 3 ? 2
+                                : App.attendance-lates-per-absence == 4 ? 3 : 4;
+                            picked(i) => { App.set-attendance-lates(i == 0 ? 0 : i + 1); }
+                        }
+                        Line { }
+                        ToggleRow {
+                            text: @tr("Ask \"Were you there?\" after class");
+                            checked: App.attendance-ask-after-class;
+                            toggled(on) => { App.set-attendance-ask(on); }
+                        }
+                        Caption { text: @tr("A quiet notification right when a class ends. Ignore it and the class simply waits in Unconfirmed."); }
+                    }
+
+                    Group {
+                        index: 4;
                         name: @tr("Semesters");
                         now: App.semesters.length == 0 ? "" : root.dot(App.semesters[App.active-semester].name, App.semesters[App.active-semester].dates);
                         icon: Icons.folder;
@@ -561,7 +644,7 @@ export component SettingsSheet inherits Rectangle {
                     }
 
                     Group {
-                        index: 4;
+                        index: 5;
                         name: @tr("App and files");
                         now: !App.on-windows ? @tr("Schedule file") : App.start-with-windows ? @tr("Starts with Windows") : @tr("Starts when you open it");
                         icon: Icons.window;
@@ -619,7 +702,7 @@ export component SettingsSheet inherits Rectangle {
                     }
 
                     Group {
-                        index: 5;
+                        index: 6;
                         name: @tr("About");
                         now: @tr("Version {}", App.version);
                         icon: Icons.info;
@@ -653,7 +736,7 @@ export component SettingsSheet inherits Rectangle {
                     }
 
                     if Dev.unlocked: Group {
-                        index: 6;
+                        index: 7;
                         name: @tr("Dev options");
                         now: Dev.testing ? @tr("Test mode is on") : @tr("Test mode is off");
                         icon: Icons.wrench;

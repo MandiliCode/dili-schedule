@@ -164,11 +164,11 @@ Split into two releases, so each part can be tried on its own.
 
 Later: `.ics` import and export
 
-## M8 — v0.8: Attendance and "Can I skip?"
+## M8 — v0.8: Attendance and "Can I skip?" ✅
 
-- [ ] After each class: *"Were you there?"* notification with Attended / Absent / Cancelled
-- [ ] Ignored questions become *Unconfirmed* (never counted as absent); catch-up list on next open
-- [ ] Per-course limit (count or % of classes), lates, excused absences; absences left shown in the course list
+- [x] After each class: *"Were you there?"* notification with Attended / Absent / Cancelled
+- [x] Ignored questions become *Unconfirmed* (never counted as absent); catch-up list on next open
+- [x] Per-course limit (count or % of classes), lates, excused absences; absences left shown in the course list
 
 ## M9 — v0.9: Themes
 

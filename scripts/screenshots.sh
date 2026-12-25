@@ -60,6 +60,8 @@ shot new-plan        en light sample "Tue 11:20" --extras --new-plan
 shot edit-plan-ar    ar dark  sample "Tue 11:20" --extras --edit-plan 1
 shot checklist       en light sample "Tue 11:20" --extras --checklist
 shot checklist-ar    ar dark  sample "Tue 11:20" --extras --checklist
+shot attendance      en light sample "Tue 11:20" --attendance
+shot attendance-ar   ar dark  sample "Tue 11:20" --attendance
 shot join            en light sample "Thu 08:52" --extras
 shot join-arabic     ar light sample "Thu 08:52" --extras
 shot online-card     en light sample "Tue 11:20" --extras --open-course 1

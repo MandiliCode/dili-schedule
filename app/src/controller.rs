@@ -3,6 +3,7 @@
 //! Every change to the schedule goes through [`Controller::commit`], which keeps
 //! an undo snapshot, saves the file and refreshes the screen.
 
+mod attendance;
 mod checklist;
 mod dev;
 mod files;
@@ -199,7 +200,7 @@ const PLAN_ROW: i32 = -3;
 const TODO_ROW: i32 = -4;
 
 /// The groups of the Settings, in order, as saved in `settings_open`.
-const SETTINGS_GROUPS: [&str; 7] = ["look", "timetable", "reminders", "semesters", "app", "about", "dev"];
+const SETTINGS_GROUPS: [&str; 8] = ["look", "timetable", "reminders", "attendance", "semesters", "app", "about", "dev"];
 
 /// How far ahead the countdown chip looks.
 const COUNTDOWN_DAYS: i64 = 7;
@@ -379,6 +380,7 @@ impl Controller {
         ui.global::<Editor>().set_meetings(slint::ModelRc::from(c.draft_rows.clone()));
         ui.global::<Editor>().set_reminder_chips(slint::ModelRc::from(c.reminder_chips.clone()));
         c.upgrade_sent_reminders();
+        c.ensure_attendance_since();
         c.refresh_all();
         c.show_welcome_dates();
         if ask_dates {
@@ -645,6 +647,22 @@ impl Controller {
         on!(app.on_join, |c, course, meeting| c.join(course.max(0) as usize, usize::try_from(meeting).ok()));
         on!(app.on_join_live, |c, course, meeting| c.join_live(course.max(0) as usize, usize::try_from(meeting).ok()));
         on!(link.on_save, |c| c.save_link());
+
+        // Attendance ("Can I skip?")
+        on!(app.on_open_attendance, |c| c.open_attendance());
+        on!(app.on_mark_attendance, |c, code, date_iso, start, status| {
+            c.mark_attendance(&code, &date_iso, start, status);
+        });
+        on!(app.on_mark_all_attended, |c| c.mark_all_attended());
+        on!(app.on_step_already_missed, |c, course, delta| {
+            if let Ok(idx) = usize::try_from(course) {
+                c.step_already_missed(idx, delta);
+            }
+        });
+        on!(app.on_set_attendance_default, |c, mode, value| c.set_attendance_default(mode, value));
+        on!(app.on_set_attendance_lates, |c, lates| c.set_attendance_lates(lates));
+        on!(app.on_set_attendance_ask, |c, ask| c.set_attendance_ask(ask));
+        on!(app.on_picked_changed, |c| c.refresh_picked_attendance());
         on!(app.on_undo, |c| c.undo());
         on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 48 * 60) as u32).into());
         on!(app.on_format_number, |c, n| c.format().number(n.into()).into());
@@ -710,6 +728,7 @@ impl Controller {
                 let app = ui.global::<App>();
                 app.set_picked(-1);
                 app.set_checklist_open(false);
+                app.set_attendance_open(false);
                 app.set_calendar_open(true);
             });
             c.refresh_calendar();
@@ -1378,8 +1397,13 @@ impl Controller {
                     (draft, fields, !course.name.has_own(lang))
                 }
                 None => {
-                    let fields =
-                        DraftFields { color: unused_color(schedule), units: fmt.number(0), ..Default::default() };
+                    let fields = DraftFields {
+                        color: unused_color(schedule),
+                        units: fmt.number(0),
+                        attendance_percent: 25,
+                        attendance_count: 4,
+                        ..Default::default()
+                    };
                     (Draft::new_course(), fields, false)
                 }
             }
@@ -1424,6 +1448,11 @@ impl Controller {
             e.set_own_links(own_links);
             e.set_reminder_mode(fields.reminder_mode);
             e.set_reminder_custom(fields.reminder_custom.as_str().into());
+            e.set_attendance_mode(fields.attendance_mode);
+            e.set_attendance_percent(i32::from(fields.attendance_percent));
+            e.set_attendance_count(i32::from(fields.attendance_count));
+            e.set_already_missed(i32::from(fields.already_missed));
+            e.set_duplicate_code("".into());
             self.reminder_chips.set_vec(reminder_chips_view(&fields.reminder_custom, &fmt));
             let other = |code: &str| {
                 fields.other_names.iter().find(|(l, _)| l == code).map(|(_, n)| n.clone()).unwrap_or_default()
@@ -1510,6 +1539,10 @@ impl Controller {
                 ("ar".into(), e.get_name_ar().into()),
                 ("id".into(), e.get_name_id().into()),
             ],
+            attendance_mode: e.get_attendance_mode(),
+            attendance_percent: e.get_attendance_percent().clamp(5, 75) as u8,
+            attendance_count: e.get_attendance_count().clamp(0, 50) as u16,
+            already_missed: e.get_already_missed().clamp(0, 50) as u16,
         }
     }
 
@@ -1546,6 +1579,7 @@ impl Controller {
             .map(|twin| (Fun::Twin, twin))
             .into_iter()
             .collect();
+        let duplicate_code = crate::editor::code_twin(schedule, draft.index, &fields.code).unwrap_or_default();
         let total = crate::editor::total_with(schedule, draft.index, &fields.units);
         if total > crate::editor::HEAVY_HOURS {
             fun.push((Fun::Heavy, fmt.number(total.into())));
@@ -1577,6 +1611,7 @@ impl Controller {
             let (_, twin, phrasing) = twin.unwrap_or((Fun::Twin, String::new(), 0));
             e.set_twin(twin.into());
             e.set_twin_v(phrasing);
+            e.set_duplicate_code(duplicate_code.into());
             e.set_dirty(dirty);
             let link = crate::editor::typed_link(&fields.link);
             e.set_link_ok(link.is_ok());
@@ -1778,6 +1813,16 @@ impl Controller {
             app.set_sound_effects(settings.sound_effects);
             app.set_effects_volume(settings.effects_volume.into());
             app.set_class_moments(settings.class_moments);
+            let (att_mode, att_pct, att_cnt) = match settings.attendance.default_limit {
+                dili_core::AttendanceLimit::Percent { value } => (0, i32::from(value), 4),
+                dili_core::AttendanceLimit::Count { value } => (1, 25, i32::from(value)),
+                dili_core::AttendanceLimit::Off => (2, 25, 4),
+            };
+            app.set_attendance_default_mode(att_mode);
+            app.set_attendance_default_percent(att_pct);
+            app.set_attendance_default_count(att_cnt);
+            app.set_attendance_lates_per_absence(i32::from(settings.attendance.lates_per_absence));
+            app.set_attendance_ask_after_class(settings.attendance.ask_after_class);
             app.set_settings_groups(view::model(
                 SETTINGS_GROUPS.iter().map(|g| settings.settings_open.iter().any(|o| o == g)).collect(),
             ));
@@ -1824,7 +1869,14 @@ impl Controller {
             let app = ui.global::<App>();
             let today = st.clock.now().date;
             app.set_course_count(schedule.courses.len() as i32);
-            app.set_courses(view::model(view::courses(st.agenda(), lang, &fmt, rtl, today)));
+            app.set_courses(view::model(view::courses(
+                st.agenda(),
+                lang,
+                &fmt,
+                rtl,
+                today,
+                st.settings.attendance.config(),
+            )));
             let mut display: Vec<i32> = schedule.week.iter().map(|d| d.index() as i32).collect();
             if rtl {
                 display.reverse();
@@ -2086,6 +2138,7 @@ impl Controller {
         }
         self.refresh_tray(&status, &code, paused);
         self.refresh_todos();
+        self.refresh_attendance();
         self.check_reminders(&now);
         if days_changed {
             self.refresh_calendar();

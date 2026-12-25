@@ -24,6 +24,7 @@ impl Controller {
             let app = ui.global::<App>();
             app.set_picked(-1);
             app.set_calendar_open(false);
+            app.set_attendance_open(false);
             app.set_checklist_open(true);
             app.set_settings_open(false);
         });
@@ -486,7 +487,7 @@ impl Controller {
         let mut actions = vec![
             Action { label: messages.invoke_done_label().into(), argument: Some(format!("done|{key}")) },
             Action {
-                label: messages.invoke_snooze_label(fmt.number(r.snooze.into()).into()).into(),
+                label: messages.invoke_snooze_label(r.snooze.into(), fmt.number(r.snooze.into()).into()).into(),
                 argument: Some(format!("snooze-todo|{key}")),
             },
         ];

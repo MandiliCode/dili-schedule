@@ -1,6 +1,6 @@
 //! Finds the line of a file that's wrong.
 
-use dili_core::{Cancelled, Course, Event, Plan, Schedule, Todo, Weekday};
+use dili_core::{AttendanceRecord, Cancelled, Course, Event, Plan, Schedule, Todo, Weekday};
 use jiff::civil::Date;
 use serde::{Deserialize, de::IgnoredAny};
 
@@ -46,6 +46,10 @@ struct SemesterForm {
     _switched: Option<Vec<Cancelled>>,
     #[serde(rename = "events")]
     _events: Option<Vec<Event>>,
+    #[serde(rename = "attendance_since")]
+    _attendance_since: Option<Date>,
+    #[serde(rename = "attendance")]
+    _attendance: Option<Vec<AttendanceRecord>>,
 }
 
 impl Mistake {

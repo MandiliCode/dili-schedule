@@ -38,6 +38,7 @@
 - 🗓️ **A calendar for the big days.** Quizzes, exams, assignments, holidays and your own events on a month view, with their own reminders and a countdown to the next one. Double-click a date to open its week.
 - 🏋️ **Plans, too.** Gym, work, studying or an outing, every week or just once, as dashed blocks beside your classes. The weekend shows up only when you have something on.
 - ✅ **A checklist that knows your classes.** "Before next class" finds the date by itself, assignments show up on their own, and ticking the last thing for today gets confetti.
+- 🎯 **Attendance ("Can I skip?").** Know how many classes you can safely miss per course (whole-semester percentage or fixed count), with a quiet *"Were you there?"* prompt after class, an **Unconfirmed** catch-up queue, lates and excused tracking, and live skip pills in the course list.
 - 💻 **Online classes.** Paste the Teams, Zoom, Meet or Blackboard link once, and Join is one click away: on the class, on the Now card and on the reminder.
 - 🌙 **Classes past midnight.** 23:30 to 01:00 is fine: it stays one block, with a line and a small moon at midnight.
 - 🗂️ **Semesters.** Keep each semester's schedule, and switch between them. Add the first and last day, and the app leaves you alone in the break.
@@ -69,7 +70,7 @@
   <img src="docs/screenshots/main-arabic.png" width="49%" alt="Arabic, right-to-left, dark mode">
 </p>
 
-Coming next: attendance tracking with "Can I skip?", themes and more. See the [roadmap](docs/ROADMAP.md).
+Coming next: themes, extras and more. See the [roadmap](docs/ROADMAP.md).
 
 ## Download
 

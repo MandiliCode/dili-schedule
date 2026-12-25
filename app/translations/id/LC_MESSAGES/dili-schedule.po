@@ -6,6 +6,91 @@ msgstr ""
 "Language: id\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Attended"
+msgstr "Hadir"
+
+msgid "Absent"
+msgstr "Absen"
+
+msgid "Cancelled"
+msgstr "Batal"
+
+msgid "Late"
+msgstr "Telat"
+
+msgid "Excused"
+msgstr "Izin"
+
+msgid "Mark all attended"
+msgstr "Tandai semua hadir"
+
+msgid "Unconfirmed · {}"
+msgstr "Belum dicek · {}"
+
+msgid "Unconfirmed"
+msgstr "Belum dicek"
+
+msgid "All caught up"
+msgstr "Semua beres"
+
+msgid "Nothing unconfirmed. Classes you finish show up here if you miss the prompt."
+msgstr "Nggak ada yang belum dicek. Kelas yang selesai bakal muncul di sini kalau kamu kelewat notifikasinya."
+
+msgid "This semester"
+msgstr "Semester ini"
+
+msgid "Off"
+msgstr "Mati"
+
+msgid "Tracking is off for this course"
+msgstr "Pelacakan absen mati untuk matkul ini"
+
+msgid "{} / {} absences ({}% of {})"
+msgstr "{} / {} absen ({}% dari {})"
+
+msgid "{} / {} absences (limit: {})"
+msgstr "{} / {} absen (batas: {})"
+
+msgid "{} late"
+msgid_plural "{} lates"
+msgstr[0] "{} telat"
+
+msgid "{} excused"
+msgstr "{} izin"
+
+msgid "Already missed before tracking"
+msgstr "Sudah absen sebelum mulai catat"
+
+msgid "No finished classes recorded yet."
+msgstr "Belum ada kelas selesai yang tercatat."
+
+msgid "Edit course limit"
+msgstr "Ubah batas absen"
+
+msgid "Default: {}%"
+msgstr "Default: {}%"
+
+msgid "Default: {} max"
+msgstr "Default: maks {}"
+
+msgid "Default: Off"
+msgstr "Default: Mati"
+
+msgid "{} lates = 1 absence"
+msgstr "{} telat = 1 absen"
+
+msgid "Lates noted only"
+msgstr "Telat cuma dicatat"
+
+msgid "Attendance"
+msgstr "Kehadiran"
+
+msgid "No courses yet"
+msgstr "Belum ada matkul"
+
+msgid "Add your courses and Attendance will track how many skips you have left."
+msgstr "Tambah matkulmu biar Kehadiran bisa ngitung sisa jatah bolos kamu."
+
 msgid "Add event"
 msgstr "Tambah acara"
 
@@ -17,9 +102,6 @@ msgstr "Bulan sebelumnya"
 
 msgid "Today"
 msgstr "Hari ini"
-
-msgid "Cancelled"
-msgstr "Batal"
 
 msgid "Tomorrow"
 msgstr "Besok"
@@ -45,13 +127,13 @@ msgstr "Hari bebas! Jadwalmu kosong."
 msgid "Open in the timetable"
 msgstr "Buka di jadwal"
 
-msgid "{n} overdue"
-msgid_plural "{n} overdue"
-msgstr[0] "{n} terlambat"
+msgid "{} overdue"
+msgid_plural "{} overdue"
+msgstr[0] "{} telat"
 
-msgid "{n} left for today"
-msgid_plural "{n} left for today"
-msgstr[0] "{n} lagi untuk hari ini"
+msgid "{} left for today"
+msgid_plural "{} left for today"
+msgstr[0] "{} tersisa hari ini"
 
 msgid "Nothing left for today"
 msgstr "Tidak ada lagi untuk hari ini"
@@ -347,6 +429,9 @@ msgstr "Rencana"
 msgid "Online class"
 msgstr "Kelas online"
 
+msgid "Were you there?"
+msgstr "Tadi kamu masuk?"
+
 msgid "Play again"
 msgstr "Putar lagi"
 
@@ -426,7 +511,7 @@ msgid "This class's own link (optional)"
 msgstr "Tautan khusus kelas ini (opsional)"
 
 msgid "{} min"
-msgstr "{} menit"
+msgstr "{} mnt"
 
 msgid "Add a class time"
 msgstr "Tambah jadwal"
@@ -454,6 +539,9 @@ msgstr "Nama mata kuliah"
 
 msgid "e.g. Data Structures"
 msgstr "mis. Struktur Data"
+
+msgid "Another course already uses {}. Fine for a lecture and lab — they share exams and attendance."
+msgstr "Sudah ada matkul lain dengan kode {}. Nggak apa-apa kalau kelas dan praktikum — ujian dan kehadiran ikut digabung."
 
 msgid "Name in other languages"
 msgstr "Nama dalam bahasa lain"
@@ -503,8 +591,29 @@ msgstr "Bawaan ({} menit)"
 msgid "Custom"
 msgstr "Atur sendiri"
 
-msgid "Off"
-msgstr "Mati"
+msgid "Attendance limit"
+msgstr "Batas absen"
+
+msgid "Default ({}%)"
+msgstr "Default ({}%)"
+
+msgid "Default ({})"
+msgstr "Default ({})"
+
+msgid "Default (Off)"
+msgstr "Default (Mati)"
+
+msgid "Percent"
+msgstr "Persen"
+
+msgid "Count"
+msgstr "Jumlah"
+
+msgid "Max absence percentage"
+msgstr "Persentase absen maks"
+
+msgid "Max allowed absences"
+msgstr "Jumlah absen maks"
 
 msgid "CRN"
 msgstr "CRN"
@@ -926,13 +1035,13 @@ msgstr "{} tatap muka minggu ini. Pakai sepatu!"
 msgid "I saw your changes in schedule.toml and loaded them."
 msgstr "Perubahanmu di schedule.toml sudah kumuat."
 
-msgid "Reloaded. {n} course."
-msgid_plural "Reloaded. {n} courses."
-msgstr[0] "Dimuat ulang. {n} mata kuliah."
+msgid "Reloaded. {} course."
+msgid_plural "Reloaded. {} courses."
+msgstr[0] "Dimuat ulang. {} matkul."
 
-msgid "Fresh from the file: {n} course"
-msgid_plural "Fresh from the file: {n} courses"
-msgstr[0] "Segar dari file: {n} mata kuliah"
+msgid "Fresh from the file: {} course"
+msgid_plural "Fresh from the file: {} courses"
+msgstr[0] "Baru dari file: {} matkul"
 
 msgid "Brought back {}"
 msgstr "{} sudah dikembalikan"
@@ -1107,6 +1216,9 @@ msgstr "Kalender"
 
 msgid "Checklist · something is overdue"
 msgstr "Daftar tugas · ada yang terlambat"
+
+msgid "Attendance · unconfirmed classes"
+msgstr "Kehadiran · kelas belum dicek"
 
 msgid "Hide the side panel"
 msgstr "Sembunyikan panel samping"
@@ -1312,9 +1424,9 @@ msgstr "Denyut"
 msgid "Bells"
 msgstr "Lonceng-lonceng"
 
-msgid "{n} course"
-msgid_plural "{n} courses"
-msgstr[0] "{n} mata kuliah"
+msgid "{} course"
+msgid_plural "{} courses"
+msgstr[0] "{} matkul"
 
 msgid "Current"
 msgstr "Sekarang"
@@ -1462,6 +1574,30 @@ msgstr "Efek suara"
 
 msgid "Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."
 msgstr "Suara-suara lembut waktu kamu angkat dan taruh kelas, ganti tampilan, pencet tombol, simpan, hapus, atau urungkan, plus bunyi kecil kalau dua kelas bentrok."
+
+msgid "{}% limit"
+msgstr "Batas {}%"
+
+msgid "{} absences"
+msgstr "{} absen"
+
+msgid "{} lates = 1"
+msgstr "{} telat = 1"
+
+msgid "Lates noted"
+msgstr "Telat cuma dicatat"
+
+msgid "Default limit for courses (override any course in its editor)"
+msgstr "Batas default untuk matkul (bisa diubah per matkul di editor)"
+
+msgid "How many lates equal 1 absence"
+msgstr "Berapa kali telat dihitung 1 absen"
+
+msgid "Ask \"Were you there?\" after class"
+msgstr "Tanya \"Tadi kamu masuk?\" setelah kelas"
+
+msgid "A quiet notification right when a class ends. Ignore it and the class simply waits in Unconfirmed."
+msgstr "Notifikasi tenang begitu kelas selesai. Kalau diabaikan, kelasnya cuma nunggu di Belum dicek."
 
 msgid "Semesters"
 msgstr "Semester"
@@ -1700,24 +1836,24 @@ msgstr "Jumat"
 msgid "Saturday"
 msgstr "Sabtu"
 
-msgid "{n} class"
-msgid_plural "{n} classes"
-msgstr[0] "{n} kelas"
+msgid "{} class"
+msgid_plural "{} classes"
+msgstr[0] "{} kelas"
 
-msgid "{n} plan"
-msgid_plural "{n} plans"
-msgstr[0] "{n} rencana"
+msgid "{} plan"
+msgid_plural "{} plans"
+msgstr[0] "{} rencana"
 
 msgid "{} and {}"
 msgstr "{} dan {}"
 
-msgid "{n} class left today"
-msgid_plural "{n} classes left today"
-msgstr[0] "{n} kelas lagi hari ini"
+msgid "{} class left today"
+msgid_plural "{} classes left today"
+msgstr[0] "{} kelas lagi hari ini"
 
-msgid "{n} plan left today"
-msgid_plural "{n} plans left today"
-msgstr[0] "{n} rencana lagi hari ini"
+msgid "{} plan left today"
+msgid_plural "{} plans left today"
+msgstr[0] "{} rencana lagi hari ini"
 
 msgid "{} left today"
 msgstr "{} lagi hari ini"
@@ -1788,8 +1924,9 @@ msgstr "{} besok"
 msgid "{} in two days"
 msgstr "{} dua hari lagi"
 
-msgid "{} in {} days"
-msgstr "{} {} hari lagi"
+msgid "{} in {} day"
+msgid_plural "{} in {} days"
+msgstr[0] "{} {} hari lagi"
 
 msgid "A week before"
 msgstr "Sepekan sebelumnya"
@@ -1864,17 +2001,36 @@ msgstr "CRN {}"
 msgid "Section {}"
 msgstr "Kelas {}"
 
-msgid "{} credit hours"
-msgstr "{} SKS"
+msgid "{} credit hour"
+msgid_plural "{} credit hours"
+msgstr[0] "{} SKS"
+
+msgid "+{} over"
+msgstr "+{} lewat"
+
+msgid "{} left"
+msgstr "Sisa {}"
+
+msgid "Over by {}"
+msgstr "Lewat {}"
+
+msgid "0 left"
+msgstr "Habis"
+
+msgid "Last one!"
+msgstr "Terakhir!"
 
 msgid "{} in {} min. Deep breath!"
-msgstr "{} {} menit lagi. Tarik napas!"
+msgid_plural "{} in {} min. Deep breath!"
+msgstr[0] "{} {} mnt lagi. Tarik napas dulu!"
 
 msgid "{} in {} min. You've got this!"
-msgstr "{} {} menit lagi. Kamu pasti bisa!"
+msgid_plural "{} in {} min. You've got this!"
+msgstr[0] "{} {} mnt lagi. Kamu pasti bisa!"
 
 msgid "{} in {} min. Got your pen?"
-msgstr "{} {} menit lagi. Pulpen sudah dibawa?"
+msgid_plural "{} in {} min. Got your pen?"
+msgstr[0] "{} {} mnt lagi. Pulpennya sudah siap?"
 
 msgid "{} today. Good luck!"
 msgstr "{} hari ini. Semoga sukses!"
@@ -1897,11 +2053,13 @@ msgstr "{} dua hari lagi. Mulai lebih awal, nanti kamu berterima kasih."
 msgid "{} in two days. The books are looking at you."
 msgstr "{} dua hari lagi. Buku-bukumu lagi ngelihatin kamu."
 
-msgid "{} in {} days. Start early, thank yourself later."
-msgstr "{} {} hari lagi. Mulai dari sekarang, nanti kamu berterima kasih."
+msgid "{} in {} day. Start early, thank yourself later."
+msgid_plural "{} in {} days. Start early, thank yourself later."
+msgstr[0] "{} {} hari lagi. Mulai duluan, nanti berterima kasih sama diri sendiri."
 
-msgid "{} in {} days. The books are looking at you."
-msgstr "{} {} hari lagi. Buku-bukumu lagi menatapmu."
+msgid "{} in {} day. The books are looking at you."
+msgid_plural "{} in {} days. The books are looking at you."
+msgstr[0] "{} {} hari lagi. Buku-bukunya udah ngeliatin kamu tuh."
 
 msgid "{} has already started"
 msgstr "{} sudah dimulai"
@@ -1913,13 +2071,16 @@ msgid "{} is starting. Go go go!"
 msgstr "{} dimulai. Ayo ayo!"
 
 msgid "{} starts in {} min"
-msgstr "{} mulai {} menit lagi"
+msgid_plural "{} starts in {} min"
+msgstr[0] "{} mulai {} mnt lagi"
 
 msgid "Heads up: {} in {} min"
-msgstr "Siap-siap: {} dalam {} menit"
+msgid_plural "Heads up: {} in {} min"
+msgstr[0] "Siap-siap: {} {} mnt lagi"
 
 msgid "{} in {} min. Time to get going!"
-msgstr "{} dalam {} menit. Waktunya berangkat!"
+msgid_plural "{} in {} min. Time to get going!"
+msgstr[0] "{} {} mnt lagi. Yuk berangkat!"
 
 msgid "Today: {}"
 msgstr "Hari ini: {}"
@@ -1936,17 +2097,46 @@ msgstr "Besok perlu ini: {}"
 msgid "Don't sleep on it: {} (tomorrow)"
 msgstr "Jangan ditunda: {} (besok)"
 
-msgid "In {} days: {}"
-msgstr "{} hari lagi: {}"
+msgid "In two days: {}"
+msgstr "Dua hari lagi: {}"
 
-msgid "No rush, but: {} (in {} days)"
-msgstr "Santai, tapi: {} ({} hari lagi)"
+msgid "No rush, but: {} (in two days)"
+msgstr "Santai aja, tapi: {} (dua hari lagi)"
 
-msgid "{} things are coming up"
-msgstr "Ada {} hal yang akan datang"
+msgid "In {} day: {}"
+msgid_plural "In {} days: {}"
+msgstr[0] "{} hari lagi: {}"
+
+msgid "No rush, but: {} (in {} day)"
+msgid_plural "No rush, but: {} (in {} days)"
+msgstr[0] "Santai aja, tapi: {} ({} hari lagi)"
+
+msgid "Were you at {}?"
+msgstr "Tadi kamu masuk {}?"
+
+msgid "Did you make it to {}?"
+msgstr "Sempat ikut {} tadi?"
+
+msgid "{} just ended — were you there?"
+msgstr "{} baru selesai — kamu masuk?"
+
+msgid "over limit by {}"
+msgstr "lewat batas {}"
+
+msgid "no skips left"
+msgstr "jatah bolos habis"
+
+msgid "{} skip left"
+msgid_plural "{} skips left"
+msgstr[0] "sisa {} jatah absen"
+
+msgid "{} thing is coming up"
+msgid_plural "{} things are coming up"
+msgstr[0] "Ada {} hal yang bakal datang"
 
 msgid "Snooze {} min"
-msgstr "Tunda {} menit"
+msgid_plural "Snooze {} min"
+msgstr[0] "Tunda {} mnt"
 
 msgid "Pick a sound (MP3 or WAV)"
 msgstr "Pilih suara (MP3 atau WAV)"

@@ -3,7 +3,7 @@
 import { Theme } from "theme.slint";
 import { App, Days, Words, ToastKind, LeadView } from "state.slint";
 import { TimePicker, TimeChip } from "picker.slint";
-import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, ChoiceCard, Segmented, Chip, Toggle, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
+import { Icon, Icons, IconButton, Button, TextField, Field, ColorPicker, DayToggle, Label, Mono, ChoiceCard, Segmented, Chip, Toggle, KeyHint, DashedBox, Tween, Caps, Spring } from "widgets.slint";
 import { Emoji } from "emoji.slint";
 import { Notice, Dialog, DialogBody, DialogHeader, SaveButton, FloatingCard, HueRing, EmojiPicker } from "dialog.slint";
 import { EventEditor } from "event.slint";
@@ -83,6 +83,13 @@ export global Editor {
     // Another course (its code) already wears this colour; shown under the colours. "" = none.
     in property <string> twin;
     in property <int> twin-v;
+    // Another course in the same semester already uses this code (#7 friendly note). "" = none.
+    in property <string> duplicate-code;
+    // Per-course attendance settings: 0 = default, 1 = percent, 2 = count, 3 = off.
+    in-out property <int> attendance-mode;
+    in-out property <int> attendance-percent: 25;
+    in-out property <int> attendance-count: 4;
+    in-out property <int> already-missed;
     // Something changed since the editor opened (a click outside then asks first).
     in property <bool> dirty;
 
@@ -776,6 +783,10 @@ export component CourseEditor inherits Dialog {
                 CodeInput { }
             }
         }
+        if Editor.duplicate-code != "": Notice {
+            warning: true;
+            text: @tr("Another course already uses {}. Fine for a lecture and lab — they share exams and attendance.", Editor.duplicate-code);
+        }
 
         // Optional names in the other languages (folded away until needed).
         VerticalLayout {
@@ -928,6 +939,81 @@ export component CourseEditor inherits Dialog {
                     flex-direction: Theme.rtl ? row-reverse : row;
                     for lead in Editor.reminder-chips: ReminderChip { lead: lead; }
                     OtherReminderChip { }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.line; }
+
+        // Attendance limit & mid-semester catch-up counter
+        Field {
+            label: @tr("Attendance limit");
+            VerticalLayout {
+                spacing: 8px;
+                Segmented {
+                    options: [
+                        App.attendance-default-mode == 0
+                            ? @tr("Default ({}%)", App.format-number(App.attendance-default-percent))
+                            : App.attendance-default-mode == 1
+                                ? @tr("Default ({})", App.format-number(App.attendance-default-count))
+                                : @tr("Default (Off)"),
+                        @tr("Percent"),
+                        @tr("Count"),
+                        @tr("Off")
+                    ];
+                    selected: Editor.attendance-mode;
+                    picked(i) => {
+                        Editor.attendance-mode = i;
+                        Editor.field-changed();
+                    }
+                }
+                if Editor.attendance-mode == 1: HorizontalLayout {
+                    spacing: 10px;
+                    if Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
+                    }
+                    Label { text: @tr("Max absence percentage"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
+                    if !Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
+                    }
+                }
+                if Editor.attendance-mode == 2: HorizontalLayout {
+                    spacing: 10px;
+                    if Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
+                    }
+                    Label { text: @tr("Max allowed absences"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
+                    if !Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
+                    }
+                }
+                if Editor.attendance-mode != 3: HorizontalLayout {
+                    spacing: 10px;
+                    if Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
+                    }
+                    Label { text: @tr("Already missed before tracking"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
+                    if !Theme.rtl: HorizontalLayout {
+                        spacing: 6px;
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
+                    }
                 }
             }
         }
@@ -1636,7 +1722,7 @@ export component Toast inherits Rectangle {
         ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
         : kind == ToastKind.file-loaded ? @tr("I saw your changes in schedule.toml and loaded them.")
         : kind == ToastKind.reloaded
-        ? [@tr("Reloaded. {n} course." | "Reloaded. {n} courses." % App.course-count), @tr("Fresh from the file: {n} course" | "Fresh from the file: {n} courses" % App.course-count)][Math.mod(v, 2)]
+        ? [@tr("Reloaded. {} course." | "Reloaded. {} courses." % App.course-count, App.format-number(App.course-count)), @tr("Fresh from the file: {} course" | "Fresh from the file: {} courses" % App.course-count, App.format-number(App.course-count))][Math.mod(v, 2)]
         : kind == ToastKind.undone-back
         ? [@tr("Brought back {}", s), @tr("{} is back, like it never left", s), @tr("Phew. {} is back.", s)][Math.mod(v, 3)]
         : kind == ToastKind.undone-gone

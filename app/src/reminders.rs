@@ -55,6 +55,8 @@ pub struct Engine {
     /// positions, so editing the schedule doesn't repeat or lose reminders.
     sent: HashSet<(Date, String, TimeOfDay, u16)>,
     snoozed: Vec<(DateTime, Subject)>,
+    /// Post-class "Were you there?" prompts already sent during this run.
+    attendance_prompted: HashSet<(Date, String, TimeOfDay)>,
 }
 
 /// The moment a date and a time of day make.
@@ -63,6 +65,14 @@ pub fn moment(date: Date, time: TimeOfDay) -> DateTime {
 }
 
 impl Engine {
+    /// Records that a post-class attendance prompt was sent for `(date, code, start)`.
+    /// Returns `true` only the first time.
+    pub fn mark_attendance_prompted(&mut self, date: Date, code: &str, start: TimeOfDay) -> bool {
+        let keep_from = days_after(date, -1);
+        self.attendance_prompted.retain(|(d, ..)| *d >= keep_from);
+        self.attendance_prompted.insert((date, code.to_owned(), start))
+    }
+
     /// Class and plan reminders to show at this moment. Call it regularly (every ~20 seconds).
     pub fn check(&mut self, date: Date, now: TimeOfDay, agenda: Agenda, defaults: &[u16]) -> Vec<Fire> {
         self.sent.retain(|(d, ..)| *d >= date);
