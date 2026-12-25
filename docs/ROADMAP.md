@@ -157,6 +157,11 @@ Split into two releases, so each part can be tried on its own.
 - [x] Undo per semester, with a message that says what it did
 - [x] Clicks that don't get swallowed or land twice, and a keyboard that never gets stuck
 
+### v0.7.4: semester rules and polish
+- [x] Required, non-overlapping semester dates; current semester chosen by date (Now card, countdown, class moments and reminders stay on it even when peeking at another term); semester break card
+- [x] "Dropped" courses stop exam and assignment reminders ("Classes finished" keeps them)
+- [x] Quit from the tray asks about unsaved changes; scroll hints in low windows and lists; 60 % finished-class fade; 4-digit course codes
+
 Later: `.ics` import and export
 
 ## M8 — v0.8: Attendance and "Can I skip?"

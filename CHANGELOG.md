@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-25
+
+Semesters know which term is running, dropped courses stay quiet about exams, and scrolling windows give a clear hint.
+
 ### Added
 - **Semester dates and current-semester tracking.** Start and end dates are now required and semesters can't overlap. The app automatically opens on the current semester (running until its last exam or until the next semester starts), keeps the Now card, countdown, class moments and reminders tied to it even when you peek at another semester, and shows a small bar with **"Back to current"** while viewing another term.
 - **Semester break card.** Between semesters, the Now card shows a friendly break message with a countdown to the next semester's start; class reminders pause while plans and the checklist keep working.
@@ -363,7 +367,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.4...HEAD
+[0.7.4]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.0...v0.7.1
