@@ -540,32 +540,32 @@ export component SettingsSheet inherits Rectangle {
                             spacing: 10px;
                             if Theme.rtl: HorizontalLayout {
                                 spacing: 6px;
-                                Button { height: 30px; side-padding: 10px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
-                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 38px; horizontal-alignment: center; }
-                                Button { height: 30px; side-padding: 10px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
+                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
                             }
                             Label { text: @tr("Max absence percentage"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
                             if !Theme.rtl: HorizontalLayout {
                                 spacing: 6px;
-                                Button { height: 30px; side-padding: 10px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
-                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 38px; horizontal-alignment: center; }
-                                Button { height: 30px; side-padding: 10px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-percent > 5; clicked => { App.set-attendance-default(0, max(5, App.attendance-default-percent - 5)); } }
+                                Mono { text: App.format-number(App.attendance-default-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-percent < 75; clicked => { App.set-attendance-default(0, min(75, App.attendance-default-percent + 5)); } }
                             }
                         }
                         if App.attendance-default-mode == 1: HorizontalLayout {
                             spacing: 10px;
                             if Theme.rtl: HorizontalLayout {
                                 spacing: 6px;
-                                Button { height: 30px; side-padding: 10px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
-                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                                Button { height: 30px; side-padding: 10px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
+                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
                             }
                             Label { text: @tr("Max allowed absences"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
                             if !Theme.rtl: HorizontalLayout {
                                 spacing: 6px;
-                                Button { height: 30px; side-padding: 10px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
-                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                                Button { height: 30px; side-padding: 10px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: App.attendance-default-count > 0; clicked => { App.set-attendance-default(1, max(0, App.attendance-default-count - 1)); } }
+                                Mono { text: App.format-number(App.attendance-default-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                                Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: App.attendance-default-count < 50; clicked => { App.set-attendance-default(1, min(50, App.attendance-default-count + 1)); } }
                             }
                         }
                         Line { }

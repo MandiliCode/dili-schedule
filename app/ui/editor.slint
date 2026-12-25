@@ -971,48 +971,48 @@ export component CourseEditor inherits Dialog {
                     spacing: 10px;
                     if Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 38px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
                     }
                     Label { text: @tr("Max absence percentage"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
                     if !Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 38px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-percent > 5; clicked => { Editor.attendance-percent = max(5, Editor.attendance-percent - 5); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-percent) + "%"; font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-percent < 75; clicked => { Editor.attendance-percent = min(75, Editor.attendance-percent + 5); Editor.field-changed(); } }
                     }
                 }
                 if Editor.attendance-mode == 2: HorizontalLayout {
                     spacing: 10px;
                     if Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
                     }
                     Label { text: @tr("Max allowed absences"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
                     if !Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.attendance-count > 0; clicked => { Editor.attendance-count = max(0, Editor.attendance-count - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.attendance-count); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.attendance-count < 50; clicked => { Editor.attendance-count = min(50, Editor.attendance-count + 1); Editor.field-changed(); } }
                     }
                 }
                 if Editor.attendance-mode != 3: HorizontalLayout {
                     spacing: 10px;
                     if Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
                     }
                     Label { text: @tr("Already missed before tracking"); color: Theme.text-2; font-size: 12.5px; horizontal-stretch: 1; vertical-alignment: center; }
                     if !Theme.rtl: HorizontalLayout {
                         spacing: 6px;
-                        Button { height: 30px; side-padding: 10px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
-                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; min-width: 28px; horizontal-alignment: center; }
-                        Button { height: 30px; side-padding: 10px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "−"; enabled: Editor.already-missed > 0; clicked => { Editor.already-missed = max(0, Editor.already-missed - 1); Editor.field-changed(); } }
+                        Mono { text: App.format-number(Editor.already-missed); font-size: 13px; font-weight: 600; vertical-alignment: center; width: 44px; horizontal-alignment: center; }
+                        Button { width: 32px; height: 30px; side-padding: 0px; text: "+"; enabled: Editor.already-missed < 50; clicked => { Editor.already-missed = min(50, Editor.already-missed + 1); Editor.field-changed(); } }
                     }
                 }
             }
