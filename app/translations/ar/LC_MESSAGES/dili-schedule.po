@@ -327,6 +327,9 @@ msgstr "‏الجدول"
 msgid "Load the test schedule"
 msgstr "‏حمّل جدول التجربة"
 
+msgid "Load the worst case"
+msgstr "‏حمّل أسوأ حالة"
+
 msgid "Send a notification"
 msgstr "‏أرسل إشعار"
 

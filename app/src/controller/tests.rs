@@ -1,0 +1,544 @@
+//! Controller unit and integration tests driving the real `AppWindow` through Slint's
+//! headless testing backend.
+
+use std::{
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+};
+
+use dili_core::{
+    Course, CourseColor, Due, Event, EventKind, LocalizedText, Meeting, Plan, Schedule, Semester, Semesters, TimeOfDay,
+    Todo, Weekday,
+};
+use dili_storage::{Settings, Store};
+use jiff::civil::{Date, DateTime};
+
+use super::*;
+
+type Job = Box<dyn FnOnce() + Send>;
+
+static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
+
+/// Runs a test body on the single thread that owns Slint's headless testing backend.
+/// Slint requires `AppWindow` to be created on the thread that initialized the platform, so a
+/// dedicated worker thread lets `cargo test` run normally without `--test-threads=1`.
+fn on_slint_thread<F: FnOnce() + Send + 'static>(f: F) {
+    static WORKER: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
+    let tx = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("slint-test".into())
+            .spawn(move || {
+                i_slint_backend_testing::init_no_event_loop();
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
+            })
+            .expect("spawn slint test thread");
+        tx
+    });
+    let (done_tx, done_rx) = mpsc::channel();
+    tx.send(Box::new(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+        let _ = done_tx.send(result);
+    }))
+    .expect("send test to slint thread");
+    if let Err(payload) = done_rx.recv().expect("slint test thread exited") {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("dili-schedule-test-{}-{tag}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp test dir");
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A real `AppWindow` wired to a real `Controller`, backed by a temporary `Store` and a frozen
+/// clock so tests are deterministic, never touch user files, and never make sound.
+struct Harness {
+    ui: AppWindow,
+    controller: Rc<Controller>,
+    store: Store,
+    _dir: TempDir,
+}
+
+impl Harness {
+    fn new_with_reminders(tag: &str, now: DateTime, semesters: Semesters, reminders: bool) -> Self {
+        let dir = TempDir::new(tag);
+        let store = Store::at(&dir.0);
+        let mut settings = Settings {
+            language: Some("en".into()),
+            onboarded: true,
+            dates_tip_done: true,
+            sound_effects: false,
+            class_moments: false,
+            ..Settings::default()
+        };
+        settings.reminders.enabled = reminders;
+        store.save_settings(&settings).expect("save initial settings");
+        store.save_semesters(&semesters).expect("save initial schedule");
+
+        let ui = AppWindow::new().expect("create AppWindow");
+        let controller = Controller::new(
+            &ui,
+            State {
+                store: store.clone(),
+                settings,
+                semesters,
+                warnings: Vec::new(),
+                clock: Clock::Test(now, None),
+                real: None,
+            },
+        );
+        controller.motion.set(Some(true));
+        Harness { ui, controller, store, _dir: dir }
+    }
+
+    fn new(tag: &str, now: DateTime, semesters: Semesters) -> Self {
+        Self::new_with_reminders(tag, now, semesters, false)
+    }
+
+    fn set_now(&self, now: DateTime) {
+        self.controller.state.borrow_mut().clock = Clock::Test(now, None);
+    }
+
+    fn saved_semesters(&self) -> Semesters {
+        self.store.load_semesters().value
+    }
+
+    fn saved_settings(&self) -> Settings {
+        self.store.load_settings().value
+    }
+}
+
+fn at(h: u16, m: u16) -> TimeOfDay {
+    TimeOfDay::new(h, m).unwrap()
+}
+
+fn sample_course(code: &str, name: &str, day: Weekday, start: TimeOfDay, end: TimeOfDay) -> Course {
+    Course {
+        code: code.into(),
+        name: LocalizedText::from(name),
+        color: CourseColor::Violet,
+        crn: None,
+        section: None,
+        units: Some(3),
+        instructor: Some("Dr. Test".into()),
+        reminders: None,
+        meetings: vec![Meeting { days: vec![day], start, end, room: Some("B101".into()), link: None, online: false }],
+        hidden: None,
+        hue: None,
+        emoji: None,
+        link: None,
+        online: false,
+    }
+}
+
+fn base_semesters(today: Date) -> Semesters {
+    let starts = days_after(today, -30);
+    let ends = days_after(today, 60);
+    let schedule = Schedule {
+        week: vec![Weekday::Sun, Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu],
+        starts: Some(starts),
+        ends: Some(ends),
+        courses: vec![
+            sample_course("CS 201", "Data Structures", Weekday::Tue, at(8, 0), at(8, 50)),
+            sample_course("MATH 202", "Linear Algebra", Weekday::Wed, at(10, 0), at(10, 50)),
+        ],
+        cancelled: Vec::new(),
+        switched: Vec::new(),
+        events: vec![Event {
+            kind: EventKind::Quiz,
+            course: Some("CS 201".into()),
+            title: Some("Quiz 1".into()),
+            date: days_after(today, 1),
+            until: None,
+            time: Some(at(11, 0)),
+            room: Some("B101".into()),
+            color: None,
+            hue: None,
+            emoji: None,
+            reminders: None,
+            done: None,
+        }],
+    };
+    Semesters {
+        active: 0,
+        semesters: vec![Semester { name: "Fall 2026".into(), schedule }],
+        plans: vec![Plan {
+            name: "Gym".into(),
+            emoji: Some("🏋️".into()),
+            color: CourseColor::Red,
+            hue: None,
+            days: vec![Weekday::Tue],
+            dates: Vec::new(),
+            start: at(17, 0),
+            end: at(18, 0),
+            place: Some("Campus Gym".into()),
+            reminders: None,
+            skipped: Vec::new(),
+        }],
+        todos: vec![
+            Todo {
+                text: "First task".into(),
+                course: Some("CS 201".into()),
+                due: Due::Date { date: today, time: Some(at(22, 0)) },
+                reminders: None,
+                ticked: None,
+                ticked_for: None,
+            },
+            Todo {
+                text: "Second task".into(),
+                course: None,
+                due: Due::Date { date: today, time: Some(at(23, 0)) },
+                reminders: None,
+                ticked: None,
+                ticked_for: None,
+            },
+        ],
+    }
+}
+
+fn chip(minutes: i32, on: bool) -> LeadView {
+    LeadView { minutes, label: minutes.to_string().into(), on }
+}
+
+#[test]
+fn snooze_arguments_round_trip() {
+    let date = jiff::civil::date(2026, 12, 23);
+    let argument = format!("{date}|10|A|B 1");
+    let expected = Subject::Class { code: "A|B 1".into(), date, start: TimeOfDay::from_minutes(10).unwrap() };
+    assert_eq!(snoozed_class(&argument), Some(expected));
+    assert_eq!(snoozed_class("10|CS 201"), None);
+}
+
+#[test]
+fn chips_update_in_place() {
+    let model = VecModel::from(vec![chip(5, false), chip(10, true), chip(15, false)]);
+    sync_chips(&model, &[chip(5, false), chip(10, true), chip(15, false), chip(30, true)]);
+    assert_eq!(model.iter().map(|c| c.minutes).collect::<Vec<_>>(), [5, 10, 15, 30]);
+    sync_chips(&model, &[chip(5, true), chip(10, true), chip(15, false)]);
+    assert_eq!(model.iter().map(|c| (c.minutes, c.on)).collect::<Vec<_>>(), [(5, true), (10, true), (15, false)]);
+    // Reversed for right-to-left, with a chip in the middle added.
+    sync_chips(&model, &[chip(15, false), chip(10, true), chip(5, true)]);
+    assert_eq!(model.iter().map(|c| c.minutes).collect::<Vec<_>>(), [15, 10, 5]);
+}
+
+#[test]
+fn pause_stops_reminders_and_holds_next_morning() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let wed = jiff::civil::date(2026, 12, 23);
+        let mut sem = base_semesters(tue);
+        // Keep only future reminders (Wed 11:00 quiz whose 1d lead fires Tue 20:00, and Tue 08:00 class).
+        sem.todos.clear();
+        sem.semesters[0].schedule.events[0].reminders = Some(vec![EventLead::Days(1), EventLead::Minutes(60)]);
+        // Start at 07:45 (before the 10-min class lead at 07:50 and before Tue 20:00 quiz lead).
+        let h = Harness::new_with_reminders("pause", tue.at(7, 45, 0, 0), sem, true);
+        let app = h.ui.global::<App>();
+
+        assert!(!app.get_reminders_paused());
+        assert!(h.saved_settings().event_reminders_sent.is_empty());
+
+        app.invoke_toggle_pause();
+        assert!(app.get_reminders_paused());
+        assert_eq!(h.saved_settings().reminders.paused_on.as_deref(), Some("2026-12-22"));
+
+        // While paused, ticking right before class (07:55) and after the evening quiz reminder (20:05) sends nothing.
+        h.set_now(tue.at(7, 55, 0, 0));
+        h.controller.tick();
+        h.set_now(tue.at(20, 5, 0, 0));
+        h.controller.tick();
+        assert!(h.saved_settings().event_reminders_sent.is_empty());
+
+        // Early the next morning (before 08:00), pause is over for today, yet yesterday's held
+        // evening reminder waits until morning instead of waking the student at 06:30.
+        h.set_now(wed.at(6, 30, 0, 0));
+        h.controller.tick();
+        assert!(!app.get_reminders_paused());
+        assert!(h.saved_settings().event_reminders_sent.is_empty());
+
+        // Toggling pause on and off on the same day persists both transitions cleanly.
+        app.invoke_toggle_pause();
+        assert!(app.get_reminders_paused());
+        assert_eq!(h.saved_settings().reminders.paused_on.as_deref(), Some("2026-12-23"));
+        app.invoke_toggle_pause();
+        assert!(!app.get_reminders_paused());
+        assert_eq!(h.saved_settings().reminders.paused_on, None);
+    });
+}
+
+#[test]
+fn undo_with_checklist_line_open_refits_and_clears_draft() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("undo-checklist", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+        let todo = h.ui.global::<TodoEditor>();
+
+        app.invoke_open_checklist(false);
+        // Open "First task" (row 0) for editing, delete "Second task" (row 1), then Undo.
+        app.invoke_edit_todo(0);
+        assert!(todo.get_editing());
+        assert_eq!(todo.get_text(), "First task");
+
+        app.invoke_delete_todo(1);
+        assert_eq!(h.saved_semesters().todos.len(), 1);
+        assert!(todo.get_editing());
+
+        app.invoke_undo();
+        assert_eq!(h.saved_semesters().todos.len(), 2);
+        // The edited line still exists, so the open panel keeps it and saving updates it in place.
+        assert!(todo.get_editing());
+        todo.set_text("First task updated".into());
+        todo.invoke_save();
+        assert_eq!(h.saved_semesters().todos[0].text, "First task updated");
+
+        // Now add a brand-new line, open it in the editor, and Undo its creation: the panel must
+        // clear cleanly rather than holding a stale draft.
+        todo.set_text("Temporary item".into());
+        todo.invoke_save();
+        let count = app.get_todos().row_count();
+        let idx = (0..count)
+            .find(|&i| app.get_todos().row_data(i).is_some_and(|r| r.text == "Temporary item"))
+            .expect("new todo row");
+        app.invoke_edit_todo(idx as i32);
+        assert!(todo.get_editing());
+        assert_eq!(todo.get_text(), "Temporary item");
+
+        app.invoke_undo();
+        assert!(!todo.get_editing());
+        assert_eq!(todo.get_text(), "");
+        assert!(h.saved_semesters().todos.iter().all(|t| t.text != "Temporary item"));
+    });
+}
+
+#[test]
+fn two_quick_ticks_save_both_and_update_short_list_after_cross_out() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let mut sem = base_semesters(tue);
+        sem.todos.push(Todo {
+            text: "Third task".into(),
+            course: None,
+            due: Due::Date { date: tue, time: Some(at(23, 30)) },
+            reminders: None,
+            ticked: None,
+            ticked_for: None,
+        });
+        let h = Harness::new("quick-ticks", tue.at(10, 0, 0, 0), sem);
+        let app = h.ui.global::<App>();
+
+        assert_eq!(app.get_todos_open(), 3);
+        assert_eq!(app.get_todos_next().row_count(), 3);
+
+        // Tick row 0, then 100 ms later (mid-cross-out) tick row 1.
+        app.invoke_tick_todo(0);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(100));
+        app.invoke_tick_todo(1);
+
+        // Both ticks are saved immediately, while the short list waits for the cross-out animation.
+        let on_disk = h.saved_semesters();
+        assert_eq!(on_disk.todos[0].ticked, Some(tue));
+        assert_eq!(on_disk.todos[1].ticked, Some(tue));
+        assert_eq!(on_disk.todos[2].ticked, None);
+        assert_eq!(app.get_todos_open(), 1);
+        assert_eq!(app.get_todos_today(), 1);
+        assert_eq!(app.get_todos_next().row_count(), 3);
+
+        // Once CROSS_OUT (480 ms) finishes, `after_tick` drops the two ticked rows from the short list.
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(600));
+        assert_eq!(app.get_todos_next().row_count(), 1);
+        let remaining_row = app.get_todos_next().row_data(0).expect("one remaining item") as usize;
+        assert_eq!(app.get_todos().row_data(remaining_row).unwrap().text, "Third task");
+
+        // Undoing twice unticks both items on disk.
+        app.invoke_undo();
+        app.invoke_undo();
+        let restored = h.saved_semesters();
+        assert_eq!(restored.todos[0].ticked, None);
+        assert_eq!(restored.todos[1].ticked, None);
+        assert_eq!(app.get_todos_open(), 3);
+    });
+}
+
+#[test]
+fn undo_after_each_kind_of_change_restores_the_file() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("undo-all", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+
+        let check = |label: &str, change: &dyn Fn(&Harness)| {
+            let before = h.saved_semesters();
+            change(&h);
+            let after = h.saved_semesters();
+            assert_ne!(after, before, "{label}: expected schedule.toml to change");
+            assert!(app.get_undo_available(), "{label}: expected Undo to be available");
+            app.invoke_undo();
+            let restored = h.saved_semesters();
+            assert_eq!(restored, before, "{label}: Undo did not restore schedule.toml");
+        };
+
+        // 1. Add a course
+        check("add course", &|h| {
+            h.ui.global::<App>().invoke_new_course();
+            let e = h.ui.global::<Editor>();
+            e.set_code_letters("ENG".into());
+            e.set_code_digits("101".into());
+            e.set_name("English".into());
+            e.set_units("3".into());
+            e.invoke_set_day(0, 0, true); // Sun
+            e.invoke_set_start(0, "09:00".into());
+            e.invoke_set_end(0, "09:50".into());
+            e.invoke_save();
+        });
+
+        // 2. Edit a course
+        check("edit course", &|h| {
+            h.ui.global::<App>().invoke_edit_course(0);
+            let e = h.ui.global::<Editor>();
+            e.set_name("Algorithms".into());
+            e.invoke_save();
+        });
+
+        // 3. Hide a course
+        check("hide course", &|h| {
+            h.ui.global::<App>().invoke_hide_course(0, "finished".into());
+        });
+
+        // 4. Delete a course
+        check("delete course", &|h| {
+            h.ui.global::<App>().invoke_delete_course(1);
+        });
+
+        // 5. Cancel a class for this week (Tue = offset 0, 08:00 = 480 min)
+        check("cancel class", &|h| {
+            h.ui.global::<App>().invoke_toggle_cancel(0, 0, 8 * 60);
+        });
+
+        // 6. Switch a class online for this week
+        check("switch online", &|h| {
+            h.ui.global::<App>().invoke_toggle_online(0, 0, 8 * 60);
+        });
+
+        // 7. Add an event
+        check("add event", &|h| {
+            h.ui.global::<App>().invoke_new_event();
+            let e = h.ui.global::<EventEditor>();
+            e.set_title("Pop quiz".into());
+            e.invoke_save();
+        });
+
+        // 8. Delete an event
+        check("delete event", &|h| {
+            h.ui.global::<App>().invoke_delete_event(0);
+        });
+
+        // 9. Add a plan
+        check("add plan", &|h| {
+            h.ui.global::<App>().invoke_new_plan();
+            let p = h.ui.global::<PlanEditor>();
+            p.set_name("Study".into());
+            p.invoke_set_weekly(true);
+            p.invoke_set_day(0, true); // Sun
+            p.invoke_save();
+        });
+
+        // 10. Delete a plan (plans sit after courses in App.courses)
+        check("delete plan", &|h| {
+            let course_count = h.ui.global::<App>().get_course_count();
+            h.ui.global::<App>().invoke_delete_plan(course_count);
+        });
+
+        // 11. Add a checklist item
+        check("add todo", &|h| {
+            h.ui.global::<App>().invoke_open_checklist(false);
+            let t = h.ui.global::<TodoEditor>();
+            t.set_text("Buy notebooks".into());
+            t.invoke_save();
+        });
+
+        // 12. Tick a checklist item
+        check("tick todo", &|h| {
+            h.ui.global::<App>().invoke_tick_todo(0);
+        });
+
+        // 13. Delete a checklist item
+        check("delete todo", &|h| {
+            h.ui.global::<App>().invoke_delete_todo(0);
+        });
+
+        // 14. Add a semester (with non-overlapping dates)
+        check("add semester", &|h| {
+            let names = h.ui.global::<NameDialog>();
+            names.invoke_show(false, "".into());
+            names.set_name("Spring 2027".into());
+            h.controller.semester_dates.set((Some(jiff::civil::date(2027, 4, 1)), Some(jiff::civil::date(2027, 7, 1))));
+            names.invoke_confirm();
+        });
+
+        // 15. Delete a semester (add one first, then verify deleting it undoes cleanly)
+        {
+            let names = h.ui.global::<NameDialog>();
+            names.invoke_show(false, "".into());
+            names.set_name("Summer 2027".into());
+            h.controller
+                .semester_dates
+                .set((Some(jiff::civil::date(2027, 8, 1)), Some(jiff::civil::date(2027, 9, 15))));
+            names.invoke_confirm();
+        }
+        check("delete semester", &|h| {
+            h.ui.global::<App>().invoke_delete_semester(1);
+        });
+    });
+}
+
+#[test]
+fn dev_load_worst_case_stays_in_test_mode_and_restores_real_data() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("dev-worst", tue.at(11, 20, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+        let dev = h.ui.global::<Dev>();
+
+        let before = h.saved_semesters();
+        assert_eq!(app.get_course_count(), 2);
+
+        dev.invoke_set_testing(true);
+        assert!(dev.get_testing());
+        dev.invoke_load_worst();
+
+        assert_eq!(app.get_course_count(), 13);
+        assert_eq!(app.get_semesters().row_count(), 3);
+        // 60 standalone todos + 3 calendar assignments shown in the checklist.
+        assert_eq!(h.controller.state.borrow().semesters.todos.len(), 60);
+        assert_eq!(app.get_todos().row_count(), 63);
+        // Test mode never writes over the student's real schedule.toml.
+        assert_eq!(h.saved_semesters(), before);
+
+        // Leaving test mode brings back the real schedule and settings untouched.
+        dev.invoke_set_testing(false);
+        assert!(!dev.get_testing());
+        assert_eq!(app.get_course_count(), 2);
+        assert_eq!(app.get_semesters().row_count(), 1);
+        assert_eq!(h.saved_semesters(), before);
+    });
+}

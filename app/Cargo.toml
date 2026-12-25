@@ -40,6 +40,9 @@ slint = { workspace = true, features = ["unstable-winit-030"] }
 slint-build.workspace = true
 winresource = "0.1"
 
+[dev-dependencies]
+i-slint-backend-testing = "1.19"
+
 [package.metadata.winresource]
 ProductName = "Dili Schedule"
 FileDescription = "Dili Schedule"

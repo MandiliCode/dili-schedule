@@ -317,6 +317,9 @@ msgstr "Jadwal"
 msgid "Load the test schedule"
 msgstr "Muat jadwal uji coba"
 
+msgid "Load the worst case"
+msgstr "Muat kasus terburuk"
+
 msgid "Send a notification"
 msgstr "Kirim notifikasi"
 
