@@ -116,21 +116,36 @@ export global Editor {
     callback delete();
 }
 
+// What stopped a semester from being saved.
+export enum NameProblem { none, missing-dates, end-before-start, overlap }
+
 export global NameDialog {
     in-out property <bool> open;
     in-out property <bool> renaming;     // false = new semester
+    in-out property <bool> asking-dates; // opened at start for a semester saved without dates
     in-out property <string> name;
     in-out property <bool> copy-courses;
     // The first and the last day of classes, "" while they aren't set.
     in property <string> start;
     in property <string> end;
-    in-out property <int> variant;       // the phrasing of why dates are a good idea
+    in property <NameProblem> problem;
+    in property <string> overlap-name;   // the semester whose dates are in the way
+    in-out property <int> variant;       // the phrasing of why dates are needed
     callback opened();                   // Rust fills in the dates
-    callback clear-date(bool /* the last day */);
     callback confirm();
 
     public function show(rename: bool, current-name: string) {
         renaming = rename;
+        asking-dates = false;
+        name = current-name;
+        copy-courses = false;
+        variant = App.phrase("semester-dates");
+        opened();
+        open = true;
+    }
+    public function show-missing-dates(current-name: string) {
+        renaming = true;
+        asking-dates = true;
         name = current-name;
         copy-courses = false;
         variant = App.phrase("semester-dates");
@@ -149,6 +164,7 @@ export global Confirm {
     in-out property <string> subject;  // the semester's name or the course code
     in-out property <int> index;       // the semester to delete
     in-out property <int> variant;     // picks one of several phrasings
+    callback cancelled();              // dismissed without saving or discarding (clears pending quit)
 
     public function ask(what: ConfirmKind, about: string, i: int) {
         kind = what;
@@ -637,7 +653,7 @@ component EmojiField inherits VerticalLayout {
     }
 }
 
-// Course code: a letters box (up to 4, in capitals) and a digits box (up to 3), kept in
+// Course code: a letters box (up to 4, in capitals) and a digits box (up to 4), kept in
 // this order in Arabic too, like the code is written. An older code that doesn't fit stays
 // in one plain box. All three always exist (only one way is visible), so the keyboard
 // focus can move to the right one when the editor opens.
@@ -670,7 +686,7 @@ component CodeInput inherits HorizontalLayout {
         accepted => { Editor.save(); }
     }
     if !Editor.code-legacy: TextField {
-        width: 58px;
+        width: 68px;
         text <=> Editor.code-digits;
         placeholder: "201";
         mono: true;
@@ -1015,15 +1031,7 @@ export component CourseEditor inherits Dialog {
     }
 }
 
-component RecommendedTag inherits Rectangle {
-    width: rec.preferred-width + 12px;
-    height: 19px;
-    border-radius: 5px;
-    background: Theme.accent;
-    rec := Text { text: @tr("Recommended"); color: Theme.on-accent; font-size: 11px; font-weight: 600; }
-}
-
-// New semester / edit semester.
+// New semester / edit semester / startup prompt for a semester saved without dates.
 export component NameDialogView inherits Dialog {
     open: NameDialog.open;
     dialog-width: 480px;
@@ -1034,9 +1042,12 @@ export component NameDialogView inherits Dialog {
             NameDialog.open = false;
         }
     }
+    save-key => { NameDialog.confirm(); }
 
     DialogHeader {
-        title: NameDialog.renaming ? @tr("Edit semester") : @tr("New semester");
+        title: NameDialog.asking-dates ? @tr("Set your semester dates")
+            : NameDialog.renaming ? @tr("Edit semester")
+            : @tr("New semester");
         close => { NameDialog.open = false; }
     }
     VerticalLayout {
@@ -1044,6 +1055,12 @@ export component NameDialogView inherits Dialog {
         padding-right: 22px;
         padding-top: 10px;
         spacing: 14px;
+        if NameDialog.asking-dates: Label {
+            text: @tr("Semesters now need start and end dates so reminders know which term is running.");
+            color: Theme.text-2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
         Field {
             label: @tr("Name");
             TextField {
@@ -1053,7 +1070,7 @@ export component NameDialogView inherits Dialog {
                 accepted => { NameDialog.confirm(); }
             }
         }
-        // The dates of the semester, optional but a good idea.
+        // The dates of the semester (required).
         VerticalLayout {
             spacing: 6px;
             HorizontalLayout {
@@ -1064,24 +1081,22 @@ export component NameDialogView inherits Dialog {
                     DateField {
                         target: 2 + k;
                         text: k == 0 ? NameDialog.start : NameDialog.end;
-                        clearable: true;
-                        cleared => { NameDialog.clear-date(k == 1); }
+                        clearable: false;
                     }
                 }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                if !Theme.rtl: VerticalLayout { alignment: start; RecommendedTag { } }
-                Label {
-                    text: [@tr("So I don't bother you in the summer break."), @tr("Otherwise I'll wake you up for class in July. I mean it."),
-                        @tr("So your holidays stay holidays, without me ringing.")][Math.mod(NameDialog.variant, 3)];
-                    color: Theme.text-2;
-                    font-size: 12.5px;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                    vertical-alignment: top;
-                }
-                if Theme.rtl: VerticalLayout { alignment: start; RecommendedTag { } }
+            if NameDialog.problem == NameProblem.none: Label {
+                text: [@tr("So I don't bother you in the summer break."), @tr("Otherwise I'll wake you up for class in July. I mean it."),
+                    @tr("So your holidays stay holidays, without me ringing.")][Math.mod(NameDialog.variant, 3)];
+                color: Theme.text-2;
+                font-size: 12.5px;
+                wrap: word-wrap;
+            }
+            if NameDialog.problem != NameProblem.none: Notice {
+                warning: false;
+                text: NameDialog.problem == NameProblem.missing-dates ? @tr("Pick both the first and last day of classes.")
+                    : NameDialog.problem == NameProblem.end-before-start ? @tr("The last day can't be before the first day.")
+                    : @tr("These dates overlap with {}.", NameDialog.overlap-name);
             }
         }
         if !NameDialog.renaming: HorizontalLayout {
@@ -1099,7 +1114,7 @@ export component NameDialogView inherits Dialog {
         spacing: 10px;
         alignment: Theme.rtl ? start : end;
         if Theme.rtl: Button { primary: true; text: NameDialog.renaming ? @tr("Save") : @tr("Create"); clicked => { NameDialog.confirm(); } }
-        Button { text: @tr("Cancel"); clicked => { NameDialog.open = false; } }
+        Button { text: NameDialog.asking-dates ? @tr("Later") : @tr("Cancel"); clicked => { NameDialog.open = false; } }
         if !Theme.rtl: Button { primary: true; text: NameDialog.renaming ? @tr("Save") : @tr("Create"); clicked => { NameDialog.confirm(); } }
     }
 }
@@ -1350,7 +1365,7 @@ export component ConfirmDialogView inherits Dialog {
     open: Confirm.open;
     no-tab: true;
     dialog-width: 440px;
-    dismissed => { Confirm.open = false; }
+    dismissed => { Confirm.open = false; Confirm.cancelled(); }
     // Ctrl+S saves; it never says yes to "Delete CS 201?".
     save-key => {
         if Confirm.kind == ConfirmKind.unsaved {
@@ -1371,7 +1386,7 @@ export component ConfirmDialogView inherits Dialog {
     property <string> s: Confirm.subject;
     property <int> v: Confirm.variant;
     property <bool> danger: k != ConfirmKind.zero-hours && k != ConfirmKind.unsaved;
-    outside-clicked => { Confirm.open = false; }
+    outside-clicked => { Confirm.open = false; Confirm.cancelled(); }
     property <string> title: k == ConfirmKind.delete-semester || k == ConfirmKind.delete-course ? @tr("Delete {}?", s)
         : k == ConfirmKind.load-sample ? @tr("Swap your courses for the sample?")
         : k == ConfirmKind.clear ? @tr("Start with an empty schedule?")
@@ -1411,7 +1426,7 @@ export component ConfirmDialogView inherits Dialog {
 
     DialogHeader {
         title: root.title;
-        close => { Confirm.open = false; }
+        close => { Confirm.open = false; Confirm.cancelled(); }
     }
     VerticalLayout {
         padding-left: 24px;
@@ -1432,7 +1447,7 @@ export component ConfirmDialogView inherits Dialog {
         if Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
         // "Save your changes?" also offers to throw them away.
         if !Theme.rtl && root.k == ConfirmKind.unsaved: Button { danger: true; text: @tr("Discard"); clicked => { Confirm.discard(); } }
-        Button { text: root.no-text; clicked => { Confirm.open = false; } }
+        Button { text: root.no-text; clicked => { Confirm.open = false; Confirm.cancelled(); } }
         if Theme.rtl && root.k == ConfirmKind.unsaved: Button { danger: true; text: @tr("Discard"); clicked => { Confirm.discard(); } }
         if !Theme.rtl: Button { primary: !root.danger; danger: root.danger; text: root.yes-text; clicked => { Confirm.yes(); } }
     }

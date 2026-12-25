@@ -7,7 +7,7 @@ import { ActionMenu } from "menu.slint";
 import { TimePicker } from "picker.slint";
 import { DateField, DatePicker } from "dates.slint";
 import { Icon, Icons, Button, TextField, Field, Label, Chip, Toggle, DayToggle, Caps, Mono, TickBox, Spring, Tween } from "widgets.slint";
-import { Notice } from "dialog.slint";
+import { Notice, ScrollHint } from "dialog.slint";
 
 export enum TodoProblem { none, no-text, no-days, past }
 
@@ -204,12 +204,19 @@ export component ChecklistPage inherits VerticalLayout {
     Rectangle {
         vertical-stretch: 1;
         min-height: 200px;
-        if App.todos.length > 0: Flickable {
+        if App.todos.length > 0: todo-flick := Flickable {
             content-height: rows.preferred-height;
             interactive: rows.preferred-height > self.height;
             rows := VerticalLayout {
                 alignment: start;
                 for t[i] in App.todos: TodoRow { index: i; t: t; }
+            }
+            ScrollHint {
+                x: 0;
+                y: todo-flick.height - self.height - todo-flick.content-y;
+                width: todo-flick.width;
+                fade-color: Theme.bg;
+                shown: todo-flick.interactive && -todo-flick.content-y < rows.preferred-height - todo-flick.height - 6px;
             }
         }
         if App.todos.length == 0: VerticalLayout {

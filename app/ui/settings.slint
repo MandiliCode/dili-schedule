@@ -149,10 +149,36 @@ component SemesterRow inherits Rectangle {
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
-        spacing: 10px;
+        spacing: 8px;
         if !Theme.rtl: Radio { on: root.active; }
+        if Theme.rtl: Text {
+            text: root.semester.dates != "" ? root.semester.dates : @tr("{n} course" | "{n} courses" % root.semester.courses);
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        if Theme.rtl && root.semester.current && App.semesters.length > 1: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 19px;
+                width: cur-rtl.preferred-width + 10px;
+                border-radius: 5px;
+                background: Theme.accent;
+                cur-rtl := Text { text: @tr("Current"); color: Theme.on-accent; font-size: 10.5px; font-weight: 600; }
+            }
+        }
         Label { text: root.semester.name; font-size: 14px; font-weight: root.active ? 600 : 400; horizontal-stretch: 1; overflow: elide; }
-        Text {
+        if !Theme.rtl && root.semester.current && App.semesters.length > 1: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 19px;
+                width: cur-ltr.preferred-width + 10px;
+                border-radius: 5px;
+                background: Theme.accent;
+                cur-ltr := Text { text: @tr("Current"); color: Theme.on-accent; font-size: 10.5px; font-weight: 600; }
+            }
+        }
+        if !Theme.rtl: Text {
             text: root.semester.dates != "" ? root.semester.dates : @tr("{n} course" | "{n} courses" % root.semester.courses);
             color: Theme.muted;
             font-size: 12px;

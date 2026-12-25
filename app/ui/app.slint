@@ -14,7 +14,7 @@ import "fonts/IBMPlexMono-SemiBold.ttf";
 
 import { Theme, ThemeChoice } from "theme.slint";
 import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView } from "state.slint";
-import { TopBar, WarningBanner, DatesTip, EmptyState } from "parts.slint";
+import { TopBar, OtherSemesterBar, WarningBanner, DatesTip, EmptyState } from "parts.slint";
 import { MonthView } from "calendar.slint";
 import { EventEditor, EventEditorView, EventProblem } from "event.slint";
 import { DatePicker, DatePickerView, DateCell } from "dates.slint";
@@ -25,7 +25,7 @@ import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { ActionMenu, ActionMenuView } from "menu.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem, LinkDialog, LinkDialogView } from "editor.slint";
+import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem, LinkDialog, LinkDialogView } from "editor.slint";
 import { HueRing, EmojiPicker } from "dialog.slint";
 import { Dev } from "devtools.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
@@ -38,7 +38,7 @@ import { Tween, Spring } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog }
+export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog }
 
 // The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
 // double-click it to go back to the default width.
@@ -268,6 +268,7 @@ export component AppWindow inherits Window {
             spacing: 14px;
 
             if App.timetable-open: TopBar { }
+            if App.viewing-other && App.timetable-open: OtherSemesterBar { }
             if App.warning != "": WarningBanner { }
             if App.dates-tip && App.timetable-open: DatesTip { }
             if App.calendar-open: MonthView { vertical-stretch: 1; }
@@ -411,22 +412,6 @@ export component AppWindow inherits Window {
         }
     }
 
-    DatePickerView {
-        width: root.width;
-        height: root.height;
-        closed => {
-            if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else if NameDialog.open {
-                semester-window.focus-keys();
-            } else {
-                keys.focus();
-            }
-        }
-    }
-
     HueRingView {
         width: root.width;
         height: root.height;
@@ -496,6 +481,23 @@ export component AppWindow inherits Window {
     Welcome {
         width: root.width;
         height: root.height;
+    }
+
+    // Above the welcome tour too, so the tour's study-week dates can open it.
+    DatePickerView {
+        width: root.width;
+        height: root.height;
+        closed => {
+            if EventEditor.open {
+                event-editor.focus-keys();
+            } else if PlanEditor.open {
+                plan-editor.focus-keys();
+            } else if NameDialog.open {
+                semester-window.focus-keys();
+            } else if !App.show-welcome {
+                keys.focus();
+            }
+        }
     }
 
     // Above everything else, the welcome tour included.

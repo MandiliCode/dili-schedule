@@ -5,7 +5,8 @@
 import { Theme, ThemeChoice } from "theme.slint";
 import { App } from "state.slint";
 import { Confirm, ConfirmKind } from "editor.slint";
-import { Icon, Icons, Button, Segmented, ChoiceCard, Label, Tween } from "widgets.slint";
+import { DateField } from "dates.slint";
+import { Icon, Icons, Button, Segmented, ChoiceCard, Label, Field, Tween } from "widgets.slint";
 
 // A tiny window drawing used on the theme cards.
 component ThemePreview inherits Rectangle {
@@ -207,7 +208,7 @@ export component Welcome inherits Rectangle {
 
     card := Rectangle {
         width: min(640px, root.width - 48px);
-        height: min(540px, root.height - 48px);
+        height: min(580px, root.height - 48px);
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2 + (1 - root.shown) * 20px;
         border-radius: 22px;
@@ -323,7 +324,7 @@ export component Welcome inherits Rectangle {
                 }
             }
 
-            // 4. Week + starting schedule
+            // 4. Week + semester dates + starting schedule
             Page {
                 index: 3;
                 step: root.step;
@@ -334,6 +335,18 @@ export component Welcome inherits Rectangle {
                     options: [@tr("Sun – Thu"), @tr("Mon – Fri"), @tr("Mon – Sat")];
                     selected: App.week-preset;
                     picked(i) => { App.set-week-preset(i); }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    for k in Theme.rtl ? [1, 0] : [0, 1]: Field {
+                        label: k == 0 ? @tr("First day of classes") : @tr("Last day of classes");
+                        horizontal-stretch: 1;
+                        DateField {
+                            target: 6 + k;
+                            text: k == 0 ? App.welcome-start : App.welcome-end;
+                            clearable: false;
+                        }
+                    }
                 }
                 Label { text: @tr("Start with"); font-size: 14px; font-weight: 600; }
                 // 0 = keep current, 1 = sample, 2 = empty (mirrored for right-to-left)

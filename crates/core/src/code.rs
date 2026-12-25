@@ -1,20 +1,20 @@
 //! Course codes as two parts: up to 4 letters (any language, shown in capitals)
-//! and up to 3 digits, like "CS 201". The editor has one box for each.
+//! and up to 4 digits, like "CS 201" or "CS 1101". The editor has one box for each.
 //!
-//! Codes saved by older versions can be anything ("CS-201L", "MATH2020"); they still load
+//! Codes saved by older versions can be anything ("CS-201L", "MATH20201"); they still load
 //! and show exactly as they are. `CodeParts::split` only says whether one fits the boxes.
 
 /// Most letters in a code.
 pub const MAX_CODE_LETTERS: usize = 4;
 /// Most digits in a code.
-pub const MAX_CODE_DIGITS: usize = 3;
+pub const MAX_CODE_DIGITS: usize = 4;
 
 /// The two parts of a course code, as the editor shows them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CodeParts {
     /// Up to 4 letters, in capitals where the script has them.
     pub letters: String,
-    /// Up to 3 digits, always 0–9.
+    /// Up to 4 digits, always 0–9.
     pub digits: String,
 }
 
@@ -52,7 +52,7 @@ impl CodeParts {
         typed.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_uppercase).take(MAX_CODE_LETTERS).collect()
     }
 
-    /// Cleans what was typed in the digits box: digits only (Arabic-Indic read as 0–9), at most 3.
+    /// Cleans what was typed in the digits box: digits only (Arabic-Indic read as 0–9), at most 4.
     pub fn clean_digits(typed: &str) -> String {
         typed.chars().filter_map(ascii_digit).take(MAX_CODE_DIGITS).collect()
     }
@@ -93,6 +93,8 @@ mod tests {
         assert_eq!(CodeParts::split("CS 201"), parts("CS", "201"));
         assert_eq!(CodeParts::split("cs201"), parts("CS", "201"));
         assert_eq!(CodeParts::split("MATH-202"), parts("MATH", "202"));
+        assert_eq!(CodeParts::split("MATH2020"), parts("MATH", "2020"));
+        assert_eq!(CodeParts::split("CS 1101"), parts("CS", "1101"));
         assert_eq!(CodeParts::split("  ENG 1 "), parts("ENG", "1"));
         assert_eq!(CodeParts::split("ENG"), parts("ENG", ""));
         assert_eq!(CodeParts::split("101"), parts("", "101"));
@@ -102,7 +104,7 @@ mod tests {
 
     #[test]
     fn keeps_old_codes_that_dont_fit() {
-        for code in ["CS-201L", "MATH2020", "PHYSX 110", "CS  201", "CS 2 01", "-201", "CS-", "C++ 1", "CS 201 A"] {
+        for code in ["CS-201L", "MATH20201", "PHYSX 110", "CS  201", "CS 2 01", "-201", "CS-", "C++ 1", "CS 201 A"] {
             assert_eq!(CodeParts::split(code), None, "{code}");
         }
     }
@@ -112,7 +114,7 @@ mod tests {
         assert_eq!(CodeParts::clean_letters("cs 2x"), "CSX");
         assert_eq!(CodeParts::clean_letters("abcdef"), "ABCD");
         assert_eq!(CodeParts::clean_letters("عال1"), "عال");
-        assert_eq!(CodeParts::clean_digits("2a0١9"), "201");
+        assert_eq!(CodeParts::clean_digits("2a0١98"), "2019");
         assert_eq!(CodeParts::clean_digits("۱۲"), "12");
     }
 

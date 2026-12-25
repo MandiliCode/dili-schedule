@@ -72,19 +72,32 @@ impl Controller {
         }
     }
 
+    /// Joins an online class from the running semester (used by the Now card even while viewing another semester).
+    pub(super) fn join_live(&self, course: usize, meeting: Option<usize>) {
+        let link = {
+            let st = self.state.borrow();
+            st.running_schedule().and_then(|s| s.link_for(course, meeting.unwrap_or(usize::MAX)))
+        };
+        if let Some(link) = link {
+            let result = opener::open_browser(&link);
+            self.not_opened(Some(link), result);
+        }
+    }
+
     /// "Join" on a notification: "2026-12-23|930|CS 201". When the class was changed since, or
     /// lost its link, the app opens instead.
     pub(super) fn join_from_notification(&self, argument: &str) {
         let Some(Subject::Class { code, date, start }) = snoozed_class(argument) else { return self.show_window() };
         let class = {
             let st = self.state.borrow();
-            let schedule = st.schedule();
-            let mut on_day = schedule.classes_on(date).into_iter();
-            let class = on_day.find(|b| b.start == start && schedule.courses[b.course].code == code);
-            class.filter(|b| schedule.link_for(b.course, b.meeting).is_some())
+            st.running_schedule().and_then(|schedule| {
+                let mut on_day = schedule.classes_on(date).into_iter();
+                let class = on_day.find(|b| b.start == start && schedule.courses[b.course].code == code);
+                class.filter(|b| schedule.link_for(b.course, b.meeting).is_some())
+            })
         };
         match class {
-            Some(b) => self.join(b.course, Some(b.meeting)),
+            Some(b) => self.join_live(b.course, Some(b.meeting)),
             None => self.show_window(),
         }
     }

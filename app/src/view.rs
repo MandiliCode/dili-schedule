@@ -565,16 +565,29 @@ pub fn hour_labels(first: u16, last: u16, fmt: &Format) -> Vec<SharedString> {
 const JOIN_EARLY: u16 = 10;
 
 /// The status card's content. `variant` picks the day's phrasing (e.g. the day of the year).
-pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant: u32) -> StatusView {
+/// `same_semester`: false when the UI is showing another semester (falls back to preset colours
+/// because `Theme`'s custom hue slots belong to the viewed semester).
+pub fn status(
+    agenda: Agenda,
+    lang: &str,
+    same_semester: bool,
+    today: Date,
+    now: TimeOfDay,
+    fmt: &Format,
+    variant: u32,
+) -> StatusView {
     let schedule = agenda.schedule;
     let time = |minutes: u16| SharedString::from(fmt.time(minutes.into()));
     let todays = agenda.on(today);
     let (off, holiday) = off(schedule, today);
+    let course_colors = color_indices(schedule);
+    let plan_colors = plan_colors(agenda);
     let base = StatusView {
         variant: variant as i32,
         then_course: -1,
         course: -1,
         meeting: -1,
+        emoji: -1,
         off,
         holiday,
         ..Default::default()
@@ -583,8 +596,21 @@ pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant
         What::Class(b) => b.course as i32,
         What::Plan(i) => plan_index(schedule, i),
     };
+    let info = |h: &Happening| match h.what {
+        What::Class(b) => {
+            let c = &schedule.courses[b.course];
+            let color = if same_semester { course_colors[b.course] } else { c.color.index() as i32 };
+            (c.code.clone(), c.name.get(lang).to_owned(), color, emoji_index(c.emoji.as_deref()), false)
+        }
+        What::Plan(i) => {
+            let p = &agenda.plans[i];
+            let color = if same_semester { plan_colors[i] } else { p.color.index() as i32 };
+            (String::new(), p.name.clone(), color, emoji_index(p.emoji.as_deref()), true)
+        }
+    };
     // What's the same for something running and something coming up.
     let about = |h: &Happening| {
+        let (code, name, color, emoji, plan) = info(h);
         let (room, online, link, meeting) = match h.what {
             What::Class(b) => {
                 let online = schedule.is_online(&b, &schedule.week_start(h.date).to_string());
@@ -602,6 +628,11 @@ pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant
             meeting,
             start: time(h.start.minutes()),
             end: time(h.end_minutes),
+            code: code.into(),
+            name: name.into(),
+            color,
+            emoji,
+            plan,
             ..base.clone()
         }
     };
@@ -612,6 +643,7 @@ pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant
             // The next one today that starts once this one is over.
             let end = if what.date < today { what.end_minutes.saturating_sub(DAY) } else { what.end_minutes };
             let then = todays.iter().find(|h| h.start.minutes() >= end);
+            let (then_code, then_name, then_color, _, then_plan) = then.map(info).unwrap_or_default();
             let length = (what.end_minutes - what.start.minutes()).max(1);
             let progress = (f32::from(length.saturating_sub(minutes_left)) / f32::from(length)).clamp(0.0, 1.0);
             StatusView {
@@ -622,6 +654,10 @@ pub fn status(agenda: Agenda, today: Date, now: TimeOfDay, fmt: &Format, variant
                 weekday: weekday_of(today).index() as i32,
                 then_course: then.map_or(-1, index),
                 then_start: then.map(|h| time(h.start.minutes())).unwrap_or_default(),
+                then_code: then_code.into(),
+                then_name: then_name.into(),
+                then_color,
+                then_plan,
                 ..about(&what)
             }
         }
@@ -762,7 +798,7 @@ mod tests {
 
     fn kind_at(day: Weekday, time: &str) -> StatusView {
         let s = sample_for_week(WEEK_PRESETS[0]);
-        status(only(&s), on(day), time.parse().unwrap(), &Format::new("en", None, false), 0)
+        status(only(&s), "en", true, on(day), time.parse().unwrap(), &Format::new("en", None, false), 0)
     }
 
     #[test]
@@ -897,7 +933,7 @@ mod tests {
         let mut s = sample_for_week(WEEK_PRESETS[0]);
         s.courses[0].online = true;
         let fmt = Format::new("en", None, false);
-        let at = |s: &Schedule, time: &str| status(only(s), on(Sun), t(time), &fmt, 0);
+        let at = |s: &Schedule, time: &str| status(only(s), "en", true, on(Sun), t(time), &fmt, 0);
         // Online, but no link yet.
         assert_eq!((at(&s, "07:55").online, at(&s, "07:55").join), (true, false));
         s.courses[0].link = Some("https://zoom.us/j/1".into());
@@ -968,7 +1004,7 @@ mod tests {
         assert_eq!(minutes_since(now.now_day, friday, t("00:20")), 24 * 60 + 20);
         assert_eq!(shown(only(&s), friday, t("01:00"), 0).week[4], days_after(on(Weekday::Thu), 7));
         let fmt = Format::new("en", None, false);
-        let st = status(only(&s), friday, t("00:20"), &fmt, 0);
+        let st = status(only(&s), "en", true, friday, t("00:20"), &fmt, 0);
         assert_eq!((st.kind, st.minutes_left.as_str(), st.percent.as_str()), (StatusKind::Now, "40", "56%"));
         assert_eq!(range(&fmt, t("23:30"), t("01:00")), "11:30 PM – 1:00 AM \u{200e}+1\u{200e}");
     }
@@ -1019,7 +1055,7 @@ mod tests {
         let day = calendar_day(only(&s), on(Weekday::Wed), on(Weekday::Mon), &fmt);
         assert_eq!((day.off, day.classes.row_count(), day.events.row_count()), (1, 0, 1));
         // On the holiday itself: a break, and the next class is on Sunday.
-        let st = status(only(&s), on(Weekday::Wed), t("09:00"), &fmt, 0);
+        let st = status(only(&s), "en", true, on(Weekday::Wed), t("09:00"), &fmt, 0);
         assert_eq!((st.kind, st.off, st.days_ahead, st.date.as_str()), (StatusKind::OnBreak, 1, 4, ""));
     }
 

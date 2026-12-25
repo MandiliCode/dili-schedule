@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, Plan, ScheduleError, TimeOfDay, Todo, Weekday};
+use crate::{Event, Plan, ScheduleError, TimeOfDay, Todo, Weekday, days_between};
 
 /// Every semester the student keeps, and which one is shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +77,56 @@ impl Semesters {
         }
         self.active = self.active.min(self.semesters.len() - 1);
     }
+
+    /// Which semester is really running at `now`, by date.
+    ///
+    /// A dated semester runs from its first day until its last day of classes or its last
+    /// non-dropped timed event (whichever is later), ending when the next semester starts.
+    /// If none matches by date and the active semester was saved without dates, that semester
+    /// keeps working as before until given dates; otherwise it's semester break (`None`).
+    pub fn running_index(&self, now: DateTime) -> Option<usize> {
+        let mut best: Option<(Date, usize)> = None;
+        for (i, sem) in self.semesters.iter().enumerate() {
+            let Some((starts, _)) = sem.dates().filter(|(s, e)| s <= e) else { continue };
+            let next_start = self
+                .semesters
+                .iter()
+                .filter_map(|other| other.dates().filter(|(s, e)| s <= e).map(|(s, _)| s))
+                .filter(|&s| s > starts)
+                .min();
+            if sem.is_active_at(now, next_start) && best.is_none_or(|(b, _)| starts >= b) {
+                best = Some((starts, i));
+            }
+        }
+        if let Some((_, i)) = best {
+            return Some(i);
+        }
+        (!self.current().has_dates()).then_some(self.active.min(self.semesters.len() - 1))
+    }
+
+    /// The next dated semester starting after `today`, with how many days until it starts.
+    pub fn next_semester(&self, today: Date) -> Option<(usize, i64)> {
+        self.semesters
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| {
+                let (starts, ends) = s.dates()?;
+                (starts <= ends && starts > today).then_some((i, starts))
+            })
+            .min_by_key(|(_, starts)| *starts)
+            .map(|(i, starts)| (i, days_between(today, starts)))
+    }
+
+    /// Another semester whose dates overlap `[starts, ends]`, ignoring `ignore` (the one being edited).
+    pub fn overlapping(&self, starts: Date, ends: Date, ignore: Option<usize>) -> Option<usize> {
+        self.semesters.iter().enumerate().find_map(|(i, sem)| {
+            if Some(i) == ignore {
+                return None;
+            }
+            let (s, e) = sem.dates().filter(|(s, e)| s <= e)?;
+            (starts <= e && s <= ends).then_some(i)
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,6 +134,37 @@ pub struct Semester {
     pub name: String,
     #[serde(flatten)]
     pub schedule: Schedule,
+}
+
+impl Semester {
+    /// Whether both the first and last day of classes are set.
+    pub fn has_dates(&self) -> bool {
+        self.schedule.starts.is_some() && self.schedule.ends.is_some()
+    }
+
+    /// `(starts, ends)` when both dates are set.
+    pub fn dates(&self) -> Option<(Date, Date)> {
+        Some((self.schedule.starts?, self.schedule.ends?))
+    }
+
+    /// Whether `now` falls in this semester: from `starts` until `ends` or its last non-dropped
+    /// exam/assignment (whichever is later), ending as soon as `next_start` arrives.
+    pub fn is_active_at(&self, now: DateTime, next_start: Option<Date>) -> bool {
+        let Some((starts, ends)) = self.dates().filter(|(s, e)| s <= e) else {
+            return false;
+        };
+        if now.date() < starts || next_start.is_some_and(|n| now.date() >= n) {
+            return false;
+        }
+        if now.date() <= ends {
+            return true;
+        }
+        self.schedule.events.iter().any(|e| {
+            e.kind.is_timed()
+                && !e.course.as_deref().is_some_and(|c| self.schedule.is_dropped_code(c))
+                && e.moment() > now
+        })
+    }
 }
 
 impl Default for Semester {
@@ -210,6 +291,19 @@ pub struct Course {
 impl Course {
     pub fn is_hidden(&self) -> bool {
         self.hidden.is_some()
+    }
+
+    /// Hidden because the student dropped it (stops exam and assignment reminders too).
+    pub fn is_dropped(&self) -> bool {
+        self.hidden.as_deref() == Some("dropped")
+    }
+}
+
+impl Schedule {
+    /// Whether every course with `code` in this schedule is hidden as "Dropped".
+    pub fn is_dropped_code(&self, code: &str) -> bool {
+        let mut matching = self.courses.iter().filter(|c| c.code == code);
+        matching.next().is_some_and(|first| first.is_dropped() && matching.all(Course::is_dropped))
     }
 }
 
@@ -650,5 +744,75 @@ mod tests {
         assert!(s.prune_cancelled("2026-12-20"));
         assert!(s.cancelled.is_empty());
         assert!(!toml::to_string(&s).unwrap().contains("cancelled"));
+    }
+
+    #[test]
+    fn running_semester_follows_dates_exams_and_breaks() {
+        use crate::{Event, EventKind};
+        let d = jiff::civil::date;
+        let at = |y, m, day, h, min| d(y, m, day).at(h, min, 0, 0);
+        let mut fall = Semester {
+            name: "Fall".into(),
+            schedule: Schedule { starts: Some(d(2026, 9, 1)), ends: Some(d(2026, 12, 15)), ..Default::default() },
+        };
+        fall.schedule.events.push(Event {
+            kind: EventKind::Final,
+            course: Some("CS 201".into()),
+            title: None,
+            date: d(2026, 12, 22),
+            until: None,
+            done: None,
+            time: Some("14:00".parse().unwrap()),
+            room: None,
+            color: None,
+            hue: None,
+            emoji: None,
+            reminders: None,
+        });
+        let spring = Semester {
+            name: "Spring".into(),
+            schedule: Schedule { starts: Some(d(2027, 1, 10)), ends: Some(d(2027, 5, 1)), ..Default::default() },
+        };
+        let mut all = Semesters { active: 1, semesters: vec![fall, spring], ..Default::default() };
+
+        // Before Fall: break, Spring isn't first, Fall starts in 7 days.
+        assert_eq!(all.running_index(at(2026, 8, 25, 9, 0)), None);
+        assert_eq!(all.next_semester(d(2026, 8, 25)), Some((0, 7)));
+        // During Fall, even while viewing Spring (active = 1).
+        assert_eq!(all.running_index(at(2026, 10, 10, 9, 0)), Some(0));
+        // After classes end (Dec 15) but before the final (Dec 22 14:00): Fall is still current.
+        assert_eq!(all.running_index(at(2026, 12, 18, 10, 0)), Some(0));
+        assert_eq!(all.running_index(at(2026, 12, 22, 13, 59)), Some(0));
+        // Once the final is over: semester break, Spring starts in 19 days.
+        assert_eq!(all.running_index(at(2026, 12, 22, 14, 0)), None);
+        assert_eq!(all.next_semester(d(2026, 12, 22)), Some((1, 19)));
+        // Spring starts: Spring is current (even if Fall somehow had a later exam).
+        all.semesters[0].schedule.events[0].date = d(2027, 1, 15);
+        assert_eq!(all.running_index(at(2027, 1, 10, 8, 0)), Some(1));
+
+        // Overlap detection.
+        assert_eq!(all.overlapping(d(2026, 12, 1), d(2026, 12, 31), None), Some(0));
+        assert_eq!(all.overlapping(d(2026, 12, 1), d(2026, 12, 31), Some(0)), None);
+        assert_eq!(all.overlapping(d(2026, 12, 16), d(2027, 1, 9), None), None);
+
+        // Legacy dateless semester keeps working while active.
+        let legacy = Semesters::default();
+        assert_eq!(legacy.running_index(at(2026, 12, 25, 9, 0)), Some(0));
+    }
+
+    #[test]
+    fn dropped_course_check_handles_shared_codes() {
+        let mut s = Schedule::default();
+        let mut dropped = plain("CS 201", CourseColor::Blue, None);
+        dropped.hidden = Some("dropped".into());
+        let mut finished = plain("MATH 101", CourseColor::Green, None);
+        finished.hidden = Some("finished".into());
+        s.courses = vec![dropped, finished];
+        assert!(s.is_dropped_code("CS 201"));
+        assert!(!s.is_dropped_code("MATH 101"));
+        assert!(!s.is_dropped_code("UNKNOWN"));
+        // If another section with the same code is still active, don't drop its exams.
+        s.courses.push(plain("CS 201", CourseColor::Blue, None));
+        assert!(!s.is_dropped_code("CS 201"));
     }
 }

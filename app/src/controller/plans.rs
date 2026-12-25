@@ -67,7 +67,7 @@ impl Controller {
     }
 
     /// What's in the window, to notice changes.
-    fn plan_contents(&self) -> String {
+    pub(super) fn plan_contents(&self) -> String {
         let (name, place, emoji) = self.plan_texts();
         let draft = self.plan_draft.borrow();
         draft.as_ref().map(|d| d.fingerprint(&name, &place, emoji)).unwrap_or_default()
@@ -197,6 +197,7 @@ impl Controller {
         let (index, plan) = match built {
             Ok(built) => built,
             Err(problem) => {
+                self.pending_quit.set(false);
                 let v = self.phrases.borrow_mut().next("plan-problem");
                 return self.with_ui(|ui| {
                     ui.global::<PlanEditor>().set_problem_v(v);
@@ -229,6 +230,7 @@ impl Controller {
         if changed && !self.after_plan_change(at, &name, &before) {
             self.play_effect(Effect::Save);
         }
+        self.finish_pending_quit();
     }
 
     pub(super) fn delete_plan(&self, plan: usize) {
