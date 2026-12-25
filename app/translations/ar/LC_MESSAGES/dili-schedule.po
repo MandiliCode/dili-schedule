@@ -309,8 +309,8 @@ msgstr "‏ليلة موعد"
 msgid "A holiday"
 msgstr "‏إجازة"
 
-msgid "After the semester"
-msgstr "‏بعد نهاية الفصل"
+msgid "Semester break"
+msgstr "‏إجازة بين الفصول"
 
 msgid "Before an online class"
 msgstr "‏قبل محاضرة أونلاين"
@@ -383,6 +383,9 @@ msgstr "‏خلصت المهام"
 
 msgid "Asking for a link"
 msgstr "‏طلب الرابط"
+
+msgid "Semester dates prompt"
+msgstr "‏نافذة تواريخ الفصل"
 
 msgid "Break something"
 msgstr "‏خرّب شي"
@@ -597,14 +600,17 @@ msgstr "‏اكتب أوقات التنبيه بالدقايق، مثل 30، 10.
 msgid "Credit hours must be a whole number."
 msgstr "‏الساعات لازم تكون رقم صحيح."
 
-msgid "Recommended"
-msgstr "‏ننصح فيه"
+msgid "Set your semester dates"
+msgstr "‏حدّد تواريخ الفصل"
 
 msgid "Edit semester"
 msgstr "‏تعديل الفصل"
 
 msgid "New semester"
 msgstr "‏فصل جديد"
+
+msgid "Semesters now need start and end dates so reminders know which term is running."
+msgstr "‏الحين كل فصل يحتاج تاريخ بداية ونهاية عشان التنبيهات تعرف أي فصل شغّال."
 
 msgid "Name"
 msgstr "‏الاسم"
@@ -627,6 +633,15 @@ msgstr "‏وإلا بصحّيك للمحاضرة في عز الصيف. أتكل
 msgid "So your holidays stay holidays, without me ringing."
 msgstr "‏عشان إجازتك تبقى إجازة، بدون ما أرن عليك."
 
+msgid "Pick both the first and last day of classes."
+msgstr "‏اختار أول يوم وآخر يوم للمحاضرات."
+
+msgid "The last day can't be before the first day."
+msgstr "‏آخر يوم ما يقدر يكون قبل أول يوم."
+
+msgid "These dates overlap with {}."
+msgstr "‏هالتواريخ تتعارض مع {}."
+
 msgid "Start empty"
 msgstr "‏ابدأ فاضي"
 
@@ -635,6 +650,9 @@ msgstr "‏انسخ موادي"
 
 msgid "Create"
 msgstr "‏إنشاء"
+
+msgid "Later"
+msgstr "‏بعدين"
 
 msgid "Hide {} for now?"
 msgstr "‏تخفي {} مؤقتًا؟"
@@ -1152,6 +1170,12 @@ msgstr "‏اليوم اللي بعده"
 msgid "Previous day"
 msgstr "‏اليوم اللي قبله"
 
+msgid "Back to current"
+msgstr "‏ارجع للفصل الحالي"
+
+msgid "Viewing {} · not the current semester. Reminders stay on {}."
+msgstr "‏قاعد تشوف {} · مو الفصل الحالي. التنبيهات تبقى على {}."
+
 msgid "Dismiss"
 msgstr "‏إخفاء"
 
@@ -1313,6 +1337,9 @@ msgstr[2] "‏مادتين"
 msgstr[3] "‏{n} مواد"
 msgstr[4] "‏{n} مادة"
 msgstr[5] "‏{n} مادة"
+
+msgid "Current"
+msgstr "‏الحالي"
 
 msgid "Stop"
 msgstr "‏إيقاف"
@@ -1749,9 +1776,6 @@ msgstr "‏متأخرة"
 msgid "This week"
 msgstr "‏هالأسبوع"
 
-msgid "Later"
-msgstr "‏بعدين"
-
 msgid "Yesterday"
 msgstr "‏أمس"
 
@@ -1848,6 +1872,15 @@ msgstr "‏ما فيه محاضرات للحين. جهّز أقلامك على �
 msgid "Still on break. I'm not waking anyone up."
 msgstr "‏باقي إجازة. ما راح أصحّي أحد."
 
+msgid "Semester break! Time to recharge."
+msgstr "‏إجازة بين الفصول! وقت ترتاح وتشحن طاقتك."
+
+msgid "Between semesters. Enjoy the quiet."
+msgstr "‏بين الفصول الحين. استمتع بالهدوء."
+
+msgid "No classes right now. Enjoy the break!"
+msgstr "‏ما فيه محاضرات الحين. استمتع بالإجازة!"
+
 msgid "The semester is over. You made it!"
 msgstr "‏خلص الفصل. كفو عليك!"
 
@@ -1856,6 +1889,21 @@ msgstr "‏خلاص ما فيه محاضرات. اطلع غيّر جو."
 
 msgid "All done here. See you next semester!"
 msgstr "‏خلصنا هنا. نشوفك الفصل الجاي!"
+
+msgid "Plans and your checklist keep working."
+msgstr "‏خططك ومهامك تبقى شغّالة عادي."
+
+msgid "{} starts tomorrow."
+msgstr "‏{} يبدأ بكرة."
+
+msgid "{} starts in {} day."
+msgid_plural "{} starts in {} days."
+msgstr[0] "‏{} يبدأ اليوم."
+msgstr[1] "‏{} يبدأ بكرة."
+msgstr[2] "‏{} يبدأ بعد يومين."
+msgstr[3] "‏{} يبدأ بعد {} أيام."
+msgstr[4] "‏{} يبدأ بعد {} يوم."
+msgstr[5] "‏{} يبدأ بعد {} يوم."
 
 msgid "CRN {}"
 msgstr "‏الرقم المرجعي {}"

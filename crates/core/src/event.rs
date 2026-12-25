@@ -241,7 +241,11 @@ impl Event {
 pub fn due_events(schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueEvent> {
     let mut out = Vec::new();
     for (i, event) in schedule.events.iter().enumerate() {
-        if !event.kind.is_timed() || event.done.is_some() || event.moment() <= now {
+        if !event.kind.is_timed()
+            || event.done.is_some()
+            || event.moment() <= now
+            || event.course.as_deref().is_some_and(|c| schedule.is_dropped_code(c))
+        {
             continue;
         }
         let passed: Vec<_> = event.passed(now).collect();
@@ -280,13 +284,19 @@ impl Schedule {
         self.events.sort_by_key(|e| (e.date, e.kind.is_timed(), e.time));
     }
 
-    /// The next event (holidays and done assignments aside) that hasn't started, if it's at most `days` days away.
+    /// The next event (holidays, done assignments and dropped courses aside) that hasn't started, if it's at most `days` days away.
     pub fn next_exam(&self, now: DateTime, days: i64) -> Option<usize> {
         let limit = now.date().checked_add(Span::new().days(days)).unwrap_or(now.date());
         self.events
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.kind.is_timed() && e.done.is_none() && e.moment() > now && e.date <= limit)
+            .filter(|(_, e)| {
+                e.kind.is_timed()
+                    && e.done.is_none()
+                    && e.moment() > now
+                    && e.date <= limit
+                    && !e.course.as_deref().is_some_and(|c| self.is_dropped_code(c))
+            })
             .min_by_key(|(_, e)| e.moment())
             .map(|(i, _)| i)
     }
@@ -438,5 +448,41 @@ mod tests {
         let once = sent.clone();
         assert!(!upgrade_sent(&mut sent, s.events.iter()));
         assert_eq!(sent, once);
+    }
+
+    #[test]
+    fn dropped_courses_stop_reminding_while_finished_keep_going() {
+        use crate::{Course, CourseColor};
+        let make = |code: &str, hidden: Option<&str>| Course {
+            code: code.into(),
+            name: code.into(),
+            color: CourseColor::Blue,
+            crn: None,
+            link: None,
+            online: false,
+            section: None,
+            units: None,
+            instructor: None,
+            reminders: None,
+            hidden: hidden.map(Into::into),
+            hue: None,
+            emoji: None,
+            meetings: Vec::new(),
+        };
+        let mut dropped_exam = exam(24, Some("19:00"));
+        dropped_exam.course = Some("DROP 101".into());
+        let mut finished_exam = exam(25, Some("19:00"));
+        finished_exam.course = Some("FIN 101".into());
+        let s = Schedule {
+            courses: vec![make("DROP 101", Some("dropped")), make("FIN 101", Some("finished"))],
+            events: vec![dropped_exam, finished_exam],
+            ..Default::default()
+        };
+        let now = date(2026, 12, 24).at(18, 0, 0, 0);
+        // Only the "Classes finished" exam reminds and appears in the countdown.
+        let due = due_events(&s, now, |_| false);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].event, 1);
+        assert_eq!(s.next_exam(now, 7), Some(1));
     }
 }

@@ -73,9 +73,9 @@ component TodayTag inherits VerticalLayout {
     }
 }
 
-// The next event (holidays aside), from a week before: "CS 201 midterm in 3 days".
+// The next event (holidays aside) from the running semester, from a week before: "CS 201 midterm in 3 days".
 component Countdown inherits VerticalLayout {
-    property <EventView> e: App.events[App.next-exam];
+    property <EventView> e: App.countdown-event;
     alignment: end;
     Rectangle {
         height: 30px;
@@ -98,9 +98,9 @@ component Countdown inherits VerticalLayout {
         }
         ta := TouchArea {
             mouse-cursor: pointer;
-            clicked => { App.edit-event(App.next-exam); }
+            clicked => { App.open-countdown(); }
             pointer-event(e) => {
-                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up && !App.viewing-other && App.next-exam >= 0 {
                     ActionMenu.show-event(App.next-exam, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
@@ -126,7 +126,7 @@ export component TopBar inherits HorizontalLayout {
         : App.week-shift == -2 ? @tr("Two weeks ago")
         : App.week-shift > 1 ? @tr("In {} weeks", App.format-number(App.week-shift))
         : @tr("{} weeks ago", App.format-number(-App.week-shift));
-    property <bool> countdown: !day-view && !App.look-only && App.next-exam >= 0 && App.next-exam < App.events.length;
+    property <bool> countdown: !day-view && !App.look-only && App.has-countdown;
     property <bool> has-slot: App.day-slot < App.window.length;
     property <string> date: (App.semesters.length > 1 ? App.semesters[App.active-semester].name + "  ·  " : "")
         + (other-week ? which-week : on-today || !has-slot ? App.today-date : App.window[App.day-slot].date);
@@ -165,6 +165,37 @@ export component TopBar inherits HorizontalLayout {
     if !Theme.rtl: VerticalLayout { alignment: end; padding-bottom: 6px; Text { text: root.summary; color: Theme.text-2; font-size: 13px; overflow: elide; min-width: 0px; } }
 }
 
+
+// Looking at a semester other than the current one: a small label and a way back.
+export component OtherSemesterBar inherits Rectangle {
+    property <string> viewed: App.active-semester >= 0 && App.active-semester < App.semesters.length
+        ? App.semesters[App.active-semester].name : "";
+    border-radius: Theme.radius-small;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.card-edge;
+    min-height: row.preferred-height;
+    row := HorizontalLayout {
+        padding: 8px;
+        padding-left: Theme.rtl ? 8px : 14px;
+        padding-right: Theme.rtl ? 14px : 8px;
+        spacing: 12px;
+        if Theme.rtl: Button { primary: true; text: @tr("Back to current"); height: 32px; font-size: 12.5px; clicked => { App.back-to-current(); } }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.folder; color: Theme.text-2; width: 16px; height: 16px; } }
+        Text {
+            text: @tr("Viewing {} · not the current semester. Reminders stay on {}.", root.viewed, App.current-semester-name);
+            color: Theme.text-2;
+            font-size: 13px;
+            font-weight: 500;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            horizontal-alignment: Theme.rtl ? right : left;
+            vertical-alignment: center;
+        }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.folder; color: Theme.text-2; width: 16px; height: 16px; } }
+        if !Theme.rtl: Button { primary: true; text: @tr("Back to current"); height: 32px; font-size: 12.5px; clicked => { App.back-to-current(); } }
+    }
+}
 
 export component WarningBanner inherits Rectangle {
     background: Theme.warn-fill;

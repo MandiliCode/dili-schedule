@@ -120,6 +120,27 @@ export component Dialog inherits Rectangle {
     }
 }
 
+// Subtle bottom fade + small downward chevron pill when a scrolling area has more below.
+// Placed as an overlay at the bottom of its container; clicks and wheel scroll pass right through.
+export component ScrollHint inherits Rectangle {
+    in property <bool> shown;
+    in property <color> fade-color: Theme.surface;
+    height: 30px;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: Theme.fast; }
+    background: @linear-gradient(180deg, fade-color.with-alpha(0.0) 0%, fade-color.with-alpha(0.88) 72%, fade-color 100%);
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 4px;
+        width: 26px;
+        height: 15px;
+        border-radius: 7.5px;
+        background: Theme.accent;
+        Icon { commands: Icons.chevron-down; color: Theme.on-accent; width: 11px; height: 11px; stroke-width: 2.6px; }
+    }
+}
+
 // The middle of a tall window. When the app's window is too low for all of it, it scrolls between
 // the header and the buttons, which stay in sight.
 export component DialogBody inherits Flickable {
@@ -138,6 +159,13 @@ export component DialogBody inherits Flickable {
         padding-bottom: root.pad-bottom;
         spacing: 16px;
         @children
+    }
+    ScrollHint {
+        x: 0;
+        y: root.height - self.height - root.content-y;
+        width: root.width;
+        fade-color: Theme.surface;
+        shown: root.interactive && -root.content-y < body.preferred-height - root.height - 6px;
     }
 }
 

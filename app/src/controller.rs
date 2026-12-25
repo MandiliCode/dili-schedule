@@ -33,9 +33,9 @@ use crate::todos::{Built, TodoDraft, When};
 use crate::undo::{Thing, UndoStack, Undone};
 use crate::{
     App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor, EditorProblem,
-    EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, PlanDate, PlanEditor,
-    PlanProblem, SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker, ToastKind,
-    TodoEditor, TodoProblem, TodoView, Words, system, view,
+    EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, NameProblem, PlanDate,
+    PlanEditor, PlanProblem, SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker,
+    ToastKind, TodoEditor, TodoProblem, TodoView, Words, system, view,
 };
 pub use files::Warning;
 
@@ -159,9 +159,25 @@ impl State {
         if self.real.is_some() { Ok(()) } else { self.store.save_settings(&self.settings) }
     }
 
-    /// The current semester's classes and the plans, seen as one.
+    /// The viewed semester's classes and the plans, seen as one.
     fn agenda(&self) -> Agenda<'_> {
         Agenda { schedule: self.schedule(), plans: &self.semesters.plans }
+    }
+
+    /// Which semester is really running right now by date (`None` = semester break).
+    fn running_semester_index(&self) -> Option<usize> {
+        let now = self.clock.now();
+        self.semesters.running_index(moment(now.date, now.time))
+    }
+
+    /// The running semester's schedule (`None` during a semester break).
+    fn running_schedule(&self) -> Option<&Schedule> {
+        self.running_semester_index().map(|i| &self.semesters.semesters[i].schedule)
+    }
+
+    /// An empty schedule with the active study week (used for plans/checklist during a break).
+    fn empty_schedule(&self) -> Schedule {
+        Schedule { week: self.schedule().week.clone(), ..Default::default() }
     }
 
     /// The dates on the timetable, `shift` weeks from the current week.
@@ -225,6 +241,10 @@ pub struct Controller {
     picker_month: Cell<jiff::civil::Date>,
     /// The semester window's first and last day.
     semester_dates: Cell<(Option<jiff::civil::Date>, Option<jiff::civil::Date>)>,
+    /// The welcome tour's pre-filled semester dates (this week until 16 weeks later).
+    welcome_dates: Cell<(jiff::civil::Date, jiff::civil::Date)>,
+    /// Quit was requested (from the tray or window close) while an editor had unsaved changes.
+    pending_quit: Cell<bool>,
     reminders: RefCell<Engine>,
     tray: RefCell<Option<slint::Weak<AppTray>>>,
     /// What `App.days` was last set to, so it's only replaced when something changed.
@@ -268,9 +288,18 @@ pub struct Controller {
 }
 
 impl Controller {
-    pub fn new(ui: &AppWindow, state: State) -> Rc<Controller> {
+    pub fn new(ui: &AppWindow, mut state: State) -> Rc<Controller> {
         let show_welcome = !state.settings.onboarded;
-        let today = state.clock.now().date;
+        let now = state.clock.now();
+        let today = now.date;
+        // Always start on the current semester by date when one is running.
+        if !show_welcome && let Some(current) = state.semesters.running_index(moment(now.date, now.time)) {
+            state.semesters.active = current;
+        }
+        let ask_dates = !show_welcome && !state.semesters.current().has_dates();
+        let ask_name = state.semesters.current().name.clone();
+        let week_start = state.schedule().week_start(today);
+        let default_end = days_after(week_start, 16 * 7);
         let c = Rc::new(Controller {
             ui: ui.as_weak(),
             state: RefCell::new(state),
@@ -300,6 +329,8 @@ impl Controller {
             picker_target: Cell::new(0),
             picker_month: Cell::new(today.first_of_month()),
             semester_dates: Cell::new((None, None)),
+            welcome_dates: Cell::new((week_start, default_end)),
+            pending_quit: Cell::new(false),
             reminders: RefCell::default(),
             tray: RefCell::new(None),
             days_key: RefCell::default(),
@@ -344,6 +375,10 @@ impl Controller {
         ui.global::<Editor>().set_reminder_chips(slint::ModelRc::from(c.reminder_chips.clone()));
         c.upgrade_sent_reminders();
         c.refresh_all();
+        c.show_welcome_dates();
+        if ask_dates {
+            ui.global::<NameDialog>().invoke_show_missing_dates(ask_name.into());
+        }
         c
     }
 
@@ -368,6 +403,7 @@ impl Controller {
         let plan = ui.global::<PlanEditor>();
         let todo = ui.global::<TodoEditor>();
         let link = ui.global::<LinkDialog>();
+        let confirm = ui.global::<Confirm>();
         macro_rules! on {
             ($global:ident . $setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
                 let $c = Rc::clone(self);
@@ -392,6 +428,13 @@ impl Controller {
                     s.current_mut().schedule.change_week(week.to_vec());
                     true
                 });
+                if c.ui.upgrade().is_some_and(|ui| ui.global::<App>().get_show_welcome()) {
+                    let st = c.state.borrow();
+                    let ws = st.schedule().week_start(st.clock.now().date);
+                    drop(st);
+                    c.welcome_dates.set((ws, days_after(ws, 16 * 7)));
+                    c.show_welcome_dates();
+                }
             }
         });
         on!(app.on_set_fit_to_window, |c, on| c.update_settings(|s| s.fit_to_window = on));
@@ -568,8 +611,12 @@ impl Controller {
                 c.delete_plan(i);
             }
         });
-        on!(plan.on_cancel, |c| c.close_plan_editor());
+        on!(plan.on_cancel, |c| {
+            c.close_plan_editor();
+            c.finish_pending_quit();
+        });
         on!(plan.on_leave, |c| c.leave_plan());
+        on!(confirm.on_cancelled, |c| c.pending_quit.set(false));
 
         // The checklist
         on!(app.on_open_checklist, |c, write| c.open_checklist(write));
@@ -601,27 +648,16 @@ impl Controller {
         // Online classes
         on!(app.on_toggle_online, |c, course, day, start| c.toggle_online(course.max(0) as usize, day, start));
         on!(app.on_join, |c, course, meeting| c.join(course.max(0) as usize, usize::try_from(meeting).ok()));
+        on!(app.on_join_live, |c, course, meeting| c.join_live(course.max(0) as usize, usize::try_from(meeting).ok()));
         on!(link.on_save, |c| c.save_link());
         on!(app.on_undo, |c| c.undo());
         on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 48 * 60) as u32).into());
         on!(app.on_format_number, |c, n| c.format().number(n.into()).into());
 
         // Semesters
-        on!(app.on_switch_semester, |c, i| {
-            let before = c.state.borrow().schedule().clone();
-            let result = {
-                let mut st = c.state.borrow_mut();
-                st.semesters.active = (i as usize).min(st.semesters.semesters.len() - 1);
-                st.save_semesters()
-            };
-            c.saved(result);
-            // Its Undo is about the other semester.
-            c.hide_toast();
-            c.with_ui(|ui| ui.global::<App>().set_picked(-1));
-            c.week_shift.set(0);
-            c.refit_todo_draft(&before);
-            c.refresh_schedule();
-        });
+        on!(app.on_switch_semester, |c, i| c.switch_semester(i as usize));
+        on!(app.on_back_to_current, |c| c.switch_to_current());
+        on!(app.on_open_countdown, |c| c.open_countdown());
         on!(app.on_delete_semester, |c, i| {
             let name = c.state.borrow().semesters.semesters.get(i as usize).map(|s| s.name.clone()).unwrap_or_default();
             if c.commit_with_toast(|s| s.remove(i as usize), ToastKind::SemesterDeleted, &name) {
@@ -635,11 +671,11 @@ impl Controller {
             let st = c.state.borrow();
             c.semester_dates.set(if renaming { (st.schedule().starts, st.schedule().ends) } else { (None, None) });
             drop(st);
-            c.show_semester_dates();
-        });
-        on!(names.on_clear_date, |c, last| {
-            let (start, end) = c.semester_dates.get();
-            c.semester_dates.set(if last { (start, None) } else { (None, end) });
+            c.with_ui(|ui| {
+                let d = ui.global::<NameDialog>();
+                d.set_problem(NameProblem::None);
+                d.set_overlap_name("".into());
+            });
             c.show_semester_dates();
         });
 
@@ -761,7 +797,10 @@ impl Controller {
                 c.delete_event(i);
             }
         });
-        on!(events.on_cancel, |c| c.close_event_editor());
+        on!(events.on_cancel, |c| {
+            c.close_event_editor();
+            c.finish_pending_quit();
+        });
         on!(events.on_leave, |c| {
             let changed = c.event_contents() != *c.window_baseline.borrow();
             c.leave(changed, Self::close_event_editor);
@@ -891,7 +930,10 @@ impl Controller {
             let text = c.format().time(minutes as u32);
             c.edit_row(row, |m| if which == 0 { m.start = text } else { m.end = text });
         });
-        on!(editor.on_cancel, |c| c.close_editor());
+        on!(editor.on_cancel, |c| {
+            c.close_editor();
+            c.finish_pending_quit();
+        });
         on!(editor.on_leave, |c| {
             let changed = c.editor_contents() != *c.editor_baseline.borrow();
             c.leave(changed, Self::close_editor);
@@ -939,11 +981,14 @@ impl Controller {
     /// announce itself right away.
     fn settle_reminders(&self, before: &Semesters) {
         let mut st = self.state.borrow_mut();
+        let now = st.clock.now();
+        let at = moment(now.date, now.time);
+        let empty = st.empty_schedule();
+        let before_sched = before.running_index(at).map(|i| &before.semesters[i].schedule).unwrap_or(&empty);
         self.settle_classes(
             &st,
-            (Agenda { schedule: &before.current().schedule, plans: &before.plans }, &st.settings.reminders.before),
+            (Agenda { schedule: before_sched, plans: &before.plans }, &st.settings.reminders.before),
         );
-        let now = st.clock.now();
         let known: Vec<String> = before.semesters.iter().flat_map(|s| &s.schedule.events).map(|e| e.key()).collect();
         // Only its name changed: a snoozed reminder is still about it.
         let is_same = |a: &dili_core::Event, b: &dili_core::Event| {
@@ -957,15 +1002,13 @@ impl Controller {
                 self.reminders.borrow_mut().rename_event(&old.key(), new.key());
             }
         }
-        let at = moment(now.date, now.time);
         // The reminders there were, sent or not.
         let old_events = before.semesters.iter().flat_map(|s| &s.schedule.events);
         let mut known: std::collections::HashSet<String> = old_events.flat_map(|e| e.reminder_keys()).collect();
-        let schedule = &before.current().schedule;
-        known.extend(before.todos.iter().flat_map(|t| t.reminder_keys(schedule, at)));
-        let schedule = st.schedule();
+        known.extend(before.todos.iter().flat_map(|t| t.reminder_keys(before_sched, at)));
+        let live_sched = st.running_schedule().unwrap_or(&empty);
         let mut passed: Vec<String> = events().filter(|e| e.kind.is_timed()).flat_map(|e| e.passed_keys(at)).collect();
-        passed.extend(st.semesters.todos.iter().flat_map(|t| t.passed_keys(schedule, at)));
+        passed.extend(st.semesters.todos.iter().flat_map(|t| t.passed_keys(live_sched, at)));
         // A snoozed one still has to come back, whatever it's called now.
         passed.retain(|key| !known.contains(key) && !self.reminders.borrow().is_snoozed(key));
         if !passed.is_empty() {
@@ -978,7 +1021,9 @@ impl Controller {
     /// `before`: what was planned, and the default lead times.
     fn settle_classes(&self, st: &State, before: crate::reminders::Plan) {
         let now = st.clock.now();
-        let after = (st.agenda(), &st.settings.reminders.before[..]);
+        let empty = st.empty_schedule();
+        let schedule = st.running_schedule().unwrap_or(&empty);
+        let after = (Agenda { schedule, plans: &st.semesters.plans }, &st.settings.reminders.before[..]);
         self.reminders.borrow_mut().settle(now.date, now.time, before, after);
     }
 
@@ -1246,17 +1291,73 @@ impl Controller {
             }
             _ => {}
         }
-        // Give the first semester a name in the chosen language.
+        // Give the first semester a name in the chosen language, and save the tour's dates.
         let lang = self.language();
+        let (ws, we) = self.welcome_dates.get();
         {
             let mut st = self.state.borrow_mut();
+            let mut changed = false;
             if st.semesters.semesters.len() == 1 && st.semesters.semesters[0].name == Semester::default().name {
                 st.semesters.semesters[0].name = dili_i18n::language(lang).semester_name(1);
+                changed = true;
+            }
+            let active = st.semesters.active;
+            if !st.semesters.current().has_dates() || st.semesters.overlapping(ws, we, Some(active)).is_none() {
+                let s = &mut st.semesters.current_mut().schedule;
+                if s.starts != Some(ws) || s.ends != Some(we) {
+                    s.starts = Some(ws);
+                    s.ends = Some(we);
+                    changed = true;
+                }
+            }
+            if changed {
                 let _ = st.save_semesters();
             }
         }
-        self.update_settings(|s| s.onboarded = true);
+        self.update_settings(|s| {
+            s.onboarded = true;
+            s.dates_tip_done = true;
+        });
         self.with_ui(|ui| ui.global::<App>().set_show_welcome(false));
+    }
+
+    fn switch_semester(&self, index: usize) {
+        let before = self.state.borrow().schedule().clone();
+        let result = {
+            let mut st = self.state.borrow_mut();
+            st.semesters.active = index.min(st.semesters.semesters.len() - 1);
+            st.save_semesters()
+        };
+        self.saved(result);
+        // Its Undo is about the other semester.
+        self.hide_toast();
+        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.week_shift.set(0);
+        self.refit_todo_draft(&before);
+        self.refresh_schedule();
+    }
+
+    fn switch_to_current(&self) {
+        let current = self.state.borrow().running_semester_index();
+        if let Some(i) = current {
+            self.switch_semester(i);
+        }
+    }
+
+    fn open_countdown(&self) {
+        let (running, event_index, active) = {
+            let st = self.state.borrow();
+            let now = st.clock.now();
+            let running = st.running_semester_index();
+            let event_index = running
+                .and_then(|i| st.semesters.semesters[i].schedule.next_exam(moment(now.date, now.time), COUNTDOWN_DAYS));
+            (running, event_index, st.semesters.active)
+        };
+        let (Some(r), Some(i)) = (running, event_index) else { return };
+        if r != active {
+            self.switch_semester(r);
+        }
+        self.edit_event(i);
     }
 
     fn confirm_name_dialog(&self) {
@@ -1268,11 +1369,24 @@ impl Controller {
         }
         let typed = dialog.get_name().trim().to_owned();
         let (starts, ends) = self.semester_dates.get();
-        // Dates answer the tip about them, too.
-        if starts.is_some() || ends.is_some() {
-            self.state.borrow_mut().settings.dates_tip_done = true;
-            self.update_settings(|_| {});
+        let (Some(starts), Some(ends)) = (starts, ends) else {
+            return dialog.set_problem(NameProblem::MissingDates);
+        };
+        if ends < starts {
+            return dialog.set_problem(NameProblem::EndBeforeStart);
         }
+        {
+            let st = self.state.borrow();
+            let ignore = dialog.get_renaming().then_some(st.semesters.active);
+            if let Some(other) = st.semesters.overlapping(starts, ends, ignore) {
+                dialog.set_overlap_name(st.semesters.semesters[other].name.as_str().into());
+                return dialog.set_problem(NameProblem::Overlap);
+            }
+        }
+        dialog.set_problem(NameProblem::None);
+        dialog.set_overlap_name("".into());
+        self.state.borrow_mut().settings.dates_tip_done = true;
+        self.update_settings(|_| {});
         if dialog.get_renaming() {
             self.commit(|s| {
                 let semester = s.current_mut();
@@ -1280,7 +1394,7 @@ impl Controller {
                 if !typed.is_empty() {
                     semester.name = typed;
                 }
-                (semester.schedule.starts, semester.schedule.ends) = (starts, ends);
+                (semester.schedule.starts, semester.schedule.ends) = (Some(starts), Some(ends));
                 *semester != before
             });
         } else {
@@ -1296,8 +1410,8 @@ impl Controller {
                 let schedule = Schedule {
                     week: current.week.clone(),
                     courses: if copy { current.courses.clone() } else { Vec::new() },
-                    starts,
-                    ends,
+                    starts: Some(starts),
+                    ends: Some(ends),
                     ..Default::default()
                 };
                 s.add(Semester { name, schedule });
@@ -1561,11 +1675,14 @@ impl Controller {
             built.map(|course| (draft.place(st.schedule()), course, draft.moves()))
         };
         match result {
-            Err(problem) => self.with_ui(|ui| {
-                let e = ui.global::<Editor>();
-                e.set_problem(problem);
-                e.set_show_problem(true);
-            }),
+            Err(problem) => {
+                self.pending_quit.set(false);
+                self.with_ui(|ui| {
+                    let e = ui.global::<Editor>();
+                    e.set_problem(problem);
+                    e.set_show_problem(true);
+                });
+            }
             Ok((index, course, moves)) => {
                 // 0 credit hours is allowed, but asked about first (with a silly line).
                 if course.units == Some(0) {
@@ -1603,6 +1720,7 @@ impl Controller {
                 if changed && !self.warn_new_clash(saved_at, &code, &before) {
                     self.play_effect(Effect::Save);
                 }
+                self.finish_pending_quit();
             }
         }
     }
@@ -1749,6 +1867,7 @@ impl Controller {
         });
         self.refresh_schedule();
         self.refresh_warning();
+        self.show_welcome_dates();
     }
 
     fn refresh_start_with_windows(&self) {
@@ -1780,28 +1899,35 @@ impl Controller {
             app.set_total_units(view::total_units(schedule).map(|u| fmt.number(u.into())).unwrap_or_default().into());
             app.set_week_preset(view::week_preset(&schedule.week));
             app.set_clash_count(clash_count as i32);
+            let running = st.running_semester_index();
             app.set_semesters(view::model(
                 st.semesters
                     .semesters
                     .iter()
-                    .map(|s| SemesterView {
+                    .enumerate()
+                    .map(|(i, s)| SemesterView {
                         name: s.name.as_str().into(),
                         courses: s.schedule.courses.len() as i32,
                         dates: semester_range(&s.schedule, &fmt).into(),
+                        current: running == Some(i),
                     })
                     .collect(),
             ));
             app.set_active_semester(st.semesters.active as i32);
+            app.set_current_semester(running.map_or(-1, |i| i as i32));
+            app.set_on_semester_break(running.is_none());
+            app.set_viewing_other(running.is_some_and(|r| r != st.semesters.active));
+            app.set_current_semester_name(
+                running.map(|i| st.semesters.semesters[i].name.as_str()).unwrap_or("").into(),
+            );
             app.set_data_dir(st.store.dir().display().to_string().into());
             app.set_portable(st.store.is_portable());
             if !undo_available {
                 app.set_can_undo(false);
             }
             app.set_undo_available(undo_available);
-            let no_dates = schedule.starts.is_none() && schedule.ends.is_none();
-            app.set_dates_tip(
-                st.settings.onboarded && !st.settings.dates_tip_done && no_dates && !schedule.courses.is_empty(),
-            );
+            // Missing dates are now asked in a window at start instead of the old banner.
+            app.set_dates_tip(false);
         });
         drop(st);
         // Edits can make a class "start" (moved onto now): no moment for those.
@@ -1873,7 +1999,23 @@ impl Controller {
         let days = view::days(schedule, &shown.week, &shown.week, &blocks, now.date, &fmt);
         let window = view::days(schedule, &shown.window, &shown.week, &blocks, now.date, &fmt);
         let events = view::events(schedule, self.language(), moment(now.date, now.time), &fmt);
-        let next_exam = schedule.next_exam(moment(now.date, now.time), COUNTDOWN_DAYS);
+        // Only the running semester feeds the Now card, countdown, class moments and reminders.
+        let running = st.running_semester_index();
+        let empty_sched = st.empty_schedule();
+        let live_schedule = running.map(|i| &st.semesters.semesters[i].schedule).unwrap_or(&empty_sched);
+        let live_agenda = Agenda { schedule: live_schedule, plans: &st.semesters.plans };
+        let same_semester = running == Some(st.semesters.active);
+        let at = moment(now.date, now.time);
+        let next_exam = live_schedule.next_exam(at, COUNTDOWN_DAYS);
+        let countdown_event = next_exam
+            .and_then(|i| {
+                if same_semester {
+                    events.get(i).cloned()
+                } else {
+                    view::events(live_schedule, self.language(), at, &fmt).into_iter().nth(i)
+                }
+            })
+            .unwrap_or_default();
         // Today's column, if today is a study day of the week on screen; and where the "now" line is.
         let column = |date| shown.week.iter().position(|d| *d == date).map_or(-1, |c| c as i32);
         let slot = |date| shown.window.iter().position(|d| *d == date).map(|c| c as i32);
@@ -1905,14 +2047,50 @@ impl Controller {
         if blocks_changed {
             self.shown_blocks.borrow_mut().clone_from(&blocks);
         }
-        let status = view::status(agenda, now.date, now.time, &fmt, now.date.day_of_year() as u32);
-        let today = view::today(agenda, now.date, now.time);
+        let mut status = view::status(
+            live_agenda,
+            self.language(),
+            same_semester,
+            now.date,
+            now.time,
+            &fmt,
+            now.date.day_of_year() as u32,
+        );
+        // Between semesters: show the break message (with the next semester's start) unless a plan
+        // is running right now or coming up later today.
+        if running.is_none() && !matches!(status.kind, StatusKind::Now | StatusKind::NextToday) {
+            let next = st.semesters.next_semester(now.date);
+            let (next_name, next_days) = match next {
+                Some((i, d)) => (st.semesters.semesters[i].name.clone(), d as i32),
+                None => (String::new(), 0),
+            };
+            status = StatusView {
+                kind: StatusKind::OnBreak,
+                course: -1,
+                then_course: -1,
+                meeting: -1,
+                emoji: -1,
+                off: 4,
+                variant: status.variant,
+                next_semester: next_name.into(),
+                next_days,
+                next_days_text: fmt.number(next_days.into()).into(),
+                ..Default::default()
+            };
+        }
+        let today = view::today(live_agenda, now.date, now.time);
         let date = fmt.date(now.date.year().into(), now.date.month() as u8, now.date.day() as u8);
         let date_text = date.clone();
         let motion = self.motion.get().unwrap_or_else(dili_platform::animations_enabled);
         self.with_ui(|ui| {
             ui.global::<Theme>().set_motion(motion);
             let app = ui.global::<App>();
+            app.set_current_semester(running.map_or(-1, |i| i as i32));
+            app.set_on_semester_break(running.is_none());
+            app.set_viewing_other(running.is_some_and(|r| r != st.semesters.active));
+            app.set_current_semester_name(
+                running.map(|i| st.semesters.semesters[i].name.as_str()).unwrap_or("").into(),
+            );
             app.set_today_weekday(now.day.index() as i32);
             app.set_today_date(date.into());
             app.set_today_left(today.classes_left as i32);
@@ -1935,7 +2113,9 @@ impl Controller {
             if blocks_changed {
                 app.set_blocks(view::model(blocks));
             }
-            app.set_next_exam(next_exam.map_or(-1, |i| i as i32));
+            app.set_next_exam(if same_semester { next_exam.map_or(-1, |i| i as i32) } else { -1 });
+            app.set_has_countdown(next_exam.is_some());
+            app.set_countdown_event(countdown_event);
             if days_changed {
                 app.set_events(view::model(events));
                 app.set_week_events(days.iter().any(|d| d.events.row_count() > 0));
@@ -1960,12 +2140,10 @@ impl Controller {
             }
             app.set_status(status.clone());
         });
-        // The course's code, or the plan's name.
-        let at = usize::try_from(status.course).unwrap_or(usize::MAX);
-        let plan = || agenda.plans.get(at.checked_sub(schedule.courses.len())?).map(|p| p.name.clone());
-        let code = schedule.courses.get(at).map(|c| c.code.clone()).or_else(plan).unwrap_or_default();
+        // The course's code, or the plan's name (from the running semester).
+        let code: String = if status.plan { status.name.to_string() } else { status.code.to_string() };
         let paused = self.paused_today(&st.settings, now.date);
-        let class_moment = self.class_moment(schedule, &now);
+        let class_moment = running.and_then(|_| self.class_moment(live_schedule, &now));
         let moments_on = st.settings.class_moments && motion;
         drop(st);
         self.with_ui(|ui| ui.global::<App>().set_reminders_paused(paused));
@@ -2021,13 +2199,18 @@ impl Controller {
     pub fn show_moment(&self, kind: i32, code: &str) {
         let (emoji, color) = {
             let st = self.state.borrow();
-            let schedule = st.schedule();
+            let empty = st.empty_schedule();
+            let schedule = st.running_schedule().unwrap_or(&empty);
+            let same = st.running_semester_index() == Some(st.semesters.active);
             let colors = view::color_indices(schedule);
             schedule
                 .courses
                 .iter()
                 .position(|c| c.code == code)
-                .map(|i| (view::emoji_index(schedule.courses[i].emoji.as_deref()), colors[i]))
+                .map(|i| {
+                    let color = if same { colors[i] } else { schedule.courses[i].color.index() as i32 };
+                    (view::emoji_index(schedule.courses[i].emoji.as_deref()), color)
+                })
                 .unwrap_or((-1, 0))
         };
         let count = self.moment_count.get().wrapping_add(1);
@@ -2074,7 +2257,11 @@ impl Controller {
             if !r.enabled || self.paused_today(&st.settings, now.date) {
                 return;
             }
-            self.reminders.borrow_mut().check(now.date, now.time, st.agenda(), &r.before)
+            // Only the running semester reminds about classes; plans still remind during a break.
+            let empty = st.empty_schedule();
+            let schedule = st.running_schedule().unwrap_or(&empty);
+            let agenda = Agenda { schedule, plans: &st.semesters.plans };
+            self.reminders.borrow_mut().check(now.date, now.time, agenda, &r.before)
         };
         for fire in fires {
             self.send_reminder(&fire, None);
@@ -2089,14 +2276,16 @@ impl Controller {
         let at = moment(now.date, now.time);
         let (events, todos, keys) = {
             let st = self.state.borrow();
-            let schedule = st.schedule();
+            let empty = st.empty_schedule();
+            let running = st.running_schedule();
+            let schedule = running.unwrap_or(&empty);
             let mut engine = self.reminders.borrow_mut();
             let (snoozed_events, snoozed_todos) = (engine.snoozed_events(at), engine.snoozed_todos(at));
             // Snoozed ones count as not sent (so a restart doesn't lose them), but wait their time.
             let sent = |key: &str| st.settings.event_reminders_sent.iter().any(|s| s == key) || engine.is_snoozed(key);
             let after_pause = self.paused_today(&st.settings, days_after(now.date, -1));
             let waits = |since, start| after_pause && dili_core::waits_for_morning(since, start, at);
-            let due_events = dili_core::due_events(schedule, at, sent);
+            let due_events = running.map(|s| dili_core::due_events(s, at, sent)).unwrap_or_default();
             let (held, due_events): (Vec<_>, Vec<_>) =
                 due_events.into_iter().partition(|d| waits(d.since, schedule.events[d.event].moment()));
             let ahead = |e: &dili_core::Event| e.done.is_none() && e.moment() > at;
@@ -2107,7 +2296,7 @@ impl Controller {
                     events.push(event);
                 }
             }
-            let due_todos = st.semesters.due_todos(at, sent);
+            let due_todos = st.semesters.due_todos_for(schedule, at, sent);
             let (held, due_todos): (Vec<_>, Vec<_>) = due_todos.into_iter().partition(|d| waits(d.since, d.moment()));
             let find = |key: &String| {
                 let mut todos = st.semesters.todos.iter();
@@ -2131,7 +2320,8 @@ impl Controller {
             // Forget the ones about what's over or gone.
             let events = st.semesters.semesters.iter().flat_map(|s| &s.schedule.events);
             let mut ahead: Vec<String> = events.filter(|e| e.moment() > at).map(|e| e.key()).collect();
-            let schedule = st.schedule();
+            let empty = st.empty_schedule();
+            let schedule = st.running_schedule().unwrap_or(&empty);
             ahead.extend(st.semesters.todos.iter().flat_map(|t| t.keys(schedule, at)));
             let sent = &mut st.settings.event_reminders_sent;
             sent.extend(keys);
@@ -2195,7 +2385,8 @@ impl Controller {
         let fmt = self.format();
         let lang = self.language();
         let st = self.state.borrow();
-        let schedule = st.schedule();
+        let empty = st.empty_schedule();
+        let schedule = st.running_schedule().unwrap_or(&empty);
         let code = event.course.clone().unwrap_or_default();
         let days = days_between(now.date, event.date);
         let minutes = event.time.map_or(-1, |t| i32::from(t.minutes()) - i32::from(now.time.minutes()));
@@ -2251,7 +2442,8 @@ impl Controller {
         let fmt = self.format();
         let lang = self.language();
         let st = self.state.borrow();
-        let schedule = st.schedule();
+        let empty = st.empty_schedule();
+        let schedule = st.running_schedule().unwrap_or(&empty);
         let messages = ui.global::<Messages>();
         // What it's called, what stands under that, and what its Snooze and Join mean.
         let class = format!("{}|{}", fire.date, fire.start.minutes());
@@ -2525,7 +2717,8 @@ impl Controller {
     /// Whether what a notification was about is still as it was then.
     fn is_there(&self, subject: &Subject) -> bool {
         let st = self.state.borrow();
-        let (schedule, now) = (st.schedule(), st.clock.now());
+        let empty = st.empty_schedule();
+        let (schedule, now) = (st.running_schedule().unwrap_or(&empty), st.clock.now());
         match subject {
             Subject::Class { code, date, start } => {
                 let mut classes = schedule.classes_on(*date).into_iter();
@@ -2766,6 +2959,7 @@ impl Controller {
         let (index, event) = match built {
             Ok(built) => built,
             Err(problem) => {
+                self.pending_quit.set(false);
                 e.set_problem_v(self.phrases.borrow_mut().next("event-problem"));
                 return e.set_problem(problem);
             }
@@ -2792,6 +2986,7 @@ impl Controller {
         if changed {
             self.play_effect(Effect::Save);
         }
+        self.finish_pending_quit();
     }
 
     /// "Add a quiz to this class": the course, date and time are known, so it's added right
@@ -2866,10 +3061,11 @@ impl Controller {
     }
 
     // ----- The date picker: 0 and 1 an event's first and last day, 2 and 3 the semester's,
-    // 4 a plan's dates, 5 the checklist's -----
+    // 4 a plan's dates, 5 the checklist's, 6 and 7 the welcome tour's semester dates -----
 
     fn picker_date(&self) -> Option<jiff::civil::Date> {
         let (start, end) = self.semester_dates.get();
+        let (w_start, w_end) = self.welcome_dates.get();
         let event = |last: bool| self.event_draft.borrow().as_ref().map(|d| if last { d.until } else { d.date });
         match self.picker_target.get() {
             0 => event(false),
@@ -2877,16 +3073,19 @@ impl Controller {
             2 => start,
             3 => end.or(start),
             4 => self.plan_draft.borrow().as_ref().and_then(|d| d.dates.last().copied()),
-            _ => self.todo_draft.borrow().as_ref().map(|d| d.date),
+            5 => self.todo_draft.borrow().as_ref().map(|d| d.date),
+            6 => Some(w_start),
+            _ => Some(w_end),
         }
     }
 
     fn can_pick(&self, date: jiff::civil::Date) -> bool {
-        matches!(self.picker_target.get(), 2 | 3) || date >= self.state.borrow().clock.now().date
+        matches!(self.picker_target.get(), 2 | 3 | 6 | 7) || date >= self.state.borrow().clock.now().date
     }
 
     fn set_picker_date(&self, date: jiff::civil::Date) {
         let (start, end) = self.semester_dates.get();
+        let (w_start, w_end) = self.welcome_dates.get();
         match self.picker_target.get() {
             target @ (0 | 1) => self.edit_event_draft(|d, schedule| {
                 d.set_date(date, target == 1);
@@ -2894,16 +3093,29 @@ impl Controller {
             }),
             // The semester never ends before it starts.
             2 => self.semester_dates.set((Some(date), end.filter(|e| *e >= date))),
+            3 => self.semester_dates.set((start.filter(|s| *s <= date), Some(date))),
             4 => {
                 // As many as you like: the picker stays open.
                 self.edit_plan_draft(|d| d.toggle_date(date));
                 return self.refresh_date_picker();
             }
             5 => self.edit_todo_draft(|d| d.date = date),
-            _ => self.semester_dates.set((start.filter(|s| *s <= date), Some(date))),
+            6 => {
+                let next_end = if w_end < date { days_after(date, 16 * 7) } else { w_end };
+                self.welcome_dates.set((date, next_end));
+                self.show_welcome_dates();
+            }
+            _ => {
+                let next_start = if w_start > date { date } else { w_start };
+                self.welcome_dates.set((next_start, date));
+                self.show_welcome_dates();
+            }
         }
         self.show_semester_dates();
-        self.with_ui(|ui| ui.global::<DatePicker>().set_open(false));
+        self.with_ui(|ui| {
+            ui.global::<NameDialog>().set_problem(NameProblem::None);
+            ui.global::<DatePicker>().set_open(false);
+        });
     }
 
     fn refresh_date_picker(&self) {
@@ -2945,6 +3157,17 @@ impl Controller {
             let names = ui.global::<NameDialog>();
             names.set_start(text(start));
             names.set_end(text(end));
+        });
+    }
+
+    fn show_welcome_dates(&self) {
+        let fmt = self.format();
+        let text = |d: jiff::civil::Date| SharedString::from(fmt.date(d.year().into(), d.month() as u8, d.day() as u8));
+        let (start, end) = self.welcome_dates.get();
+        self.with_ui(|ui| {
+            let app = ui.global::<App>();
+            app.set_welcome_start(text(start));
+            app.set_welcome_end(text(end));
         });
     }
 
@@ -3001,7 +3224,17 @@ impl Controller {
         let now = self.test_now();
         self.commit(|s| {
             let semester = s.current_mut();
-            semester.schedule = crate::devtools::test_schedule(&semester.schedule.week, now.date());
+            let week = semester.schedule.week.clone();
+            semester.schedule = crate::devtools::test_schedule(&week, now.date());
+            // Add an upcoming semester so "Semester break" can show a countdown to it.
+            if s.semesters.len() == 1 {
+                let starts = days_after(now.date(), 55);
+                let ends = days_after(starts, 16 * 7);
+                s.semesters.push(Semester {
+                    name: "Next term".into(),
+                    schedule: Schedule { week, starts: Some(starts), ends: Some(ends), ..Default::default() },
+                });
+            }
             true
         });
         self.add_extras();
@@ -3084,7 +3317,11 @@ impl Controller {
                     .iter()
                     .find(|e| !e.kind.is_timed() && e.date > now.date())
                     .map(|e| e.date.at(9, 0, 0, 0)),
-                5 => schedule.ends.map(|d| days_after(d, 1).at(9, 0, 0, 0)),
+                5 => {
+                    // Past the semester's last day AND its last timed exam, into semester break.
+                    let last_exam = schedule.events.iter().filter(|e| e.kind.is_timed()).map(|e| e.date).max();
+                    schedule.ends.into_iter().chain(last_exam).max().map(|d| days_after(d, 1).at(9, 0, 0, 0))
+                }
                 _ => (0..60).find_map(|n| {
                     let date = days_after(now.date(), n);
                     let week_of = schedule.week_start(date).to_string();
@@ -3271,6 +3508,10 @@ impl Controller {
                 self.link_course.set(0);
                 self.with_ui(|ui| ui.global::<LinkDialog>().invoke_show(code.into()));
             }
+            9 => {
+                let name = self.state.borrow().semesters.current().name.clone();
+                self.with_ui(|ui| ui.global::<NameDialog>().invoke_show_missing_dates(name.into()));
+            }
             _ => self.with_ui(|ui| {
                 ui.global::<App>().set_welcome_step(0);
                 ui.global::<App>().set_show_welcome(true);
@@ -3287,9 +3528,8 @@ impl Controller {
         tray.on_toggle_pause(move || c.toggle_pause());
         let c = Rc::clone(self);
         tray.on_stop_alarm(move || c.stop_alarm());
-        tray.on_quit_app(|| {
-            let _ = slint::quit_event_loop();
-        });
+        let c = Rc::clone(self);
+        tray.on_quit_app(move || c.request_quit());
         *self.tray.borrow_mut() = Some(tray.as_weak());
         // One may have started ringing before the icon was there.
         self.show_ringing();
@@ -3317,10 +3557,46 @@ impl Controller {
         });
     }
 
+    /// Whether the course, event or plan editor is currently open with unsaved edits.
+    fn has_unsaved_editor(&self) -> bool {
+        let Some(ui) = self.ui.upgrade() else { return false };
+        if ui.global::<Editor>().get_open() {
+            return self.editor_contents() != *self.editor_baseline.borrow();
+        }
+        if ui.global::<EventEditor>().get_open() {
+            return self.event_contents() != *self.window_baseline.borrow();
+        }
+        if ui.global::<PlanEditor>().get_open() {
+            return self.plan_contents() != *self.window_baseline.borrow();
+        }
+        false
+    }
+
+    /// Quit from the tray (or window close): asks about unsaved changes first.
+    fn request_quit(&self) {
+        if self.has_unsaved_editor() {
+            self.pending_quit.set(true);
+            self.show_window();
+            self.with_ui(|ui| ui.global::<Confirm>().invoke_ask(ConfirmKind::Unsaved, "".into(), -1));
+            return;
+        }
+        let _ = slint::quit_event_loop();
+    }
+
+    fn finish_pending_quit(&self) {
+        if self.pending_quit.replace(false) {
+            let _ = slint::quit_event_loop();
+        }
+    }
+
     /// The window's close button: hide to the tray (so reminders keep coming), or quit.
     pub fn close_requested(&self) -> CloseRequestResponse {
         let to_tray = self.state.borrow().settings.close_to_tray && self.tray.borrow().is_some();
         if !to_tray {
+            if self.has_unsaved_editor() {
+                self.request_quit();
+                return CloseRequestResponse::KeepWindowShown;
+            }
             let _ = slint::quit_event_loop();
             return CloseRequestResponse::HideWindow;
         }

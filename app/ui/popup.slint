@@ -5,6 +5,7 @@ import { Theme } from "theme.slint";
 import { App, Days, Words, CourseView, BlockView, MeetingView } from "state.slint";
 import { Emoji } from "emoji.slint";
 import { Icon, Icons, Button, Toggle, Label, Caps, Mono, Spring } from "widgets.slint";
+import { ScrollHint } from "dialog.slint";
 import { ActionMenu } from "menu.slint";
 
 component CloseButton inherits Rectangle {
@@ -444,6 +445,13 @@ export component CoursePopup inherits Rectangle {
                             }
                         }
                     }
+                }
+                ScrollHint {
+                    x: 0;
+                    y: middle.height - self.height - middle.content-y;
+                    width: middle.width;
+                    fade-color: Theme.surface;
+                    shown: middle.interactive && -middle.content-y < facts.preferred-height - middle.height - 6px;
                 }
             }
 

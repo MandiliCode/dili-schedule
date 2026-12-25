@@ -333,17 +333,38 @@ impl Controller {
     /// happens. Changed or gone: the checklist opens, to look for it.
     pub(super) fn done_from_notification(&self, key: &str) {
         let now = self.moment_now();
-        let found = {
+        let (todo_found, event_found) = {
             let st = self.state.borrow();
-            let schedule = st.schedule();
+            let empty = st.empty_schedule();
+            let schedule = st.running_schedule().unwrap_or(&empty);
             let mut todos = st.semesters.todos.iter().enumerate();
             let todo = todos.find_map(|(i, t)| t.find(key, schedule, now).map(|(day, _)| (Source::Todo(i), Some(day))));
-            let event = || schedule.events.iter().position(|e| e.key() == key && e.done.is_none());
-            todo.or_else(|| event().map(|i| (Source::Assignment(i), None)))
+            let event = st.running_semester_index().and_then(|sem| {
+                st.semesters.semesters[sem]
+                    .schedule
+                    .events
+                    .iter()
+                    .position(|e| e.key() == key && e.done.is_none())
+                    .map(|i| (sem, i))
+            });
+            (todo, event)
         };
         let is_there = || [Subject::Todo(key.into()), Subject::Event(key.into())].iter().any(|s| self.is_there(s));
-        if let Some((source, day)) = found {
+        if let Some((source, day)) = todo_found {
             self.tick_source(source, day);
+        } else if let Some((sem, i)) = event_found {
+            let mut ticked = false;
+            self.commit(|s| {
+                let Some(event) = s.semesters.get_mut(sem).and_then(|s| s.schedule.events.get_mut(i)) else {
+                    return false;
+                };
+                ticked = event.done.is_none();
+                event.done = ticked.then_some(now.date());
+                true
+            });
+            if ticked {
+                self.show_toast(ToastKind::Ticked, "", true);
+            }
         } else if !is_there() {
             self.show_window();
             self.open_checklist(false);

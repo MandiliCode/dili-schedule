@@ -38,7 +38,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 | 13 | "Pause for today" never shows that reminders are paused **(fixed)** | Settings | High | Small | Seen |
 | 14 | After a headset or speaker disconnects, alarms can be silent until a restart **(fixed)** | Sounds | High | Small | Read; disconnecting seemed fine on Windows |
 | 15 | With Arabic digits on, + turns 3 credit hours into 1 **(fixed)** | Settings | High | Small | Seen |
-| 16 | Opening another semester silently stops this semester's exam reminders | Reminders | High | Large | Read |
+| 16 | Opening another semester silently stops this semester's exam reminders **(fixed)** | Reminders | High | Large | Read |
 | 17 | A typo in schedule.toml plus Reload empties the app **(fixed)** | Files | Medium | Small | Seen |
 | 18 | Changes made to the file by hand are overwritten **(fixed)** | Files | Medium | Medium | Seen |
 | 19 | No backup, and a power cut can leave an empty file **(fixed)** | Files | Medium | Small | Read |
@@ -244,6 +244,8 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Reminders** · Size: Large · Read
 
+**Fixed in v0.7.4.** Semester dates are required, semesters can't overlap, and only the current semester (by date, lasting until its last exam or the next semester's start) feeds the Now card, countdown, class moments and reminders. Viewing another semester shows a compact bar with "Back to current", between semesters shows the break card, and existing dateless semesters prompt at startup.
+
 - **What happens:** In finals week, add next term's semester: the app switches to it, and from then on nothing reminds about this term's finals. Nothing says so.
 - **Cause:** `controller.rs:2013` only looks at the semester on screen; `Semesters::add` makes the new one active. Semester dates are optional, so the app can't know which semester is the current one.
 - **Fix:** **Decided (23 Dec 2026).** Semester dates become required, and only the current semester works and reminds. The rules are under "Decisions".
@@ -401,7 +403,7 @@ The app ran on Linux with the GPU renderer that Slint also uses on Windows, in E
 
 **Editors** · Size: Medium · Seen (Esc), Read (rest)
 
-**Fixed in v0.7.3.** The owner's choice: always ask, on Esc and on a click outside. Quit from the tray still doesn't ask.
+**Fixed in v0.7.3** (Esc and click outside) and **v0.7.4** (Quit from the tray and closing the window when close-to-tray is off).
 
 - **What happens:** The course editor asks "Save your changes?" on a click outside, but not on Esc. The event and plan windows drop everything on a click outside. Quit from the tray doesn't ask either.
 - **Cause:** `editor.slint:665-684`, `event.slint:167`, `plan.slint:179`, `controller.rs:3095, 3126`.
@@ -702,7 +704,7 @@ With both changes no line moved out of step at 100, 125 or 150 %. One smaller th
 | 93 | The Day strip's ink can land beside its day | Motion | `sidebar.slint:650-667` | Don't count the leaving day | Read |
 | 94 | Curves and durations are typed by hand in about 20 places | Motion | `timetable.slint:184`, `editor.slint:1196` and others | Named values in `Theme` | Read |
 | 95 | The side panel can be made narrower than its contents | Layout | `app.slint:73` | Smallest width about 290 px | Read |
-| 96 | Nothing shows that a list goes on | Layout | `sidebar.slint:496`, `checklist.slint:218` | Use the calendar's small arrow | Seen |
+| 96 | Nothing shows that a list goes on **(fixed)** | Layout | `sidebar.slint:496`, `checklist.slint:218` | Use the calendar's small arrow | Seen |
 | 97 | The Week and Day labels slide about 17 px when switching; Save moves down when a problem shows | Layout | `sidebar.slint:25`, `event.slint:308` | Reserve the space | Read |
 | 98 | The same thing looks different in different windows (12 cases: paddings, Save size, close buttons, chips, "Color"/"colour") | Layout | `dialog.slint`, `editor.slint`, `event.slint`, `checklist.slint` | Shared parts, one spelling | Read |
 | 99 | Undo and Reload don't say what they did **(fixed)** | App | `controller.rs:888, 1537` | "Brought back CS 201", "Reloaded. 6 courses." | Read |

@@ -299,8 +299,8 @@ msgstr "Malam sebelum acara"
 msgid "A holiday"
 msgstr "Hari libur"
 
-msgid "After the semester"
-msgstr "Setelah semester"
+msgid "Semester break"
+msgstr "Libur semester"
 
 msgid "Before an online class"
 msgstr "Sebelum kelas online"
@@ -373,6 +373,9 @@ msgstr "Tugas beres"
 
 msgid "Asking for a link"
 msgstr "Minta tautan"
+
+msgid "Semester dates prompt"
+msgstr "Dialog tanggal semester"
 
 msgid "Break something"
 msgstr "Rusakin sesuatu"
@@ -587,14 +590,17 @@ msgstr "Tulis waktu pengingat dalam menit, seperti 30, 10."
 msgid "Credit hours must be a whole number."
 msgstr "SKS harus berupa bilangan bulat."
 
-msgid "Recommended"
-msgstr "Disarankan"
+msgid "Set your semester dates"
+msgstr "Atur tanggal semestermu"
 
 msgid "Edit semester"
 msgstr "Ubah semester"
 
 msgid "New semester"
 msgstr "Semester baru"
+
+msgid "Semesters now need start and end dates so reminders know which term is running."
+msgstr "Sekarang setiap semester perlu tanggal mulai dan selesai biar pengingat tahu semester mana yang sedang jalan."
 
 msgid "Name"
 msgstr "Nama"
@@ -617,6 +623,15 @@ msgstr "Kalau nggak, aku bangunin kamu buat kelas di bulan Juli. Serius."
 msgid "So your holidays stay holidays, without me ringing."
 msgstr "Biar liburanmu tetap liburan, tanpa aku bunyi terus."
 
+msgid "Pick both the first and last day of classes."
+msgstr "Pilih tanggal mulai dan selesai kelas dulu, ya."
+
+msgid "The last day can't be before the first day."
+msgstr "Tanggal selesai nggak bisa sebelum tanggal mulai."
+
+msgid "These dates overlap with {}."
+msgstr "Tanggal ini bentrok sama {}."
+
 msgid "Start empty"
 msgstr "Mulai kosong"
 
@@ -625,6 +640,9 @@ msgstr "Salin mata kuliahku"
 
 msgid "Create"
 msgstr "Buat"
+
+msgid "Later"
+msgstr "Nanti"
 
 msgid "Hide {} for now?"
 msgstr "Sembunyikan {} dulu?"
@@ -1132,6 +1150,12 @@ msgstr "Hari berikutnya"
 msgid "Previous day"
 msgstr "Hari sebelumnya"
 
+msgid "Back to current"
+msgstr "Kembali ke sekarang"
+
+msgid "Viewing {} · not the current semester. Reminders stay on {}."
+msgstr "Lagi lihat {} · bukan semester sekarang. Pengingat tetap di {}."
+
 msgid "Dismiss"
 msgstr "Abaikan"
 
@@ -1288,6 +1312,9 @@ msgstr "Lonceng-lonceng"
 msgid "{n} course"
 msgid_plural "{n} courses"
 msgstr[0] "{n} mata kuliah"
+
+msgid "Current"
+msgstr "Sekarang"
 
 msgid "Stop"
 msgstr "Stop"
@@ -1704,9 +1731,6 @@ msgstr "Terlambat"
 msgid "This week"
 msgstr "Minggu ini"
 
-msgid "Later"
-msgstr "Nanti"
-
 msgid "Yesterday"
 msgstr "Kemarin"
 
@@ -1803,6 +1827,15 @@ msgstr "Belum ada kelas. Raut pensilmu pelan-pelan."
 msgid "Still on break. I'm not waking anyone up."
 msgstr "Masih libur. Aku nggak bangunin siapa-siapa."
 
+msgid "Semester break! Time to recharge."
+msgstr "Libur semester! Saatnya istirahat."
+
+msgid "Between semesters. Enjoy the quiet."
+msgstr "Lagi jeda semester. Nikmati tenangnya."
+
+msgid "No classes right now. Enjoy the break!"
+msgstr "Belum ada kelas sekarang. Selamat liburan!"
+
 msgid "The semester is over. You made it!"
 msgstr "Semester selesai. Kamu berhasil!"
 
@@ -1811,6 +1844,16 @@ msgstr "Nggak ada kelas lagi. Keluar sana, enak lho."
 
 msgid "All done here. See you next semester!"
 msgstr "Beres semua. Sampai jumpa semester depan!"
+
+msgid "Plans and your checklist keep working."
+msgstr "Rencana dan daftar tugasmu tetap jalan."
+
+msgid "{} starts tomorrow."
+msgstr "{} mulai besok."
+
+msgid "{} starts in {} day."
+msgid_plural "{} starts in {} days."
+msgstr[0] "{} mulai {} hari lagi."
 
 msgid "CRN {}"
 msgstr "CRN {}"

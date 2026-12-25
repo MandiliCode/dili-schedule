@@ -219,7 +219,7 @@ component ClassBlock inherits Rectangle {
     // no dragging, no tooltip. The same in other weeks: classes repeat every week, so moving
     // one there would move it everywhere.
     property <bool> faded: block.hidden || block.cancelled || App.look-only;
-    property <float> dim: dimmed ? 0.22 : block.hidden ? 0.3 : block.cancelled ? 0.55 : done && mode == 0 ? (Theme.dark ? 0.42 : 0.45) : 1;
+    property <float> dim: dimmed ? 0.22 : block.hidden ? 0.3 : block.cancelled ? 0.55 : done && mode == 0 ? 0.6 : 1;
     animate dim { duration: Theme.medium; }
 
     // ----- Springs: everything follows the hand with a bit of weight -----

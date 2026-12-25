@@ -266,7 +266,12 @@ impl Semesters {
     /// `sent` before. Several due for one deadline give one announcement, and of a weekly thing's
     /// days only the next one is announced while the others still have a reminder to come.
     pub fn due_todos(&self, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueTodo> {
-        let schedule = &self.current().schedule;
+        self.due_todos_for(&self.current().schedule, now, sent)
+    }
+
+    /// Like [`Semesters::due_todos`], resolving "before next class" against `schedule` (the
+    /// running semester's schedule, or an empty one during a semester break).
+    pub fn due_todos_for(&self, schedule: &Schedule, now: DateTime, sent: impl Fn(&str) -> bool) -> Vec<DueTodo> {
         let mut out: Vec<DueTodo> = Vec::new();
         for (todo, t) in self.todos.iter().enumerate() {
             let ahead = t.upcoming(schedule, now).into_iter().filter(|&d| moment(d) > now && !t.is_done_for(d.0));
