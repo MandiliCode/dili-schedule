@@ -5,6 +5,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+Smoother timetable dragging, a floating "Now" pill, sidebar quick-add for the checklist, keyboard Redo, and everyday polish across Calendar, Checklist, Arabic and Indonesian.
+
+### Added
+- **Floating "Now" pill** (with ↑ / ↓ arrow) at the top or bottom edge of the Week and Day timetables whenever the red now-line scrolls out of view. Tap it to jump smoothly back to Now.
+- **Sidebar quick-add checklist.** Tapping `+` on the sidebar Checklist header opens a compact inline input (`Enter` adds an item due Today; `Esc` closes it) instead of leaving the timetable.
+- **Keyboard Redo (`Ctrl+Y` / `Ctrl+Shift+Z`).** Mirrors Undo per semester (including restoring a reverted clash run in one press) with a confirmation toast.
+- **Two-copy awareness.** Launching a second copy of Dili Schedule from a different `.exe` wakes the running copy and shows a dismissible warning banner. In **Settings → App and files**, a one-line hint notes when another copy owns **"Start with Windows"** (turning it on switches to this copy).
+- **Dev options:** **"Another copy banner"** replay and updated **"Next message"** toast cycle.
+
+### Changed
+- **Study-week change notice.** Switching the study week now warns with Undo when classes fall outside the new week, ignores off-week days in clash checks, and keeps a course's existing off-week days visible in the course editor so you can adjust or remove them.
+- **Holiday chip on plan days.** Holidays that share a day with a plan now show a holiday chip under the date (and above the Day view) so the day off is still named.
+- **Checklist cleanup.** Clearing the schedule ("Empty schedule"), loading the sample, or deleting a semester now cleans up course-linked checklist items (Undo brings them all back). Deleting a checklist item has its own checklist-specific toast phrasing.
+- **Faster settings & edits.** Changing unrelated settings no longer rebuilds every class block on the timetable.
+
+### Fixed
+- **Timetable & drag:**
+  - Dropping a class onto another class of the same course at the same time keeps both instead of deleting one.
+  - Pressing another mouse button while dragging (or losing grab on a class, slider, or sidebar handle) no longer leaves it stuck; `Esc` cancels an active drag cleanly.
+  - Dragging a class near the top or bottom edge of the timetable now auto-scrolls, and the mouse wheel scrolls while dragging.
+  - Narrow class blocks show `OFF` when `CANCELLED` doesn't fit and shorten Indonesian `55 mnt lagi` to `55 mnt`; narrow side-by-side codes wrap cleanly and crowded Day-view lanes no longer clip.
+  - The "now" line no longer lags behind on resize, the hold ring stays filled while fading out, and clicking `+2` under a date opens that day in Day view so every event is reachable.
+- **Calendar & checklist:**
+  - Class cards opened in other weeks no longer show "This week" cancel chips.
+  - Double-clicking an outside-month (grey) day in the calendar now opens the right date.
+  - `"Before next class"` items stay in the current week when that class moves earlier; items ticked before their deadline stay under **Today** instead of moving to **Overdue**; half-written new checklist text is kept when switching pages and coming back.
+- **Arabic & Indonesian:**
+  - Built the hold ring and toast draining border paths in Rust so Indonesian comma-decimals never prevent them from drawing.
+  - Fixed reversed Arabic day and chip order in the class card, Settings reminder chips, and Day-view events, and restored Arabic AM/PM (`ص` / `م`) on Day-view event chips.
+  - Wrapped long dialog titles and headings, shortened Indonesian reminder and "Before next class" labels, and fixed empty-day Indonesian copy that said "today" on other days.
+
 ## [0.8.0] - 2026-12-25
 
 Know how many classes you can safely skip, with a quiet check-in after class and cleaner Arabic wording throughout.
@@ -385,7 +418,8 @@ The first release: your week at a glance.
 - Schedule kept in a readable `schedule.toml`; broken files are kept aside, never overwritten.
 - Installer (per-user, no admin needed) and a portable version.
 
-[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/MandiliCode/dili-schedule/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/MandiliCode/dili-schedule/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.4...v0.8.0
 [0.7.4]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/MandiliCode/dili-schedule/compare/v0.7.2...v0.7.3

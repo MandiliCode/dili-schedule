@@ -265,7 +265,7 @@ export struct SemesterView {
 // The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
 export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
 
-export enum ToastKind { none, deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person, file-loaded, reloaded, undone-back, undone-gone, undone-changed, undone }
+export enum ToastKind { none, deleted, todo-deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person, file-loaded, reloaded, week-hidden, undone-back, undone-gone, undone-changed, undone, redone-back, redone-gone, redone-changed, redone }
 
 export struct LanguageView {
     code: string,
@@ -471,6 +471,7 @@ export global App {
     // Set by Rust right before the blocks are rebuilt; cleared by the window after a moment.
     in-out property <int> fresh-course: -1;
     in-out property <bool> block-pressed;  // a class block is being dragged (stops the grid from scrolling)
+    in-out property <int> drag-cancel;     // counts up when Esc cancels an active drag
     // The class just dropped by dragging: the rebuilt block lands with the tilt and spin it
     // had in the hand (set by the block before it reports the move).
     in-out property <int> landed-course: -1;
@@ -508,12 +509,14 @@ export global App {
     in property <bool> on-windows;
     in property <bool> close-to-tray;
     in property <bool> start-with-windows;
+    in property <bool> other-starts-with-windows;
     in property <string> default-reminder-text;  // "10 min" — shown in the course editor
 
     in property <ToastKind> toast;
     in property <string> toast-subject;  // e.g. the course code
     in property <string> toast-subject-2;  // clash: the other course's code
     in property <int> toast-day;         // cancelled-day: the weekday (0 = Sunday)
+    in property <int> toast-n;           // week-hidden: how many classes were hidden
     in property <int> toast-count;       // counts up with every message (restarts its countdown)
     in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
     in property <bool> can-undo;         // the toast offers Undo
@@ -583,9 +586,14 @@ export global App {
     callback delete-plan(int /* course index */);
     /// A dashed line around a rounded box, as path commands: width, height, corner radius.
     pure callback dashes(float, float, float) -> string;
+    /// Hold-to-drag ring arc, built in Rust so comma-decimal locales draw properly.
+    pure callback hold-ring-path(float) -> string;
+    /// Toast draining border path, built in Rust so comma-decimal locales draw properly.
+    pure callback toast-border-path(float, float, float, bool) -> string;
 
     // The checklist
     callback open-checklist(bool /* ready to type a new one */);
+    callback quick-add-todo(string);     // sidebar quick-add: due Today, no time/course
     callback tick-todo(int);             // ticks it, or unticks it
     callback edit-todo(int);
     callback delete-todo(int);
@@ -613,6 +621,8 @@ export global App {
     // the same as last time for that message, and it looks random.
     callback phrase(string) -> int;
     callback undo();
+    callback redo();
+    callback open-day-offset(int /* days from today */);
     pure callback format-time(int) -> string;
     pure callback format-number(int) -> string;  // with Arabic-Indic digits when chosen
     pure callback format-clock(int) -> string;   // "8:00", without AM/PM
@@ -1060,6 +1070,10 @@ export global Messages {
     /// `what` is empty for the app's own folder.
     public pure function not-opened(what: string, error: string) -> string {
         return what == "" ? @tr("I couldn't open the folder: {}", error) : @tr("I couldn't open {}: {}", what, error);
+    }
+
+    public pure function other-copy() -> string {
+        return @tr("Another copy of Dili Schedule is already running. Close this one first to switch to it.");
     }
 
     /// One line for the tray icon's tooltip.

@@ -383,9 +383,9 @@ export component SettingsSheet inherits Rectangle {
                             spacing: 12px;
 
                             Caption { text: @tr("How early (pick one or more)"); }
-                            HorizontalLayout {
+                            FlexboxLayout {
                                 spacing: 6px;
-                                alignment: Theme.rtl ? end : start;
+                                flex-direction: Theme.rtl ? row-reverse : row;
                                 for lead in App.reminder-leads: Chip {
                                     text: @tr("{} min" | "{} min" % lead.minutes, lead.label);
                                     on: lead.on;
@@ -656,6 +656,9 @@ export component SettingsSheet inherits Rectangle {
                                 // Test mode works on a copy, and this is the real one.
                                 enabled: !Dev.testing;
                                 toggled(on) => { App.set-start-with-windows(on); }
+                            }
+                            if App.other-starts-with-windows && !App.start-with-windows: Caption {
+                                text: @tr("Another copy starts with Windows");
                             }
                             ToggleRow {
                                 text: @tr("Keep running in the tray when closed");

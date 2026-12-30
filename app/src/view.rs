@@ -253,15 +253,7 @@ fn platform(link: Option<&str>) -> SharedString {
 }
 
 /// The courses, then the plans (see [`plan_index`]).
-/// `rtl`: list each meeting's days right-to-left, so they read correctly in Arabic.
-pub fn courses(
-    agenda: Agenda,
-    lang: &str,
-    fmt: &Format,
-    rtl: bool,
-    today: Date,
-    attendance: AttendanceConfig,
-) -> Vec<CourseView> {
+pub fn courses(agenda: Agenda, lang: &str, fmt: &Format, today: Date, attendance: AttendanceConfig) -> Vec<CourseView> {
     let schedule = agenda.schedule;
     let colors = color_indices(schedule);
     let plan_colors = plan_colors(agenda);
@@ -269,7 +261,7 @@ pub fn courses(
         name: p.name.as_str().into(),
         color: plan_colors[i],
         emoji: emoji_index(p.emoji.as_deref()),
-        meetings: model(plan_times(p, fmt, rtl, today)),
+        meetings: model(plan_times(p, fmt, today)),
         plan: true,
         weekly: p.is_weekly(),
         initials: p.name.chars().take(1).collect::<String>().into(),
@@ -293,13 +285,7 @@ pub fn courses(
                 c.meetings
                     .iter()
                     .map(|m| MeetingView {
-                        days: model({
-                            let mut days: Vec<i32> = m.days.iter().map(|d| d.index() as i32).collect();
-                            if rtl {
-                                days.reverse();
-                            }
-                            days
-                        }),
+                        days: model(m.days.iter().map(|d| d.index() as i32).collect()),
                         date: SharedString::default(),
                         time: range(fmt, m.start, m.end).into(),
                         room: m.room.as_deref().unwrap_or("").into(),
@@ -425,13 +411,10 @@ pub fn attendance_views(
 }
 
 /// A plan's days or dates, as the card shows them: its weekdays in one line, or its next dates.
-fn plan_times(p: &dili_core::Plan, fmt: &Format, rtl: bool, today: Date) -> Vec<MeetingView> {
+fn plan_times(p: &dili_core::Plan, fmt: &Format, today: Date) -> Vec<MeetingView> {
     let time: SharedString = range(fmt, p.start, p.end).into();
     if p.is_weekly() {
-        let mut days: Vec<i32> = p.days.iter().map(|d| d.index() as i32).collect();
-        if rtl {
-            days.reverse();
-        }
+        let days: Vec<i32> = p.days.iter().map(|d| d.index() as i32).collect();
         return vec![MeetingView { days: model(days), time, ..Default::default() }];
     }
     // The next few; when they're all over, the last ones.
@@ -670,6 +653,77 @@ pub fn dashed_outline(w: f32, h: f32, r: f32) -> String {
     path
 }
 
+/// Progress arc for `HoldRing` (30×30 viewbox, radius 13.5), built in Rust so locales that use a
+/// comma as decimal separator never break the SVG path commands.
+pub fn hold_ring_path(progress: f32) -> String {
+    if !progress.is_finite() || progress <= 0.01 {
+        return "M 15 1.5".to_owned();
+    }
+    let p = progress.clamp(0.0, 0.999);
+    let sweep = p * std::f32::consts::TAU;
+    let large = i32::from(p > 0.5);
+    let x = 15.0 + 13.5 * sweep.sin();
+    let y = 15.0 - 13.5 * sweep.cos();
+    format!("M 15 1.5 A 13.5 13.5 0 {large} 1 {x:.2} {y:.2}")
+}
+
+/// Draining border path around a toast (`w`×`h`), built in Rust so locales with comma decimals
+/// draw it properly. Opens at the top middle and drains clockwise (mirrored in RTL).
+pub fn toast_border_path(w: f32, h: f32, left: f32, rtl: bool) -> String {
+    const INSET: f32 = 3.25;
+    const R: f32 = 9.0;
+    if !w.is_finite() || !h.is_finite() || !left.is_finite() || left <= 0.002 {
+        return String::new();
+    }
+    let across = (w - 2.0 * INSET - 2.0 * R).max(0.0);
+    let down = (h - 2.0 * INSET - 2.0 * R).max(0.0);
+    let corner = R * std::f32::consts::FRAC_PI_2;
+    let total = 2.0 * across + 2.0 * down + 4.0 * corner;
+    if total <= 0.0 {
+        return String::new();
+    }
+    let d = left.clamp(0.0, 1.0) * total;
+    let x_at = |x: f32| if rtl { w - x } else { x };
+    let mut path = format!("M {:.2} {:.2}", x_at(w / 2.0), INSET);
+    let push_side = |path: &mut String, x: f32, y: f32, dx: f32, dy: f32, len: f32, use_len: f32| {
+        if use_len <= 0.0 {
+            return;
+        }
+        let u = use_len.min(len);
+        let _ = write!(path, " L {:.2} {:.2}", x_at(x + dx * u), y + dy * u);
+    };
+    let sweep = i32::from(rtl);
+    let push_turn = |path: &mut String, cx: f32, cy: f32, from_deg: f32, use_len: f32| {
+        if use_len <= 0.0 {
+            return;
+        }
+        let a = (from_deg - (use_len / corner).min(1.0) * 90.0).to_radians();
+        let _ = write!(path, " A {R:.2} {R:.2} 0 0 {sweep} {:.2} {:.2}", x_at(cx + R * a.cos()), cy + R * a.sin());
+    };
+    let l = INSET + R;
+    let t = INSET + R;
+    let rr = w - INSET - R;
+    let b = h - INSET - R;
+    let s1 = across / 2.0;
+    let s2 = s1 + corner;
+    let s3 = s2 + down;
+    let s4 = s3 + corner;
+    let s5 = s4 + across;
+    let s6 = s5 + corner;
+    let s7 = s6 + down;
+    let s8 = s7 + corner;
+    push_side(&mut path, w / 2.0, INSET, -1.0, 0.0, across / 2.0, d);
+    push_turn(&mut path, l, t, 270.0, d - s1);
+    push_side(&mut path, INSET, t, 0.0, 1.0, down, d - s2);
+    push_turn(&mut path, l, b, 180.0, d - s3);
+    push_side(&mut path, l, h - INSET, 1.0, 0.0, across, d - s4);
+    push_turn(&mut path, rr, b, 90.0, d - s5);
+    push_side(&mut path, w - INSET, b, 0.0, -1.0, down, d - s6);
+    push_turn(&mut path, rr, t, 0.0, d - s7);
+    push_side(&mut path, rr, INSET, -1.0, 0.0, across / 2.0, d - s8);
+    path
+}
+
 pub fn hour_labels(first: u16, last: u16, fmt: &Format) -> Vec<SharedString> {
     (first..=last).map(|h| fmt.hour(h.into()).into()).collect()
 }
@@ -854,6 +908,26 @@ mod tests {
         assert_eq!(initials("رياض 101"), "ري");
         assert_eq!(initials("CS-201L"), "CS");
         assert_eq!(initials(""), "");
+    }
+
+    #[test]
+    fn svg_paths_always_use_dot_decimals() {
+        for p in [0.0, 0.01, 0.25, 0.5, 0.75, 1.0] {
+            let arc = hold_ring_path(p);
+            assert!(arc.starts_with("M 15 1.5"), "{arc}");
+            assert!(!arc.contains(','), "arc must not contain commas: {arc}");
+        }
+        for rtl in [false, true] {
+            for left in [0.0, 0.2, 0.5, 1.0] {
+                let border = toast_border_path(240.0, 44.0, left, rtl);
+                assert!(!border.contains(','), "border must not contain commas: {border}");
+                if left > 0.002 {
+                    assert!(border.starts_with("M "));
+                } else {
+                    assert!(border.is_empty());
+                }
+            }
+        }
     }
 
     #[test]

@@ -48,9 +48,48 @@ impl Step {
     }
 }
 
+struct RedoGroup {
+    /// The state right before undo (what Redo restores for the touched parts).
+    after: Semesters,
+    /// `self.ids` right before undo.
+    after_ids: Vec<Id>,
+    /// The semester shown after undo (whose Redo this is).
+    owner: Id,
+    /// The semester shown before undo (active after Redo).
+    to: Id,
+    /// Union of everything touched by the undone step(s).
+    semesters: Vec<Id>,
+    list: bool,
+    plans: bool,
+    todos: bool,
+    whole: bool,
+    /// The original undo steps (oldest first), pushed back onto `steps` on Redo.
+    steps: Vec<Step>,
+}
+
+impl RedoGroup {
+    fn overlaps_scope(&self, semesters: &[Id], list: bool, plans: bool, todos: bool, whole: bool) -> bool {
+        self.whole
+            || whole
+            || (self.list && list)
+            || (self.plans && plans)
+            || (self.todos && todos)
+            || self.semesters.iter().any(|id| semesters.contains(id))
+    }
+
+    fn overlaps_step(&self, step: &Step) -> bool {
+        self.overlaps_scope(&step.semesters, step.list, step.plans, step.todos, step.whole)
+    }
+
+    fn overlaps_group(&self, other: &RedoGroup) -> bool {
+        self.overlaps_scope(&other.semesters, other.list, other.plans, other.todos, other.whole)
+    }
+}
+
 #[derive(Default)]
 pub struct UndoStack {
     steps: Vec<Step>,
+    redo_steps: Vec<RedoGroup>,
     /// The ids of the semesters as they are now.
     ids: Vec<Id>,
     next_id: Id,
@@ -67,6 +106,7 @@ impl UndoStack {
         if self.ids.len() != before.semesters.len() {
             // Only at the start.
             self.steps.clear();
+            self.redo_steps.clear();
             self.ids = (0..before.semesters.len()).map(|_| self.new_id()).collect();
         }
         let ids = self.ids.clone();
@@ -94,7 +134,7 @@ impl UndoStack {
             self.ids = new.iter().map(|_| self.new_id()).collect();
             whole = true;
         }
-        self.steps.push(Step {
+        let step = Step {
             from: ids[before.active.min(ids.len() - 1)],
             owner: self.ids[after.active.min(self.ids.len() - 1)],
             plans: before.plans != after.plans,
@@ -105,7 +145,10 @@ impl UndoStack {
             list,
             whole,
             clash: None,
-        });
+        };
+        // A new change invalidates any redo in the same semester or touching the same data.
+        self.redo_steps.retain(|g| g.owner != step.owner && !g.overlaps_step(&step));
+        self.steps.push(step);
         if self.steps.len() > LIMIT {
             self.steps.remove(0);
         }
@@ -149,23 +192,113 @@ impl UndoStack {
     /// Takes back the latest change, or the whole run of changes that kept the same course
     /// clashing, and returns what `now` becomes.
     pub fn undo(&mut self, now: &Semesters) -> Option<Semesters> {
-        let step = self.steps.remove(self.next(now)?);
+        let first = self.next(now)?;
+        let after = now.clone();
+        let after_ids = self.ids.clone();
+        let to = *after_ids.get(now.active)?;
+        let step = self.steps.remove(first);
         let clash = step.clash.clone();
-        let mut state = self.take_back(step, now);
+        let (mut semesters, mut list, mut plans, mut todos, mut whole) =
+            (step.semesters.clone(), step.list, step.plans, step.todos, step.whole);
+        let mut undone_steps = vec![step];
+        let mut state = self.take_back(undone_steps.last().unwrap(), now);
         while clash.is_some()
             && let Some(i) = self.next(&state)
             && self.steps[i].clash == clash
         {
             let step = self.steps.remove(i);
-            state = self.take_back(step, &state);
+            for id in &step.semesters {
+                if !semesters.contains(id) {
+                    semesters.push(*id);
+                }
+            }
+            list |= step.list;
+            plans |= step.plans;
+            todos |= step.todos;
+            whole |= step.whole;
+            state = self.take_back(&step, &state);
+            undone_steps.push(step);
+        }
+        undone_steps.reverse();
+        let owner = *self.ids.get(state.active).unwrap_or(&to);
+        self.redo_steps.push(RedoGroup {
+            after,
+            after_ids,
+            owner,
+            to,
+            semesters,
+            list,
+            plans,
+            todos,
+            whole,
+            steps: undone_steps,
+        });
+        if self.redo_steps.len() > LIMIT {
+            self.redo_steps.remove(0);
         }
         Some(state)
     }
 
-    fn take_back(&mut self, step: Step, now: &Semesters) -> Semesters {
+    /// The redo group that Redo would re-apply in the shown semester.
+    fn next_redo(&self, now: &Semesters) -> Option<usize> {
+        let shown = self.ids.get(now.active)?;
+        let i = self.redo_steps.iter().rposition(|g| g.whole || g.owner == *shown)?;
+        self.redo_steps[i + 1..].iter().all(|later| !later.overlaps_group(&self.redo_steps[i])).then_some(i)
+    }
+
+    /// Whether Redo would do anything in the shown semester.
+    #[allow(dead_code)]
+    pub fn can_redo(&self, now: &Semesters) -> bool {
+        self.next_redo(now).is_some()
+    }
+
+    /// Re-applies the latest undone change (or reverted clash run) in this semester.
+    pub fn redo(&mut self, now: &Semesters) -> Option<Semesters> {
+        let group = self.redo_steps.remove(self.next_redo(now)?);
+        let state = if group.whole {
+            self.ids = group.after_ids;
+            group.after
+        } else {
+            let mut state = now.clone();
+            for id in &group.semesters {
+                let target = group.after_ids.iter().position(|i| i == id);
+                let current = self.ids.iter().position(|i| i == id);
+                match (target, current) {
+                    (Some(target), Some(current)) => state.semesters[current] = group.after.semesters[target].clone(),
+                    (Some(target), None) => {
+                        let place = target.min(self.ids.len());
+                        self.ids.insert(place, *id);
+                        state.semesters.insert(place, group.after.semesters[target].clone());
+                    }
+                    (None, Some(current)) => {
+                        self.ids.remove(current);
+                        state.semesters.remove(current);
+                    }
+                    (None, None) => {}
+                }
+            }
+            if group.plans {
+                state.plans = group.after.plans;
+            }
+            if group.todos {
+                state.todos = group.after.todos;
+            }
+            state.active = self.ids.iter().position(|id| *id == group.to).unwrap_or(0);
+            state
+        };
+        for step in group.steps {
+            self.steps.push(step);
+            if self.steps.len() > LIMIT {
+                self.steps.remove(0);
+            }
+        }
+        Some(state)
+    }
+
+    fn take_back(&mut self, step: &Step, now: &Semesters) -> Semesters {
         if step.whole {
-            self.ids = step.ids;
-            return step.before;
+            self.ids = step.ids.clone();
+            return step.before.clone();
         }
         let mut state = now.clone();
         for id in &step.semesters {
@@ -186,10 +319,10 @@ impl UndoStack {
             }
         }
         if step.plans {
-            state.plans = step.before.plans;
+            state.plans = step.before.plans.clone();
         }
         if step.todos {
-            state.todos = step.before.todos;
+            state.todos = step.before.todos.clone();
         }
         // The semester stays as it is, unless the change itself had switched it.
         state.active = self.ids.iter().position(|id| *id == step.from).unwrap_or(0);
@@ -323,6 +456,16 @@ mod tests {
 
         fn undo(&mut self) -> bool {
             match self.stack.undo(&self.now) {
+                Some(state) => {
+                    self.now = state;
+                    true
+                }
+                None => false,
+            }
+        }
+
+        fn redo(&mut self) -> bool {
+            match self.stack.redo(&self.now) {
                 Some(state) => {
                     self.now = state;
                     true
@@ -550,5 +693,60 @@ mod tests {
         let mut two = full.clone();
         two.add(semester("Semester 2"));
         assert_eq!(what_changed(&two, &full), Undone::Gone(named("Semester 2")));
+    }
+
+    #[test]
+    fn redo_mirrors_undo_per_semester_and_clears_on_new_edit() {
+        let mut app = App {
+            now: Semesters { semesters: vec![semester("1"), semester("2")], ..Default::default() },
+            ..Default::default()
+        };
+        app.add("CS 201");
+        app.add("MATH 202");
+        assert!(app.undo());
+        assert_eq!(app.codes(), ["CS 201"]);
+
+        // Redo does nothing in another semester.
+        app.now.active = 1;
+        assert!(!app.stack.can_redo(&app.now));
+        assert!(!app.redo());
+        // Editing semester 2 doesn't wipe semester 1's redo.
+        app.add("PHYS 101");
+
+        app.now.active = 0;
+        assert!(app.stack.can_redo(&app.now));
+        assert!(app.redo());
+        assert_eq!(app.codes(), ["CS 201", "MATH 202"]);
+        assert!(!app.redo());
+        // Semester 2's edit stayed intact.
+        app.now.active = 1;
+        assert_eq!(app.codes(), ["PHYS 101"]);
+
+        // Undo then a new edit in the same semester clears redo.
+        app.now.active = 0;
+        assert!(app.undo());
+        app.add("ENG 101");
+        assert!(!app.stack.can_redo(&app.now));
+        assert!(!app.redo());
+    }
+
+    #[test]
+    fn redo_restores_a_reverted_clash_run_in_one_press() {
+        let mut app = App::default();
+        app.add("CS 201");
+        app.teacher("1");
+        app.stack.tag_clash("CS 201", true);
+        app.teacher("2");
+        app.stack.tag_clash("CS 201", false);
+        app.teacher("3");
+        app.stack.tag_clash("CS 201", false);
+
+        assert!(app.undo());
+        assert_eq!(app.taught_by(), None);
+        assert!(app.redo());
+        assert_eq!(app.taught_by(), Some("3"));
+        // Undoing again still takes back the whole clash run in one press.
+        assert!(app.undo());
+        assert_eq!(app.taught_by(), None);
     }
 }

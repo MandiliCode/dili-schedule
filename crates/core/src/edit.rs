@@ -50,7 +50,12 @@ impl Course {
         let mut merged: Vec<Meeting> = Vec::new();
         for m in self.meetings.drain(..) {
             match merged.iter_mut().find(|o| {
-                o.start == m.start && o.end == m.end && o.room == m.room && o.link == m.link && o.online == m.online
+                o.start == m.start
+                    && o.end == m.end
+                    && o.room == m.room
+                    && o.link == m.link
+                    && o.online == m.online
+                    && !m.days.iter().any(|d| o.days.contains(d))
             }) {
                 Some(o) => o.days.extend(m.days),
                 None => merged.push(m),
@@ -93,6 +98,9 @@ impl Schedule {
         let week = self.week.clone();
         let Some(c) = self.courses.get_mut(course) else { return false };
         let Some(m) = c.meetings.get_mut(meeting) else { return false };
+        if from == to && start == m.start && end == m.end {
+            return false;
+        }
         let Some(pos) = m.days.iter().position(|d| *d == from) else { return false };
 
         m.days.remove(pos);
@@ -238,10 +246,34 @@ impl Semesters {
             schedule.events.retain(|e| e.course.as_ref() != Some(&gone.code));
             schedule.attendance.retain(|r| r.code != gone.code);
         }
-        if !self.semesters.iter().any(|s| has_code(&s.schedule)) {
-            self.todos.retain(|t| t.course.as_ref() != Some(&gone.code));
-        }
+        self.prune_course_todos(&[gone.code], None);
         true
+    }
+
+    /// Replaces the current semester's courses (for the sample schedule or an empty schedule),
+    /// clearing checklist items linked to the old courses unless another semester still has them.
+    pub fn replace_courses(&mut self, courses: Vec<Course>) {
+        let active = self.active.min(self.semesters.len() - 1);
+        let old_codes: Vec<String> = self.semesters[active].schedule.courses.iter().map(|c| c.code.clone()).collect();
+        self.semesters[active].schedule.replace_courses(courses);
+        self.prune_course_todos(&old_codes, Some(active));
+    }
+
+    /// Removes checklist items tied to any of `codes` when no semester (other than `ignore`,
+    /// if given) still has a course with that code.
+    pub fn prune_course_todos(&mut self, codes: &[String], ignore: Option<usize>) {
+        if codes.is_empty() {
+            return;
+        }
+        self.todos.retain(|t| {
+            let Some(code) = t.course.as_deref() else { return true };
+            !codes.iter().any(|c| c == code)
+                || self
+                    .semesters
+                    .iter()
+                    .enumerate()
+                    .any(|(i, s)| Some(i) != ignore && s.schedule.courses.iter().any(|c| c.code == code))
+        });
     }
 }
 
@@ -528,5 +560,53 @@ mod tests {
         assert_eq!(schedule.switched[0].week_of, "2026-12-14");
         schedule.change_week(before.week.clone());
         assert_eq!(*schedule, before);
+    }
+
+    #[test]
+    fn dropping_on_same_course_same_time_keeps_both_and_clashes() {
+        let mut s = schedule(); // CS 1 on Sun, Tue, Thu 08:00–08:50
+        assert!(s.move_class(0, 0, Sun, Tue, t("08:00"), t("08:50")));
+        let tue_blocks: Vec<_> = s.blocks().into_iter().filter(|b| b.day == Tue).collect();
+        assert_eq!(tue_blocks.len(), 2, "both Tuesday classes must be kept");
+        assert_eq!(crate::clashes(&s).len(), 1, "overlapping same-course classes count as a clash");
+        // No-op drop onto the exact same slot returns false.
+        assert!(!s.move_class(0, 0, Tue, Tue, t("08:00"), t("08:50")));
+    }
+
+    #[test]
+    fn replacing_courses_and_deleting_semester_clean_linked_todos() {
+        let mut s = lecture_and_lab();
+        // Add an unlinked todo alongside the CS 1 todo.
+        let unlinked = crate::Todo {
+            text: "Buy coffee".into(),
+            course: None,
+            due: crate::Due::Someday,
+            reminders: None,
+            ticked: None,
+            ticked_for: None,
+        };
+        s.todos.push(unlinked.clone());
+
+        // Replacing with empty schedule removes CS 1 todo, keeps unlinked todo.
+        let mut cleared = s.clone();
+        cleared.replace_courses(Vec::new());
+        assert_eq!(cleared.todos, vec![unlinked.clone()]);
+
+        // Replacing with a sample that ALSO has "CS 1" still removes old CS 1 to-dos.
+        let mut sampled = s.clone();
+        sampled.replace_courses(vec![course()]);
+        assert_eq!(sampled.todos, vec![unlinked.clone()]);
+
+        // Deleting a semester cleans todos tied only to its courses, keeping ones shared with another semester.
+        let mut two = s.clone();
+        two.add(crate::Semester {
+            name: "Semester 2".into(),
+            schedule: Schedule { courses: vec![Course { code: "MATH 1".into(), ..course() }], ..Default::default() },
+        });
+        two.todos.push(crate::Todo { course: Some("MATH 1".into()), ..unlinked.clone() });
+        assert!(two.remove(1));
+        assert!(two.todos.iter().any(|t| t.course.as_deref() == Some("CS 1")));
+        assert!(!two.todos.iter().any(|t| t.course.as_deref() == Some("MATH 1")));
+        assert!(two.todos.iter().any(|t| t.course.is_none()));
     }
 }

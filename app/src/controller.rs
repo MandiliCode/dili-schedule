@@ -421,16 +421,24 @@ impl Controller {
         on!(app.on_set_arabic_digits, |c, on| c.update_settings(|s| s.arabic_digits = on));
         on!(app.on_set_week_preset, |c, i| {
             if let Some(week) = view::WEEK_PRESETS.get(i as usize) {
-                c.commit(|s| {
+                let hidden = {
+                    let st = c.state.borrow();
+                    st.schedule().blocks().iter().filter(|b| !week.contains(&b.day)).count()
+                };
+                let changed = c.commit(|s| {
                     s.current_mut().schedule.change_week(week.to_vec());
                     true
                 });
-                if c.ui.upgrade().is_some_and(|ui| ui.global::<App>().get_show_welcome()) {
+                let in_welcome = c.ui.upgrade().is_some_and(|ui| ui.global::<App>().get_show_welcome());
+                if in_welcome {
                     let st = c.state.borrow();
                     let ws = st.schedule().week_start(st.clock.now().date);
                     drop(st);
                     c.welcome_dates.set((ws, days_after(ws, 16 * 7)));
                     c.show_welcome_dates();
+                } else if changed && hidden > 0 {
+                    c.with_ui(|ui| ui.global::<App>().set_toast_n(hidden as i32));
+                    c.show_toast(ToastKind::WeekHidden, "", true);
                 }
             }
         });
@@ -467,6 +475,8 @@ impl Controller {
                 weak.upgrade().is_some_and(|c| c.overlaps(course, meeting, from, to, start, end))
             });
             app.on_dashes(|w, h, radius| view::dashed_outline(w, h, radius).into());
+            app.on_hold_ring_path(|progress| view::hold_ring_path(progress).into());
+            app.on_toast_border_path(|w, h, left, rtl| view::toast_border_path(w, h, left, rtl).into());
         }
         on!(app.on_dismiss_toast, |c| c.hide_toast());
         on!(app.on_keep_both, |c| {
@@ -617,6 +627,7 @@ impl Controller {
 
         // The checklist
         on!(app.on_open_checklist, |c, write| c.open_checklist(write));
+        on!(app.on_quick_add_todo, |c, text| c.quick_add_todo(&text));
         on!(app.on_tick_todo, |c, i| c.tick_todo(i));
         on!(app.on_edit_todo, |c, i| c.edit_todo(i));
         on!(app.on_delete_todo, |c, i| if let Some(entry) = c.entry(i) {
@@ -664,6 +675,12 @@ impl Controller {
         on!(app.on_set_attendance_ask, |c, ask| c.set_attendance_ask(ask));
         on!(app.on_picked_changed, |c| c.refresh_picked_attendance());
         on!(app.on_undo, |c| c.undo());
+        on!(app.on_redo, |c| c.redo());
+        on!(app.on_open_day_offset, |c, offset| {
+            let date = c.date_at(offset);
+            c.open_date(date);
+            c.with_ui(|ui| ui.global::<App>().set_view_day(true));
+        });
         on!(app.on_format_time, |c, minutes| c.format().time(minutes.clamp(0, 48 * 60) as u32).into());
         on!(app.on_format_number, |c, n| c.format().number(n.into()).into());
 
@@ -1031,6 +1048,35 @@ impl Controller {
         self.play_effect(Effect::Undo);
     }
 
+    /// Re-applies the latest undone change in this semester (keyboard-only Ctrl+Y / Ctrl+Shift+Z).
+    fn redo(&self) {
+        let (before, redone, result) = {
+            let mut st = self.state.borrow_mut();
+            let Some(next) = self.undo.borrow_mut().redo(&st.semesters) else { return };
+            let before = std::mem::replace(&mut st.semesters, next);
+            let redone = crate::undo::what_changed(&before, &st.semesters);
+            (before, redone, st.save_semesters())
+        };
+        self.settle_reminders(&before);
+        self.saved(result);
+        self.with_ui(|ui| ui.global::<App>().set_picked(-1));
+        self.refit_todo_draft(&before.current().schedule);
+        self.refresh_schedule();
+        let name = |thing: &Thing| match thing {
+            Thing::Named(name) => name.clone(),
+            Thing::Event(event) => self.event_subject(event),
+            Thing::Todo(text) => checklist::shorten(text),
+        };
+        let (kind, subject) = match &redone {
+            Undone::Back(thing) => (ToastKind::RedoneBack, name(thing)),
+            Undone::Gone(thing) => (ToastKind::RedoneGone, name(thing)),
+            Undone::Changed(thing) => (ToastKind::RedoneChanged, name(thing)),
+            Undone::Several => (ToastKind::Redone, String::new()),
+        };
+        self.show_toast(kind, &subject, false);
+        self.play_effect(Effect::Undo);
+    }
+
     fn delete_course(&self, index: usize) {
         let code = self.state.borrow().schedule().courses.get(index).map(|c| c.code.clone()).unwrap_or_default();
         let deleted = self.commit_with_toast(
@@ -1158,7 +1204,7 @@ impl Controller {
             let itself = plan.is_none() && b.course == moved.course && b.meeting == moved.meeting && b.day == from_day;
             !itself && b.overlaps(&moved)
         };
-        if plan.is_none() && schedule.blocks().iter().any(on_class) {
+        if plan.is_none() && schedule.blocks().iter().filter(|b| schedule.week.contains(&b.day)).any(on_class) {
             return true;
         }
         // Anything with a plan in it: what's really on around that day.
@@ -1215,9 +1261,8 @@ impl Controller {
     fn load_sample(&self) {
         self.commit_with_toast(
             |s| {
-                let schedule = &mut s.current_mut().schedule;
-                let sample = view::sample_for_week(&schedule.week);
-                schedule.replace_courses(sample.courses);
+                let sample = view::sample_for_week(&s.current().schedule.week);
+                s.replace_courses(sample.courses);
                 true
             },
             ToastKind::SampleLoaded,
@@ -1234,7 +1279,7 @@ impl Controller {
                 if has_courses {
                     self.commit_with_toast(
                         |s| {
-                            s.current_mut().schedule.replace_courses(Vec::new());
+                            s.replace_courses(Vec::new());
                             true
                         },
                         ToastKind::Cleared,
@@ -1410,6 +1455,17 @@ impl Controller {
         };
         let is_new = draft.index.is_none();
         let own_links = draft.meetings.iter().any(|m| !m.link.is_empty());
+        // Include any off-week days this course already uses so the student can see or remove them.
+        let mut day_order: Vec<i32> = self.state.borrow().schedule().week.iter().map(|d| d.index() as i32).collect();
+        for d in Weekday::ALL {
+            let idx = d.index() as i32;
+            if !day_order.contains(&idx) && draft.meetings.iter().any(|m| m.days[d.index()]) {
+                day_order.push(idx);
+            }
+        }
+        if fmt.language.right_to_left {
+            day_order.reverse();
+        }
         self.fun_slot.borrow_mut().clear();
         self.twin_slot.borrow_mut().clear();
         self.draft_hue.set(fields.hue);
@@ -1420,6 +1476,7 @@ impl Controller {
             ui.global::<App>().set_picked(-1);
             let e = ui.global::<Editor>();
             e.set_is_new(is_new);
+            e.set_day_order(view::model(day_order));
             // Codes that fit go into the two boxes; older ones stay as they are.
             match dili_core::CodeParts::split(&fields.code) {
                 Some(parts) => {
@@ -1697,15 +1754,37 @@ impl Controller {
     // ----- Settings and files -----
 
     fn update_settings(&self, change: impl FnOnce(&mut Settings)) {
-        let result = {
+        let (result, schedule_affected) = {
             let mut st = self.state.borrow_mut();
+            let before = (
+                st.settings.language.clone(),
+                st.settings.time_format,
+                st.settings.arabic_digits,
+                st.settings.hidden_faded,
+                st.settings.attendance.clone(),
+                st.settings.reminders.enabled,
+                st.settings.reminders.paused_on.clone(),
+            );
             let leads = st.settings.reminders.before.clone();
             change(&mut st.settings);
+            let after = (
+                st.settings.language.clone(),
+                st.settings.time_format,
+                st.settings.arabic_digits,
+                st.settings.hidden_faded,
+                st.settings.attendance.clone(),
+                st.settings.reminders.enabled,
+                st.settings.reminders.paused_on.clone(),
+            );
             self.settle_classes(&st, (st.agenda(), &leads));
-            st.save_settings()
+            (st.save_settings(), before != after)
         };
         self.saved_settings(result);
-        self.refresh_all();
+        if schedule_affected {
+            self.refresh_all();
+        } else {
+            self.refresh_settings();
+        }
     }
 
     /// Shows a message. The window counts down its few seconds (see `Toast`), waiting while
@@ -1753,7 +1832,7 @@ impl Controller {
         Format::new(self.language(), h24, st.settings.arabic_digits)
     }
 
-    pub fn refresh_all(&self) {
+    fn refresh_settings(&self) {
         let lang = self.language();
         let fmt = self.format();
         let settings = self.state.borrow().settings.clone();
@@ -1835,7 +1914,9 @@ impl Controller {
             app.set_hidden_faded(settings.hidden_faded);
             app.set_sidebar_width(f32::from(settings.sidebar_width.clamp(260, 420)));
             app.set_start_with_windows(dili_platform::starts_with_windows());
+            app.set_other_starts_with_windows(dili_platform::other_starts_with_windows());
             app.set_notifications_blocked(dili_platform::notifications_blocked());
+            app.set_reminders_paused(self.paused_today(&settings, self.state.borrow().clock.now().date));
 
             let example = |h24| SharedString::from(Format { h24, ..fmt }.time(13 * 60 + 30));
             app.set_h24(fmt.h24);
@@ -1844,13 +1925,21 @@ impl Controller {
             app.set_example_12h(example(false));
             app.set_example_24h(example(true));
         });
+    }
+
+    pub fn refresh_all(&self) {
+        self.refresh_settings();
         self.refresh_schedule();
         self.refresh_warning();
         self.show_welcome_dates();
     }
 
     fn refresh_start_with_windows(&self) {
-        self.with_ui(|ui| ui.global::<App>().set_start_with_windows(dili_platform::starts_with_windows()));
+        self.with_ui(|ui| {
+            let app = ui.global::<App>();
+            app.set_start_with_windows(dili_platform::starts_with_windows());
+            app.set_other_starts_with_windows(dili_platform::other_starts_with_windows());
+        });
     }
 
     fn refresh_schedule(&self) {
@@ -1873,7 +1962,6 @@ impl Controller {
                 st.agenda(),
                 lang,
                 &fmt,
-                rtl,
                 today,
                 st.settings.attendance.config(),
             )));
@@ -1918,9 +2006,7 @@ impl Controller {
         drop(st);
         // Edits can make a class "start" (moved onto now): no moment for those.
         self.quiet_tick.set(true);
-        // Something may have changed that the blocks don't show themselves: rebuild them.
-        self.shown_blocks.borrow_mut().clear();
-        self.days_key.borrow_mut().clear();
+        // Only rebuild blocks and days inside `tick()` when their contents actually changed.
         self.month_key.borrow_mut().clear();
         self.tick();
     }
@@ -2017,13 +2103,15 @@ impl Controller {
                 .collect::<Vec<_>>()
         };
         let days_key = format!(
-            "{}|{}|{}|{first}-{last}|{today_column}|{}|{shift}|{:?}|{:?}",
+            "{}|{}|{}|{}|{first}-{last}|{today_column}|{}|{shift}|{:?}|{:?}|{:?}",
+            st.semesters.active,
             fmt.language.code,
             fmt.arabic_digits,
             fmt.h24,
             now.date,
             key(&days),
-            key(&window)
+            key(&window),
+            events.iter().map(|e| (&e.title, &e.time, &e.code, e.color, e.kind, e.past)).collect::<Vec<_>>()
         );
         let days_changed = *self.days_key.borrow() != days_key;
         if days_changed {
@@ -2104,7 +2192,9 @@ impl Controller {
             app.set_countdown_event(countdown_event);
             if days_changed {
                 app.set_events(view::model(events));
-                app.set_week_events(days.iter().any(|d| d.events.row_count() > 0));
+                app.set_week_events(
+                    days.iter().any(|d| d.events.row_count() > 0 || (d.off == 1 && d.blocks.row_count() > 0)),
+                );
                 // With a plan somewhere, every column says for itself why it has no classes.
                 let all_off = !days.is_empty() && days.iter().all(|d| d.off > 0 && d.blocks.row_count() == 0);
                 app.set_week_off(if all_off { days[0].off } else { 0 });
@@ -2798,9 +2888,13 @@ fn current() -> Option<Rc<Controller>> {
 }
 
 /// Shows the window of the running app (a second copy of the app asked for it).
-pub fn show_current_window() {
+/// When launched from a different `.exe`, also shows a dismissible warning banner.
+pub fn show_current_window(other_copy: bool) {
     if let Some(c) = CURRENT.with(|current| current.borrow().upgrade()) {
         c.show_window();
+        if other_copy {
+            c.warn(Some(Warning::OtherCopy));
+        }
     }
 }
 

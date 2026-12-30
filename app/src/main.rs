@@ -348,8 +348,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         move || c.close_requested()
     });
     if let Some(instance) = &instance {
-        instance.on_show_requested(|| {
-            let _ = slint::invoke_from_event_loop(controller::show_current_window);
+        instance.on_show_requested(|other_copy| {
+            let _ = slint::invoke_from_event_loop(move || controller::show_current_window(other_copy));
         });
     }
 

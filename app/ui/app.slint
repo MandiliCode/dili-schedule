@@ -56,7 +56,20 @@ component SidebarHandle inherits Rectangle {
         x: -4px;
         width: 9px;
         mouse-cursor: ew-resize;
+        changed pressed => {
+            if !self.pressed && root.dragging {
+                root.dragging = false;
+            }
+        }
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button != PointerEventButton.left && root.dragging {
+                root.dragging = false;
+                return;
+            }
+            if e.kind == PointerEventKind.cancel && root.dragging {
+                root.dragging = false;
+                return;
+            }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                 root.start-width = App.sidebar-width;
                 root.start-x = self.absolute-position.x + self.mouse-x;
@@ -161,11 +174,23 @@ export component AppWindow inherits Window {
             if App.language-moment || root.covered {
                 return accept;
             }
+            // While dragging a class, Esc cancels it and other shortcuts stay out of the way.
+            if App.block-pressed {
+                if event.text == Key.Escape {
+                    App.drag-cancel += 1;
+                }
+                return accept;
+            }
             // The welcome tour hides what these would change.
             if event.modifiers.control && App.show-welcome {
                 return accept;
             }
-            if event.modifiers.control && (event.text == "z" || event.text == "Z") {
+            if event.modifiers.control && (event.text == "y" || event.text == "Y"
+                || (event.modifiers.shift && (event.text == "z" || event.text == "Z"))) {
+                App.redo();
+                return accept;
+            }
+            if event.modifiers.control && !event.modifiers.shift && (event.text == "z" || event.text == "Z") {
                 App.undo();
                 return accept;
             }

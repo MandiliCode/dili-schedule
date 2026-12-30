@@ -237,9 +237,15 @@ impl Semesters {
     pub fn checklist(&self, now: DateTime) -> Vec<Entry> {
         let schedule = &self.current().schedule;
         let today = now.date();
-        let group = |deadline: Option<Deadline>| match deadline {
+        let group = |deadline: Option<Deadline>, ticked: bool| match deadline {
             None => Group::NoDate,
-            Some(d) if moment(d) <= now => Group::Overdue,
+            Some(d) if moment(d) <= now => {
+                if ticked {
+                    Group::Today
+                } else {
+                    Group::Overdue
+                }
+            }
             Some((date, _)) if date <= today => Group::Today,
             Some((date, _)) if date <= days_after(today, 6) => Group::ThisWeek,
             Some(_) => Group::Later,
@@ -247,14 +253,15 @@ impl Semesters {
         let todos = self.todos.iter().enumerate().filter_map(|(i, t)| {
             let gone = !t.is_weekly() && t.ticked.is_some_and(|d| d != today);
             let deadline = t.deadline(schedule, now);
-            let entry = Entry { source: Source::Todo(i), group: group(deadline), deadline, ticked: t.is_ticked(today) };
+            let ticked = t.is_ticked(today);
+            let entry = Entry { source: Source::Todo(i), group: group(deadline, ticked), deadline, ticked };
             (!gone).then_some(entry)
         });
         let assignments = schedule.events.iter().enumerate().filter_map(|(i, e)| {
             let gone = e.done.is_some_and(|d| d != today) || e.date < days_after(today, -LATE_ASSIGNMENTS);
             let deadline = Some((e.date, e.time));
             let ticked = e.done == Some(today);
-            let entry = Entry { source: Source::Assignment(i), group: group(deadline), deadline, ticked };
+            let entry = Entry { source: Source::Assignment(i), group: group(deadline, ticked), deadline, ticked };
             (e.kind == EventKind::Assignment && !gone).then_some(entry)
         });
         let mut all: Vec<Entry> = todos.chain(assignments).collect();
@@ -301,12 +308,15 @@ impl Semesters {
         for t in &mut todos {
             let Due::BeforeClass { since } = t.due else { continue };
             // It was set in an earlier week and its class is still ahead, perhaps because one
-            // in between was cancelled: from now on, look right before that class.
+            // in between was cancelled: move `since` to the start of the current week so old
+            // cancellations can be forgotten without breaking earlier class moves this week.
             if since < week
                 && let Some(d) = t.deadline(schedule, now).map(moment).filter(|&d| d >= week)
-                && let Ok(since) = d.checked_sub(Span::new().minutes(1))
             {
-                t.due = Due::BeforeClass { since };
+                let floor = if d > week { week } else { d.checked_sub(Span::new().minutes(1)).unwrap_or(week) };
+                if since < floor {
+                    t.due = Due::BeforeClass { since: floor };
+                }
             }
         }
         let changed = todos != self.todos;
@@ -584,5 +594,32 @@ mod tests {
         assert_eq!(passed.len(), 2);
         // Every one of them belongs to a line that was there before.
         assert!(passed.iter().all(|k| t.reminder_keys(&schedule, at(13, "20:59")).contains(k)));
+    }
+
+    #[test]
+    fn before_next_class_stays_in_week_when_class_moves_earlier() {
+        let mut s = semesters(vec![todo("Lab coat", Due::BeforeClass { since: at(13, "12:00") })]);
+        // Cancel Tue 15 Dec so the target moves to Tue 22 Dec 09:00.
+        s.current_mut().schedule.toggle_cancelled("CS 1", Tue, t("09:00"), "2026-12-13");
+        let monday = at(21, "08:00");
+        assert!(s.tidy_checklist(monday));
+        s.current_mut().schedule.prune_cancelled("2026-12-20");
+        // Now move Tue's class earlier, from 09:00 to 08:00: deadline stays Tue 22 Dec, not Tue 29 Dec (#44).
+        s.current_mut().schedule.courses[0].meetings[0].start = t("08:00");
+        s.current_mut().schedule.courses[0].meetings[0].end = t("08:50");
+        assert_eq!(s.todos[0].deadline(&s.current().schedule, monday), Some((date(22), Some(t("08:00")))));
+    }
+
+    #[test]
+    fn ticked_items_finished_on_time_stay_in_today_not_overdue() {
+        let mut s = semesters(vec![todo("Quiz prep", Due::Date { date: date(15), time: Some(t("10:00")) })]);
+        s.current_mut().schedule.events.push(Event { time: Some(t("10:00")), ..assignment(15) });
+        let schedule = s.current().schedule.clone();
+        // Ticked at 09:30, checked at 10:30 (past the 10:00 deadline): both belong in Today (#45).
+        s.todos[0].toggle(&schedule, at(15, "09:30"));
+        s.current_mut().schedule.events[0].done = Some(date(15));
+        let entries = s.checklist(at(15, "10:30"));
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|e| e.ticked && e.group == Group::Today));
     }
 }

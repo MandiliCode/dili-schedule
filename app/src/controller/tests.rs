@@ -631,3 +631,98 @@ fn duplicate_code_note_and_editor_attendance_override() {
         assert_eq!(added.already_missed, 2);
     });
 }
+
+#[test]
+fn redo_restores_undone_change_and_sidebar_quick_add_checklist() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("redo-quick-add", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+
+        // Sidebar quick-add creates an unticked item due Today (no time, no course).
+        app.invoke_quick_add_todo("Bring lab coat".into());
+        let saved = h.saved_semesters();
+        let added = saved.todos.last().expect("quick-added todo");
+        assert_eq!(added.text, "Bring lab coat");
+        assert_eq!(added.course, None);
+        assert_eq!(added.due, Due::Date { date: tue, time: None });
+        assert_eq!(added.ticked, None);
+
+        // Undo removes it, Redo brings it back with a Redo toast and persists to disk.
+        app.invoke_undo();
+        assert!(!h.saved_semesters().todos.iter().any(|t| t.text == "Bring lab coat"));
+        app.invoke_redo();
+        assert!(h.saved_semesters().todos.iter().any(|t| t.text == "Bring lab coat"));
+        assert_eq!(app.get_toast(), ToastKind::RedoneBack);
+
+        // Deleting a checklist item uses its own checklist toast (#76).
+        let idx = (0..app.get_todos().row_count())
+            .find(|&i| app.get_todos().row_data(i).is_some_and(|t| t.text == "Bring lab coat"))
+            .expect("todo row");
+        app.invoke_delete_todo(idx as i32);
+        assert_eq!(app.get_toast(), ToastKind::TodoDeleted);
+    });
+}
+
+#[test]
+fn checklist_keeps_half_written_new_draft_when_reopened() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("keep-draft", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+        let todo = h.ui.global::<TodoEditor>();
+
+        app.invoke_open_checklist(false);
+        todo.set_text("Half-written note".into());
+        app.invoke_open_schedule();
+        app.invoke_open_checklist(false);
+        assert_eq!(todo.get_text(), "Half-written note");
+    });
+}
+
+#[test]
+fn changing_study_week_warns_and_editor_shows_off_week_days() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let mut sem = base_semesters(tue);
+        sem.semesters[0].schedule.courses[0].meetings[0].days = vec![Weekday::Sun, Weekday::Tue];
+        let h = Harness::new("week-hidden", tue.at(10, 0, 0, 0), sem);
+        let app = h.ui.global::<App>();
+
+        // Switch from Sun–Thu (0) to Mon–Fri (1): Sunday's class is hidden and warned with Undo (#31).
+        app.invoke_set_week_preset(1);
+        assert_eq!(app.get_toast(), ToastKind::WeekHidden);
+        assert_eq!(app.get_toast_n(), 1);
+        assert!(app.get_can_undo());
+
+        // Opening the course editor still includes Sunday so the student can see or remove it.
+        app.invoke_edit_course(0);
+        let order: Vec<i32> = h.ui.global::<Editor>().get_day_order().iter().collect();
+        assert!(order.contains(&0), "Sunday (0) should appear in Editor.day_order: {order:?}");
+    });
+}
+
+#[test]
+fn settings_click_does_not_rebuild_timetable_blocks_and_other_copy_banner() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("settings-no-rebuild", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+
+        let blocks_before = app.get_blocks();
+        app.invoke_set_sound_effects(true);
+        app.invoke_toggle_settings_group(0);
+        // Same VecModel identity: blocks were not torn down and rebuilt (#65).
+        assert!(app.get_blocks() == blocks_before);
+
+        // Dev option triggers the two-copy warning banner and dismiss clears it.
+        h.ui.global::<Dev>().invoke_replay(10);
+        assert!(!app.get_warning().is_empty());
+        app.invoke_dismiss_warning();
+        assert!(app.get_warning().is_empty());
+
+        // Opening a day offset switches to Day view (#63).
+        app.invoke_open_day_offset(1);
+        assert!(app.get_view_day());
+    });
+}

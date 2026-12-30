@@ -175,9 +175,9 @@ pub struct Clash {
     pub b: Block,
 }
 
-/// Every pair of overlapping classes.
+/// Every pair of overlapping classes on the schedule's study days.
 pub fn clashes(schedule: &Schedule) -> Vec<Clash> {
-    let blocks = schedule.blocks();
+    let blocks: Vec<Block> = schedule.blocks().into_iter().filter(|b| schedule.week.contains(&b.day)).collect();
     let mut out = Vec::new();
     for (i, a) in blocks.iter().enumerate() {
         for b in blocks[i + 1..].iter().filter(|b| a.overlaps(b)) {
@@ -445,5 +445,15 @@ mod tests {
         // Shown faded, they still need their hours.
         assert_eq!(s.all_blocks().len(), s.blocks().len() + 2);
         assert_eq!(hour_range_of(&s.all_blocks()), (9, 15));
+    }
+
+    #[test]
+    fn clashes_ignores_off_week_days() {
+        use Weekday::*;
+        let mut s = sample();
+        s.courses.push(course("D", &[Sun], "09:15", "09:45")); // overlaps A on Sun
+        assert_eq!(clashes(&s).len(), 1);
+        s.week = vec![Mon, Tue, Wed, Thu, Fri];
+        assert!(clashes(&s).is_empty(), "Sunday is outside the study week");
     }
 }

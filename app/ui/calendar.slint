@@ -107,10 +107,30 @@ component MonthDay inherits Rectangle {
     accessible-label: c.number;
     accessible-action-default => { root.chosen(); }
 
+    property <bool> tap-pending;
+    Timer {
+        interval: Theme.tap-delay;
+        running: root.tap-pending;
+        triggered => {
+            root.tap-pending = false;
+            root.chosen();
+        }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.chosen(); }
-        double-clicked => { root.opened(); }
+        clicked => {
+            // Outside-month cells turn the page on pick: wait for a possible double-click first
+            // so the second click doesn't land on another date in the new month.
+            if root.c.outside {
+                root.tap-pending = true;
+            } else {
+                root.chosen();
+            }
+        }
+        double-clicked => {
+            root.tap-pending = false;
+            root.opened();
+        }
     }
     Rectangle {
         x: Theme.rtl ? parent.width - self.width - 8px : 8px;

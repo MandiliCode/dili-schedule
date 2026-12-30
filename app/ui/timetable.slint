@@ -12,7 +12,6 @@ import { Emoji } from "emoji.slint";
 component HoldRing inherits Rectangle {
     in property <float> progress;
     in property <color> ink;
-    property <angle> sweep: min(progress, 0.999) * 360deg;
 
     border-radius: self.width / 2;
     background: Theme.surface.with-alpha(0.9);
@@ -25,7 +24,7 @@ component HoldRing inherits Rectangle {
         border-width: 3px;
         border-color: root.ink.with-alpha(0.22);
     }
-    // Progress, clockwise from the top
+    // Progress, clockwise from the top (built in Rust so comma-decimal locales draw it).
     Path {
         width: parent.width;
         height: parent.height;
@@ -35,9 +34,7 @@ component HoldRing inherits Rectangle {
         stroke: root.ink;
         stroke-width: 3px;
         stroke-line-cap: round;
-        commands: root.progress <= 0.01 ? "M 15 1.5"
-            : "M 15 1.5 A 13.5 13.5 0 " + (root.progress > 0.5 ? "1" : "0") + " 1 "
-                + (15 + 13.5 * Math.sin(root.sweep)) + " " + (15 - 13.5 * Math.cos(root.sweep));
+        commands: App.hold-ring-path(root.progress);
     }
 }
 
@@ -166,6 +163,10 @@ component ClassBlock inherits Rectangle {
     in property <length> hour-h;
     in property <int> columns;
     in property <float> day-fade: 1;   // Day view: fading in after changing day
+    in property <length> scroll-y;     // flick.content-y, so edge/wheel scrolling updates drag dy
+    in property <length> view-top;     // flick.absolute-position.y
+    in property <length> view-h;       // flick.height
+    in property <bool> can-scroll;
     // One of the student's plans: hollow, with a dashed line around it.
     property <bool> plan: block.plan;
     property <string> place: tiny ? "" : Words.place(block.online, block.room);
@@ -173,6 +174,7 @@ component ClassBlock inherits Rectangle {
     callback double-clicked;
     callback menu(length, length);   // right-clicked, at this place in the window
     callback moved(int /* day, from today */, int /* start */, int /* end */);
+    callback scroll-by(length /* delta-y */);
 
     // Pop-in: staggered when the app opens, a quick fade after edits. A course that was
     // just added drops onto its slots one class time after another, with a little bounce.
@@ -268,6 +270,7 @@ component ClassBlock inherits Rectangle {
     // Fills from the moment the ring appears until dragging starts. Reads the animation
     // clock only while the ring is shown, so nothing redraws the rest of the time.
     property <duration> ring-start;
+    property <float> ring-last;
     property <float> ring-progress: ring-shown
         ? clamp((animation-tick() - ring-start) / (Theme.hold-drag - Theme.hold-ring), 0, 1)
         : 0;
@@ -276,6 +279,7 @@ component ClassBlock inherits Rectangle {
         interval: Theme.hold-ring;
         running: root.holding && !root.ring-shown && !root.faded;
         triggered => {
+            root.ring-last = 0;
             root.ring-start = animation-tick();
             root.ring-shown = true;
         }
@@ -285,6 +289,7 @@ component ClassBlock inherits Rectangle {
         running: root.holding && !root.faded;
         triggered => {
             root.holding = false;
+            root.ring-last = 1;
             root.ring-shown = false;
             root.mode = root.hold-target;
             App.play-effect(SoundEffect.pick-up);
@@ -311,8 +316,29 @@ component ClassBlock inherits Rectangle {
     property <int> mode: 0;
     property <length> dx;
     property <length> dy;
+    property <length> press-scroll-y;
+    property <length> press-win-y;
+    property <length> last-win-y;
+    property <length> drag-dy: mode != 0 ? (last-win-y - press-win-y) - (scroll-y - press-scroll-y) : dy;
+    property <length> rel-y: last-win-y - view-top;
+    property <length> edge-zone: 44px;
+    property <length> edge-speed: mode == 0 || !can-scroll ? 0px
+        : rel-y < edge-zone ? (clamp((edge-zone - rel-y) / edge-zone, 0, 1) * 10 + 2) * 1px
+        : rel-y > view-h - edge-zone ? -(clamp((rel-y - (view-h - edge-zone)) / edge-zone, 0, 1) * 10 + 2) * 1px
+        : 0px;
+    Timer {
+        interval: 16ms;
+        running: root.mode != 0 && root.edge-speed != 0px;
+        triggered => { root.scroll-by(root.edge-speed); }
+    }
+    property <int> cancel-seq: App.drag-cancel;
+    changed cancel-seq => {
+        if mode != 0 || holding {
+            reset();
+        }
+    }
     property <int> length-min: block.end - block.start;
-    property <int> shift-min: round(dy / hour-h * 12) * 5;
+    property <int> shift-min: round(drag-dy / hour-h * 12) * 5;
     property <int> col-shift: mode != 1 || fixed-column ? 0
         : clamp(round(dx / col-w) * (Theme.rtl ? -1 : 1), -block.column, (plan ? columns : App.study-columns) - 1 - block.column);
     // The day it's over, in days from today. Classes stay on study days; plans go anywhere.
@@ -343,6 +369,9 @@ component ClassBlock inherits Rectangle {
     }
 
     function reset() {
+        if ring-shown {
+            ring-last = ring-progress;
+        }
         mode = 0;
         holding = false;
         ring-shown = false;
@@ -409,21 +438,26 @@ component ClassBlock inherits Rectangle {
     // the corner but a check, and smaller letters so words break less.
     // In the Day view beside others: the time stands under the name instead of at the side.
     property <bool> snug: wide && root.width < 480px;
+    property <bool> day-narrow: wide && root.width < 260px;
     property <bool> tiny: !wide && root.width < 92px;
     property <int> corner: block.cancelled ? 2 : live ? 1 : block.hidden ? 4 : block.clash && mode == 0 ? 5 : done ? 3 : block.exam > 0 ? 6 : 0;
     property <int> slot: tiny && (corner == 1 || corner == 2 || corner == 5 || corner == 6) ? 0 : corner;
     property <bool> with-emoji: course.emoji >= 0 && (plan || !tiny);
     property <string> left-text: App.format-number(max(0, block.end - passed));
+    property <bool> short-cancelled: tier == 0 || narrow
+        || (!wide && cancelled-measure.preferred-width + 10px + head-gap + emoji-w + (plan ? 36px : code-measure.preferred-width) > root.width - 2 * pad-x);
+    property <bool> short-left: narrow || tier == 0
+        || (!wide && left-full-measure.preferred-width + 10px + head-gap + emoji-w + (plan ? 36px : code-measure.preferred-width) > root.width - 2 * pad-x);
     property <string> slot-text: slot == 1
-        ? (wide ? @tr("{} min left", left-text) : narrow || tier == 0 ? @tr("{}m", left-text) : @tr("{}m left", left-text))
-        : slot == 2 ? (tier == 0 ? @tr("OFF") : Words.caps(@tr("Cancelled")))
+        ? (wide ? @tr("{} min left", left-text) : short-left ? @tr("{}m", left-text) : @tr("{}m left", left-text))
+        : slot == 2 ? (short-cancelled ? @tr("OFF") : Words.caps(@tr("Cancelled")))
         : slot == 6 ? Words.event-kind(block.exam - 1)
         : "";
     // Week blocks leave out AM/PM ("11:00–12:15"); the Day view keeps it.
     property <string> time-text: mode != 0
         ? (wide ? App.format-time(new-start) + " – " + App.format-time(new-end)
             : narrow ? App.format-clock(new-start) : App.format-clock(new-start) + "–" + App.format-clock(new-end))
-        : wide ? block.time : narrow ? block.start-short : block.time-short;
+        : wide ? (day-narrow ? block.time-short : block.time) : narrow ? block.start-short : block.time-short;
 
     // Week blocks put the name beside the code. When it doesn't fit there and the block has
     // the height for it, the name spills onto its own line(s) under the code instead.
@@ -435,8 +469,9 @@ component ClassBlock inherits Rectangle {
         : slot == 3 || slot == 4 ? 13px + head-gap
         : slot == 5 ? 8px + head-gap
         : 0px;
+    property <bool> code-wrap: !wide && !plan && tier >= 2 && code-measure.preferred-width > root.width - 2 * pad-x - emoji-w - slot-w;
     property <length> name-room: root.width - 2 * pad-x - emoji-w - (plan ? 0px : code-measure.preferred-width + head-gap) - slot-w;
-    property <bool> spill: tier >= 2 && tier <= 3 && course.name != "" && (cut-name || name-measure.preferred-width > name-room);
+    property <bool> spill: tier >= 2 && tier <= 3 && course.name != "" && (cut-name || code-wrap || name-measure.preferred-width > name-room);
     // A class past midnight: where 24:00 falls inside the block. The name moves below that
     // line when it would run through it, so nothing is crossed out.
     property <bool> overnight: mode == 0 ? block.end > 24 * 60 : new-end > 24 * 60;
@@ -449,6 +484,21 @@ component ClassBlock inherits Rectangle {
     property <length> code-size: tiny ? 10.5px : tier == 3 ? 11.5px : 11px;
     code-measure := Text { visible: false; text: root.course.code; font-family: Theme.mono; font-size: root.code-size; font-weight: 600; }
     name-measure := Text { visible: false; text: root.course.name; font-size: root.name-size; font-weight: 700; }
+    cancelled-measure := Text {
+        visible: false;
+        text: Words.caps(@tr("Cancelled"));
+        font-family: Theme.rtl ? "" : Theme.mono;
+        font-size: Theme.rtl ? 10.5px : 9.5px;
+        font-weight: Theme.rtl ? 700 : 600;
+        letter-spacing: Theme.rtl ? 0px : 0.5px;
+    }
+    left-full-measure := Text {
+        visible: false;
+        text: @tr("{}m left", root.left-text);
+        font-family: Theme.rtl ? "" : Theme.mono;
+        font-size: Theme.rtl ? 10.5px : 9.5px;
+        font-weight: Theme.rtl ? 700 : 600;
+    }
     slot-measure := Text {
         visible: false;
         text: root.slot-text;
@@ -514,17 +564,17 @@ component ClassBlock inherits Rectangle {
             spacing: 0px;
 
             HorizontalLayout {
-                height: root.tier == 3 ? 22px : 16px;
+                height: root.code-wrap ? 28px : root.tier == 3 ? 22px : 16px;
                 spacing: root.head-gap;
                 if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
-                if Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px && !root.plan ? 0 : 1; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; }
-                if Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.code-size; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
+                if Theme.rtl && !root.code-wrap: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px && !root.plan ? 0 : 1; horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; }
+                if Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.code-size; font-weight: 600; wrap: root.code-wrap ? word-wrap : no-wrap; overflow: elide; min-width: 0px; horizontal-stretch: root.code-wrap ? 1 : 0; horizontal-alignment: right; vertical-alignment: center; }
                 if root.with-emoji: VerticalLayout {
                     alignment: center;
                     BlockEmoji { emoji: root.course.emoji; size: root.tier == 3 ? 20px : 14px; rot: emoji-rot.value; hop: emoji-hop.value; }
                 }
-                if !Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.code-size; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
-                if !Theme.rtl: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px && !root.plan ? 0 : 1; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
+                if !Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: root.code-size; font-weight: 600; wrap: root.code-wrap ? word-wrap : no-wrap; overflow: elide; min-width: 0px; horizontal-stretch: root.code-wrap ? 1 : 0; vertical-alignment: center; }
+                if !Theme.rtl && !root.code-wrap: Text { text: root.spill ? "" : root.course.name; color: root.ink; font-size: root.name-size; font-weight: 700; overflow: elide; opacity: self.width < 26px && !root.plan ? 0 : 1; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
                 if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; } }
             }
             // The name on its own line(s) when it didn't fit beside the code.
@@ -581,7 +631,42 @@ component ClassBlock inherits Rectangle {
 
         // Day view: emoji tile (or the code's first letters), code and name with the corner
         // mark, details; a dashed line, then the time and room (mirrored for Arabic).
-        if root.wide: HorizontalLayout {
+        // When 4+ blocks share the Day column (`day-narrow`), stack code, name and time cleanly.
+        if root.wide && root.day-narrow: VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 2px;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; font-size: 9.5px; icon: 12px; } }
+                if Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; min-width: 0px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+                if root.course.emoji >= 0: VerticalLayout { alignment: center; BlockEmoji { emoji: root.course.emoji; size: 14px; rot: emoji-rot.value; hop: emoji-hop.value; } }
+                if !Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 600; overflow: elide; min-width: 0px; horizontal-stretch: 1; vertical-alignment: center; }
+                if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 15px; font-size: 9.5px; icon: 12px; } }
+            }
+            Text {
+                text: root.course.name;
+                color: root.ink;
+                font-size: 13.5px;
+                font-weight: 700;
+                overflow: elide;
+                horizontal-alignment: root.start-align;
+            }
+            HorizontalLayout {
+                alignment: Theme.rtl ? end : start;
+                if Theme.rtl && root.overnight: NextDay { ink: root.ink; }
+                StrikeText { text: root.time-text; strike: root.block.cancelled; color: root.ink; font-family: Theme.mono; font-size: 11px; font-weight: 500; min-width: 0px; horizontal-alignment: root.start-align; }
+                if !Theme.rtl && root.overnight: NextDay { ink: root.ink; }
+            }
+            if root.place != "" && root.h > 78px: RoomLine { online: root.block.online; room: root.place; ink: root.ink; font-size: 11px; icon: 11px; }
+        }
+
+        if root.wide && !root.day-narrow: HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
             padding-top: 10px;
@@ -621,12 +706,12 @@ component ClassBlock inherits Rectangle {
                 HorizontalLayout {
                     spacing: 9px;
                     alignment: Theme.rtl ? end : start;
-                    if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
-                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; horizontal-alignment: right; vertical-alignment: center; }
-                    if Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    if !Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; vertical-alignment: center; }
-                    if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
+                    if Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; horizontal-stretch: 0; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
+                    if Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; min-width: 0px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+                    if Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
+                    if !Theme.rtl && !root.plan: Text { text: root.course.code; color: root.ink; font-family: Theme.mono; font-size: 12px; font-weight: 600; horizontal-stretch: 0; vertical-alignment: center; }
+                    if !Theme.rtl: Text { text: root.course.name; color: root.ink; font-size: 17px; font-weight: 700; overflow: elide; min-width: 0px; horizontal-stretch: 1; vertical-alignment: center; }
+                    if !Theme.rtl && root.slot > 0: VerticalLayout { alignment: center; horizontal-stretch: 0; BlockSlot { opacity: root.dimmed && (root.slot == 1 || root.slot == 2 || root.slot == 6) ? 0 : 1; kind: root.slot == 6 ? 2 : root.slot; text: root.slot-text; ink: root.ink; paper: root.paper; pill-h: 17px; font-size: 10px; icon: 14px; } }
                 }
                 if root.snug: HorizontalLayout {
                     alignment: Theme.rtl ? end : start;
@@ -716,10 +801,31 @@ component ClassBlock inherits Rectangle {
         mouse-cursor: root.mode == 1 ? move
             : root.mode == 2 || (self.has-hover && self.on-grip) ? ns-resize
             : pointer;
+        changed pressed => {
+            if !self.pressed && (root.holding || root.mode != 0) {
+                root.reset();
+            }
+        }
+        scroll-event(e) => {
+            if root.mode != 0 && root.can-scroll {
+                root.scroll-by(e.delta-y);
+                return accept;
+            }
+            reject
+        }
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button != PointerEventButton.left && (root.holding || root.mode != 0) {
+                root.reset();
+                return;
+            }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                 root.press-x = self.mouse-x;
                 root.press-y = self.mouse-y;
+                root.press-scroll-y = root.scroll-y;
+                root.press-win-y = self.absolute-position.y + self.mouse-y;
+                root.last-win-y = root.press-win-y;
+                root.dx = 0;
+                root.dy = 0;
                 root.hold-target = self.on-grip ? 2 : 1;
                 root.holding = true;
             }
@@ -763,9 +869,13 @@ component ClassBlock inherits Rectangle {
                         root.vx-at = now;
                     }
                 }
+                root.last-win-y = self.absolute-position.y + self.mouse-y;
                 root.dx = self.mouse-x - self.pressed-x;
-                root.dy = self.mouse-y - self.pressed-y;
+                root.dy = (root.last-win-y - root.press-win-y) - (root.scroll-y - root.press-scroll-y);
                 if root.holding && root.mode == 0 && (abs(root.dx) > 6px || abs(root.dy) > 6px) {
+                    if root.ring-shown {
+                        root.ring-last = root.ring-progress;
+                    }
                     root.holding = false;
                     root.ring-shown = false;
                 }
@@ -779,7 +889,7 @@ component ClassBlock inherits Rectangle {
         height: self.width;
         x: (root.demo ? root.width / 2 : root.press-x) - self.width / 2;
         y: (root.demo ? root.height / 2 : root.press-y) - self.height / 2;
-        progress: root.demo ? 0.62 : root.ring-progress;
+        progress: root.demo ? 0.62 : root.ring-shown ? root.ring-progress : root.ring-last;
         ink: Theme.ink(root.course.color);
         opacity: root.ring-shown || root.demo ? 1 : 0;
         animate opacity { duration: 120ms; }
@@ -796,11 +906,13 @@ component ClassBlock inherits Rectangle {
 }
 
 // A quiz or an exam under the date (or above the Day view): tap it for its details.
+// When `more > 0` (multiple events on that day in Week view), tapping opens the day in Day view.
 component EventChip inherits Rectangle {
     in property <int> index;
     in property <int> more;       // others on the same day
     in property <bool> long;      // with the course's code
     in property <length> limit: 10000px;
+    callback open-day();
     property <EventView> e: App.events[index];
     property <color> ink: Theme.ink(e.color);
     width: min(limit, row.preferred-width);
@@ -817,7 +929,7 @@ component EventChip inherits Rectangle {
         padding-right: 8px;
         spacing: 6px;
         if Theme.rtl && root.more > 0: Text { text: "+" + App.format-number(root.more); color: root.ink; opacity: 0.8; font-family: Theme.mono; font-size: 11px; vertical-alignment: center; }
-        if Theme.rtl && root.e.time != "": Text { text: root.e.time-short; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 500; vertical-alignment: center; }
+        if Theme.rtl && root.e.time != "": Text { text: root.long ? root.e.time : root.e.time-short; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 500; vertical-alignment: center; }
         if Theme.rtl: Text { text: Words.event-name(root.e); color: root.ink; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; min-width: 0px; }
         if root.e.emoji >= 0: VerticalLayout { alignment: center; Image { source: Emoji.all[root.e.emoji]; width: 14px; height: 14px; } }
         if root.long && root.e.code != "": Text { text: root.e.code; color: root.ink; font-family: Theme.mono; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
@@ -827,12 +939,45 @@ component EventChip inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.edit-event(root.index); }
+        clicked => {
+            if root.more > 0 {
+                root.open-day();
+            } else {
+                App.edit-event(root.index);
+            }
+        }
         pointer-event(e) => {
             if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
                 ActionMenu.show-event(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
+    }
+}
+
+// Small holiday badge shown under a date (or above the Day view) when a holiday also has a plan.
+component HolidayChip inherits Rectangle {
+    in property <string> name;
+    in property <length> limit: 10000px;
+    callback clicked();
+    width: min(limit, row.preferred-width);
+    height: 24px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.fill(0).mix(Theme.ink(0), 0.92) : Theme.fill(0);
+    animate background { duration: Theme.fast; }
+    clip: true;
+    accessible-role: button;
+    accessible-label: Words.day-off-name(1, name);
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.sparkles; color: Theme.ink(0); width: 12px; height: 12px; stroke-width: 2px; } }
+        Text { text: Words.day-off-name(1, root.name); color: Theme.ink(0); font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; min-width: 0px; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.sparkles; color: Theme.ink(0); width: 12px; height: 12px; stroke-width: 2px; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -875,6 +1020,45 @@ component NowPill inherits Rectangle {
         font-family: Theme.mono;
         font-size: 10.5px;
         font-weight: 600;
+    }
+}
+
+// Floating "Now" pill shown at the top or bottom edge of the timetable when the red now-line
+// scrolls out of view. Tap it to jump smoothly back to Now.
+component FloatingNowPill inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> up;
+    callback clicked();
+    pop := Spring { target: root.shown ? 1 : 0; stiffness: root.shown ? Theme.bounce-k + 40 : Theme.leave-k; damping: root.shown ? Theme.bounce-d + 4 : Theme.leave-d; precision: 0.002; }
+    property <float> t: clamp(pop.value, 0, 1.1);
+    visible: shown || pop.value > 0.02;
+    width: row.preferred-width;
+    height: 28px;
+    border-radius: 14px;
+    background: ta.pressed ? Theme.now.darker(0.15) : ta.has-hover ? Theme.now.brighter(0.08) : Theme.now;
+    animate background { duration: Theme.fast; }
+    opacity: clamp(t, 0, 1);
+    transform-scale: 0.9 + 0.1 * t;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: button;
+    accessible-label: @tr("Now") + " " + App.now-short;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 5px;
+        if Theme.rtl: Text { text: App.now-short; color: Theme.on-now; opacity: 0.85; font-family: Theme.mono; font-size: 11px; font-weight: 500; vertical-alignment: center; }
+        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.up ? Icons.chevron-up : Icons.chevron-down; color: Theme.on-now; width: 13px; height: 13px; stroke-width: 2.6px; } }
+        Text { text: @tr("Now"); color: Theme.on-now; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: root.up ? Icons.chevron-up : Icons.chevron-down; color: Theme.on-now; width: 13px; height: 13px; stroke-width: 2.6px; } }
+        if !Theme.rtl: Text { text: App.now-short; color: Theme.on-now; opacity: 0.85; font-family: Theme.mono; font-size: 11px; font-weight: 500; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        enabled: root.shown;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -953,6 +1137,24 @@ export component Timetable inherits Rectangle {
     // Open at the current time (once, shortly after the view appears).
     property <bool> scrolled;
     helper := ScrollHelper { view-h: root.view-h; body-h: root.body-h; }
+    property <length> jump-from;
+    property <length> jump-to;
+    jump := Tween { length: Theme.motion ? 240ms : 1ms; }
+    property <float> jump-t: jump.eased;
+    changed jump-t => {
+        if jump.running {
+            flick.content-y = jump-from + (jump-to - jump-from) * jump-t;
+        }
+    }
+    function jump-to-now() {
+        jump-from = flick.content-y;
+        jump-to = helper.offset(root.time-y(App.now-line));
+        if !Theme.motion {
+            flick.content-y = jump-to;
+        } else {
+            jump.start();
+        }
+    }
     Timer {
         interval: 30ms;
         running: !root.scrolled;
@@ -978,6 +1180,14 @@ export component Timetable inherits Rectangle {
             limit: root.col-w - 10px;
             index: day.events[0];
             more: day.events.length - 1;
+            open-day => { App.open-day-offset(day.offset); }
+        }
+        if day.events.length == 0 && day.off == 1 && day.blocks.length > 0: HolidayChip {
+            x: Theme.rtl ? parent.width - self.width - 6px : 6px;
+            y: 41px;
+            limit: root.col-w - 10px;
+            name: day.holiday;
+            clicked => { App.open-day-offset(day.offset); }
         }
         HorizontalLayout {
             height: 46px;
@@ -1145,6 +1355,10 @@ export component Timetable inherits Rectangle {
             hour-h: root.hour-h;
             area-w: root.width;
             columns: root.columns;
+            scroll-y: flick.content-y;
+            view-top: flick.absolute-position.y;
+            view-h: flick.height;
+            can-scroll: root.body-h > flick.height;
             passed: self.since;
             done: !b.hidden && !b.cancelled && b.end <= self.since;
             live: !b.hidden && !b.cancelled && b.start <= self.since && self.since < b.end;
@@ -1155,6 +1369,7 @@ export component Timetable inherits Rectangle {
             double-clicked => { if b.plan { App.edit-plan(b.course); } else { App.edit-class(b.course, b.meeting); } }
             menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(day, start, end) => { App.move-class(b.course, b.meeting, b.offset, day, start, end); }
+            scroll-by(dy) => { flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px); }
         }
 
         // The live "now" line in today's column, and the time on the hour axis.
@@ -1162,13 +1377,30 @@ export component Timetable inherits Rectangle {
             x: root.col-x(App.now-column) - (Theme.rtl ? 0 : 5px);
             y: root.time-y(App.now-line) - 1px;
             width: root.col-w + 5px;
-            animate y { duration: 800ms; easing: ease-in-out; }
         }
         if root.now-in-range: NowPill {
             x: Theme.rtl ? root.width - root.label-w + 4px : root.label-w - self.width - 4px;
             y: root.time-y(App.now-line) - self.height / 2;
-            animate y { duration: 800ms; easing: ease-in-out; }
         }
+    }
+
+    // Floating "Now" pill when the vermilion now-line scrolls out of view.
+    property <length> now-y: root.time-y(App.now-line);
+    property <bool> now-above: root.now-in-range && root.body-h > root.view-h && root.now-y < -flick.content-y + 4px;
+    property <bool> now-below: root.now-in-range && root.body-h > root.view-h && root.now-y > -flick.content-y + root.view-h - 4px;
+    FloatingNowPill {
+        shown: root.now-above && !App.block-pressed;
+        up: true;
+        x: (Theme.rtl ? 0px : root.label-w) + (root.width - root.label-w - self.width) / 2;
+        y: root.header-h + 10px;
+        clicked => { root.jump-to-now(); }
+    }
+    FloatingNowPill {
+        shown: root.now-below && !App.block-pressed;
+        up: false;
+        x: (Theme.rtl ? 0px : root.label-w) + (root.width - root.label-w - self.width) / 2;
+        y: root.height - self.height - 12px;
+        clicked => { root.jump-to-now(); }
     }
 
     if App.week-off > 0: DayOffNote {
@@ -1189,9 +1421,10 @@ export component DayTimetable inherits Rectangle {
     property <DayInfo> day: App.window[slot];
     property <int> since: App.now-minutes - (slot < App.window.length ? day.offset : 1) * 24 * 60;
     property <[int]> todays: slot < App.window.length ? App.window[slot].blocks : [];
-    // The day's quizzes and exams, above the hours.
+    // The day's quizzes, exams and (when a plan shares a holiday) holiday badge, above the hours.
     property <int> exams: slot < App.window.length ? day.events.length : 0;
-    property <length> header-h: exams > 0 ? 34px : 0px;
+    property <bool> show-holiday: slot < App.window.length && day.off == 1 && todays.length > 0;
+    property <length> header-h: exams > 0 || show-holiday ? 34px : 0px;
     property <length> view-h: self.height - header-h;
     property <int> hours: max(1, App.last-hour - App.first-hour);
     property <length> label-w: 56px;   // the same as the week, so both tables line up
@@ -1231,6 +1464,24 @@ export component DayTimetable inherits Rectangle {
         }
     }
     helper := ScrollHelper { view-h: root.view-h; body-h: root.body-h; }
+    property <length> jump-from;
+    property <length> jump-to;
+    jump := Tween { length: Theme.motion ? 240ms : 1ms; }
+    property <float> jump-t: jump.eased;
+    changed jump-t => {
+        if jump.running {
+            flick.content-y = jump-from + (jump-to - jump-from) * jump-t;
+        }
+    }
+    function jump-to-now() {
+        jump-from = flick.content-y;
+        jump-to = helper.offset(root.time-y(App.now-line));
+        if !Theme.motion {
+            flick.content-y = jump-to;
+        } else {
+            jump.start();
+        }
+    }
     Timer {
         interval: 30ms;
         running: !root.scrolled;
@@ -1246,7 +1497,7 @@ export component DayTimetable inherits Rectangle {
         }
     }
 
-    if root.exams > 0: HorizontalLayout {
+    if root.exams > 0 || root.show-holiday: HorizontalLayout {
         x: root.col-x + root.slide;
         y: 0;
         width: root.col-w;
@@ -1254,7 +1505,12 @@ export component DayTimetable inherits Rectangle {
         spacing: 6px;
         opacity: root.fade;
         alignment: Theme.rtl ? end : start;
-        for i in root.day.events: EventChip { index: i; long: true; }
+        if !Theme.rtl && root.show-holiday: HolidayChip { name: root.day.holiday; }
+        for k in root.day.events.length: EventChip {
+            index: root.day.events[Theme.rtl ? root.day.events.length - 1 - k : k];
+            long: true;
+        }
+        if Theme.rtl && root.show-holiday: HolidayChip { name: root.day.holiday; }
     }
 
     flick := Flickable {
@@ -1317,6 +1573,10 @@ export component DayTimetable inherits Rectangle {
             col-w: root.col-w;
             hour-h: root.hour-h;
             columns: 1;
+            scroll-y: flick.content-y;
+            view-top: flick.absolute-position.y;
+            view-h: flick.height;
+            can-scroll: root.body-h > flick.height;
             passed: root.since;
             done: !self.b.hidden && !self.b.cancelled && self.b.end <= root.since;
             live: !self.b.hidden && !self.b.cancelled && self.b.start <= root.since && root.since < self.b.end;
@@ -1328,19 +1588,36 @@ export component DayTimetable inherits Rectangle {
             double-clicked => { if self.b.plan { App.edit-plan(self.b.course); } else { App.edit-class(self.b.course, self.b.meeting); } }
             menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(day, start, end) => { App.move-class(self.b.course, self.b.meeting, self.b.offset, day, start, end); }
+            scroll-by(dy) => { flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px); }
         }
 
         if root.now-in-range: NowLine {
             x: root.col-x - (Theme.rtl ? 0 : 5px);
             y: root.time-y(App.now-line) - 1px;
             width: root.col-w + 5px;
-            animate y { duration: 800ms; easing: ease-in-out; }
         }
         if root.now-in-range: NowPill {
             x: Theme.rtl ? root.width - root.label-w + 4px : root.label-w - self.width - 4px;
             y: root.time-y(App.now-line) - self.height / 2;
-            animate y { duration: 800ms; easing: ease-in-out; }
         }
+    }
+
+    property <length> now-y: root.time-y(App.now-line);
+    property <bool> now-above: root.now-in-range && root.body-h > root.view-h && root.now-y < -flick.content-y + 4px;
+    property <bool> now-below: root.now-in-range && root.body-h > root.view-h && root.now-y > -flick.content-y + root.view-h - 4px;
+    FloatingNowPill {
+        shown: root.now-above && !App.block-pressed;
+        up: true;
+        x: root.col-x + (root.col-w - self.width) / 2;
+        y: root.header-h + 10px;
+        clicked => { root.jump-to-now(); }
+    }
+    FloatingNowPill {
+        shown: root.now-below && !App.block-pressed;
+        up: false;
+        x: root.col-x + (root.col-w - self.width) / 2;
+        y: root.height - self.height - 12px;
+        clicked => { root.jump-to-now(); }
     }
 
     // Nothing on this day.

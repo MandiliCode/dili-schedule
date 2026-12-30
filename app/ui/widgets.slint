@@ -802,7 +802,20 @@ export component Slider inherits Rectangle {
     }
     ta := TouchArea {
         mouse-cursor: pointer;
+        changed pressed => {
+            if !self.pressed && root.dragging {
+                root.dragging = false;
+            }
+        }
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button != PointerEventButton.left && root.dragging {
+                root.dragging = false;
+                return;
+            }
+            if e.kind == PointerEventKind.cancel && root.dragging {
+                root.dragging = false;
+                return;
+            }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                 root.drag-value = root.at(self.mouse-x);
                 root.dragging = true;
