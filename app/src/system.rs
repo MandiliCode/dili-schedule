@@ -37,21 +37,28 @@ pub fn mono_font(retro: bool) -> &'static str {
 }
 
 /// Returns the native Win32 `HWND` for a Slint window, if backed by winit on Windows.
-#[cfg(windows)]
-fn window_hwnd(window: &slint::Window) -> Option<isize> {
-    use slint::winit_030::{
-        WinitWindowAccessor,
-        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    };
-    let mut hwnd = None;
-    let _ = window.with_winit_window(|w| {
-        if let Ok(handle) = w.window_handle()
-            && let RawWindowHandle::Win32(h) = handle.as_raw()
-        {
-            hwnd = Some(h.hwnd.get());
-        }
-    });
-    hwnd
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn window_hwnd(window: &slint::Window) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        use slint::winit_030::{
+            WinitWindowAccessor,
+            winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+        };
+        let mut hwnd = None;
+        let _ = window.with_winit_window(|w| {
+            if let Ok(handle) = w.window_handle()
+                && let RawWindowHandle::Win32(h) = handle.as_raw()
+            {
+                hwnd = Some(h.hwnd.get());
+            }
+        });
+        hwnd
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 /// Installs the Win32 custom title bar subclass (blended 34 px caption, 46 px caption buttons).

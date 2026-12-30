@@ -386,6 +386,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !options.background || tray.is_none() || unusable {
         ui.show()?;
         controller.after_show();
+        // On Windows, winit creates the native HWND once the event loop starts.
+        // Await it here (and drop the Arc immediately so hiding to tray still works)
+        // so the custom title bar subclass and DWM Mica apply on the very first frame.
+        #[cfg(windows)]
+        {
+            use slint::winit_030::WinitWindowAccessor;
+            let ui_weak = ui.as_weak();
+            let c = controller.clone();
+            let _ = slint::spawn_local(async move {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let _ = ui.window().winit_window().await;
+                    c.ensure_window_chrome();
+                }
+            });
+        }
     }
     slint::run_event_loop_until_quit()?;
     drop(tray);

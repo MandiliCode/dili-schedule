@@ -268,10 +268,13 @@ component CustomThemeRow inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 10px;
         padding-right: 10px;
         spacing: 8px;
-        if Theme.rtl: Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
+        if Theme.rtl: VerticalLayout {
+            alignment: center;
+            Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
+        }
         if !Theme.rtl: VerticalLayout {
             alignment: center;
             HorizontalLayout {
@@ -291,7 +294,10 @@ component CustomThemeRow inherits Rectangle {
                 Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.bg; border-width: 1px; border-color: Theme.line-strong; }
             }
         }
-        if !Theme.rtl: Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
+        if !Theme.rtl: VerticalLayout {
+            alignment: center;
+            Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
+        }
     }
 }
 
@@ -345,6 +351,7 @@ export component SettingsSheet inherits Rectangle {
 
             ScrollView {
                 VerticalLayout {
+                    alignment: start;
                     padding: 18px;
                     padding-top: 10px;
                     spacing: 10px;

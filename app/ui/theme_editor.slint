@@ -21,10 +21,12 @@ export global ThemeEditor {
     in property <color> accent;
     in property <color> now;
 
-    // Active colour's HSL + hex.
+    // Active colour's HSL + hex + dynamic track preview colours.
     in property <int> hue;                // 0..360
     in property <int> sat;                // 0..100
     in property <int> lit;                // 0..100
+    in property <color> hue-color: #007aff;
+    in property <color> mid-color: #808080;
     in-out property <string> hex;
 
     // Live WCAG contrast check (Text vs Cards/Surface).
@@ -52,12 +54,16 @@ component LiveSlider inherits Rectangle {
     in property <string> label;
     in property <int> value;
     in property <int> maximum: 100;
+    in property <bool> enabled: true;
     in property <brush> track-brush: Theme.track;
     callback changed-value(int);
 
     height: 26px;
+    opacity: enabled ? 1 : 0.35;
+    animate opacity { duration: Theme.fast; }
     accessible-role: slider;
     accessible-label: label;
+    accessible-enabled: enabled;
     accessible-value-minimum: 0;
     accessible-value-maximum: maximum;
     accessible-value: value;
@@ -76,10 +82,12 @@ component LiveSlider inherits Rectangle {
         track := Rectangle {
             horizontal-stretch: 1;
             height: 26px;
+            property <length> thumb-w: 16px;
+            property <length> travel: max(1px, self.width - self.thumb-w);
             property <float> share: clamp(root.value / max(1, root.maximum), 0, 1);
 
             function pick(mx: length) {
-                let raw = clamp(mx / max(1px, self.width), 0, 1);
+                let raw = clamp((mx - self.thumb-w / 2) / self.travel, 0, 1);
                 let frac = Theme.rtl ? 1 - raw : raw;
                 root.changed-value(round(frac * root.maximum));
             }
@@ -95,19 +103,19 @@ component LiveSlider inherits Rectangle {
             }
 
             Rectangle {
-                property <length> travel: max(0px, parent.width - self.width);
-                x: (Theme.rtl ? (1 - parent.share) : parent.share) * self.travel;
+                x: (Theme.rtl ? (1 - parent.share) : parent.share) * parent.travel;
                 y: (parent.height - self.height) / 2;
-                width: 16px;
+                width: parent.thumb-w;
                 height: 16px;
                 border-radius: Theme.retro ? 0px : 8px;
                 background: Theme.surface;
                 border-width: 2px;
-                border-color: Theme.accent;
+                border-color: root.enabled ? Theme.accent : Theme.line-strong;
             }
 
             TouchArea {
-                mouse-cursor: pointer;
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
                 pointer-event(e) => {
                     if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                         track.pick(self.mouse-x);
@@ -198,13 +206,17 @@ export component ThemeEditorDrawer inherits Rectangle {
     property <[string]> swatches-1: ["#F5F4F0", "#FFFFFF", "#141416", "#0F0F11", "#18181B", "#E8F0E5"];
     property <[string]> swatches-2: ["#1B3B2B", "#0067C0", "#7C3AED", "#D93D24", "#D97706", "#C30052"];
 
+    property <bool> s-locked: ThemeEditor.lit <= 0 || ThemeEditor.lit >= 100;
+    property <bool> h-locked: s-locked || ThemeEditor.sat <= 0;
+
     // No dark scrim over the timetable so the user sees live colours across the whole app!
+    // Slides in opposite the sidebar (right in English, left in Arabic) so the sidebar always stays visible.
     panel := Rectangle {
         property <length> offset: (1 - root.shown) * (self.width + 24px);
         width: min(360px, root.width - 32px);
         height: root.height - 16px;
         y: 4px;
-        x: root.width - self.width - 12px + offset;
+        x: Theme.rtl ? 12px - offset : root.width - self.width - 12px + offset;
         border-radius: Theme.radius;
         background: Theme.surface;
         border-width: Theme.border-width;
@@ -237,6 +249,7 @@ export component ThemeEditorDrawer inherits Rectangle {
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
+                    alignment: start;
                     padding: 16px;
                     spacing: 12px;
 
@@ -296,21 +309,38 @@ export component ThemeEditorDrawer inherits Rectangle {
                                 label: "H";
                                 value: ThemeEditor.hue;
                                 maximum: 359;
-                                track-brush: @linear-gradient(90deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%);
+                                enabled: !root.h-locked;
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%)
+                                    : @linear-gradient(90deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%);
                                 changed-value(v) => { ThemeEditor.set-hsl(v, ThemeEditor.sat, ThemeEditor.lit); }
                             }
                             LiveSlider {
                                 label: "S";
                                 value: ThemeEditor.sat;
                                 maximum: 100;
+                                enabled: !root.s-locked;
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #808080 0%, ThemeEditor.hue-color 100%)
+                                    : @linear-gradient(90deg, #808080 0%, ThemeEditor.hue-color 100%);
                                 changed-value(v) => { ThemeEditor.set-hsl(ThemeEditor.hue, v, ThemeEditor.lit); }
                             }
                             LiveSlider {
                                 label: "L";
                                 value: ThemeEditor.lit;
                                 maximum: 100;
-                                track-brush: @linear-gradient(90deg, #111111 0%, #888888 50%, #ffffff 100%);
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #000000 0%, ThemeEditor.mid-color 50%, #ffffff 100%)
+                                    : @linear-gradient(90deg, #000000 0%, ThemeEditor.mid-color 50%, #ffffff 100%);
                                 changed-value(v) => { ThemeEditor.set-hsl(ThemeEditor.hue, ThemeEditor.sat, v); }
+                            }
+                            if root.h-locked: Label {
+                                text: root.s-locked
+                                    ? @tr("Pure black or white — adjust L to unlock H and S.")
+                                    : @tr("Greyscale — adjust S to unlock H.");
+                                color: Theme.muted;
+                                font-size: 11px;
+                                wrap: word-wrap;
                             }
 
                             // Quick swatches (two balanced rows of 6)

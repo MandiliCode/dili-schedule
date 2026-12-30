@@ -419,21 +419,23 @@ pub fn mica_palette(dark: bool) -> ResolvedTheme {
     let mut t = default_palette(dark);
     t.mica = true;
     if dark {
-        // Translucent shell lets Windows 11 DWM Mica breathe through; cards stay crisp/opaque.
-        t.bg = Rgba(0x14, 0x16, 0x1F, 0x9E);
-        t.sidebar = Rgba(0x1B, 0x1E, 0x29, 0xE6);
-        t.surface = Rgba(0x1C, 0x1F, 0x2B, 0xEB);
-        t.surface_2 = Rgba(0x25, 0x29, 0x38, 0xEE);
+        // AppWindow uses `transparent` when `Theme.mica` is active so Windows 11 DWM Mica
+        // shines cleanly through the window shell (title bar, outer margins, nav bar).
+        // `bg` itself stays opaque for full-screen overlays (LanguageMoment, SettingsSheet, cards).
+        t.bg = Rgba::rgb(0x1C, 0x1E, 0x26);
+        t.sidebar = Rgba(0x1B, 0x1E, 0x28, 0xCC);
+        t.surface = Rgba(0x1D, 0x20, 0x2B, 0xF2);
+        t.surface_2 = Rgba(0x26, 0x2A, 0x38, 0xF5);
         t.divider = Rgba(0xFF, 0xFF, 0xFF, 0x1C);
         t.card_edge = Rgba(0xFF, 0xFF, 0xFF, 0x1E);
         t.track = Rgba(0xFF, 0xFF, 0xFF, 0x14);
-        t.thumb = Rgba(0x36, 0x3C, 0x4F, 0xF2);
+        t.thumb = Rgba(0x36, 0x3C, 0x4F, 0xF5);
         t.today_col = Rgba(0x27, 0x2C, 0x3D, 0xB8);
     } else {
-        t.bg = Rgba(0xF4, 0xF6, 0xFB, 0x94);
-        t.sidebar = Rgba(0xFF, 0xFF, 0xFF, 0xE6);
-        t.surface = Rgba(0xFF, 0xFF, 0xFF, 0xEE);
-        t.surface_2 = Rgba(0xEE, 0xF1, 0xF8, 0xF0);
+        t.bg = Rgba::rgb(0xF3, 0xF5, 0xFA);
+        t.sidebar = Rgba(0xFF, 0xFF, 0xFF, 0xCC);
+        t.surface = Rgba(0xFF, 0xFF, 0xFF, 0xF5);
+        t.surface_2 = Rgba(0xEE, 0xF1, 0xF8, 0xF5);
         t.divider = Rgba(0x14, 0x18, 0x22, 0x1B);
         t.card_edge = Rgba(0x14, 0x18, 0x22, 0x1B);
         t.track = Rgba(0x14, 0x18, 0x22, 0x12);
@@ -943,6 +945,17 @@ mod tests {
     fn nudge_contrast_fixes_unreadable_text() {
         let fixed = nudge_contrast(Rgb(0xCC, 0xCC, 0xCC), Rgb(0xFF, 0xFF, 0xFF), 4.5);
         assert!(contrast(fixed, Rgb(0xFF, 0xFF, 0xFF)) >= 4.5);
+    }
+
+    #[test]
+    fn mica_bg_stays_opaque_for_overlays() {
+        for dark in [false, true] {
+            let t = mica_palette(dark);
+            assert!(t.mica);
+            // AppWindow itself uses `transparent` when `Theme.mica` is true; `bg` stays
+            // opaque so LanguageMoment, SettingsSheet, and cards never become see-through.
+            assert_eq!(t.bg.3, 255);
+        }
     }
 
     #[test]

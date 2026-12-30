@@ -16,25 +16,30 @@ pub(super) struct ThemeEditorDraft {
     pub base_dark: bool,
     pub selected_token: usize, // 0 bg, 1 sidebar, 2 surface, 3 text, 4 accent, 5 now
     pub colors: [Rgb; 6],
+    /// Remembered `(hue, sat, lit)` per token so sweeping `L` to 0/100 or `S` to 0 doesn't
+    /// destroy the user's chosen hue/saturation when they nudge it back.
+    pub hsl: [(u16, u8, u8); 6],
     pub extra: ThemeTokens,
     pub original: Option<CustomTheme>,
 }
 
 impl ThemeEditorDraft {
     fn from_resolved(name: String, resolved: &ResolvedTheme) -> Self {
+        let colors = [
+            resolved.bg.to_rgb(),
+            resolved.sidebar.to_rgb(),
+            resolved.surface.to_rgb(),
+            resolved.text.to_rgb(),
+            resolved.accent.to_rgb(),
+            resolved.now.to_rgb(),
+        ];
         Self {
             editing_slug: None,
             name,
             base_dark: resolved.dark,
             selected_token: 0,
-            colors: [
-                resolved.bg.to_rgb(),
-                resolved.sidebar.to_rgb(),
-                resolved.surface.to_rgb(),
-                resolved.text.to_rgb(),
-                resolved.accent.to_rgb(),
-                resolved.now.to_rgb(),
-            ],
+            colors,
+            hsl: colors.map(Rgb::to_hsl),
             extra: ThemeTokens::default(),
             original: None,
         }
@@ -44,22 +49,35 @@ impl ThemeEditorDraft {
         let base_dark = loaded.theme.resolves_dark(prefer_dark);
         let tokens = loaded.theme.tokens_for(base_dark);
         let resolved = resolve_from_tokens(base_dark, &tokens);
+        let colors = [
+            resolved.bg.to_rgb(),
+            resolved.sidebar.to_rgb(),
+            resolved.surface.to_rgb(),
+            resolved.text.to_rgb(),
+            resolved.accent.to_rgb(),
+            resolved.now.to_rgb(),
+        ];
         Self {
             editing_slug: Some(loaded.slug.clone()),
             name: loaded.theme.name.clone(),
             base_dark,
             selected_token: 0,
-            colors: [
-                resolved.bg.to_rgb(),
-                resolved.sidebar.to_rgb(),
-                resolved.surface.to_rgb(),
-                resolved.text.to_rgb(),
-                resolved.accent.to_rgb(),
-                resolved.now.to_rgb(),
-            ],
+            colors,
+            hsl: colors.map(Rgb::to_hsl),
             extra: tokens,
             original: Some(loaded.theme.clone()),
         }
+    }
+
+    /// Updates a token from an external RGB (hex edit, swatch, reset, fix-contrast), keeping the
+    /// previous hue/saturation if the new RGB is achromatic so sliders don't snap unexpectedly.
+    fn set_token_rgb(&mut self, idx: usize, rgb: Rgb) {
+        self.colors[idx] = rgb;
+        let (prev_h, prev_s, _) = self.hsl[idx];
+        let (h, s, l) = rgb.to_hsl();
+        let kept_s = if l == 0 || l == 100 { prev_s } else { s };
+        let kept_h = if l == 0 || l == 100 || s == 0 { prev_h } else { h };
+        self.hsl[idx] = (kept_h, kept_s, l);
     }
 
     fn to_tokens(&self) -> ThemeTokens {
@@ -167,9 +185,14 @@ impl Controller {
             c.sync_theme_editor(true);
         });
         on!(te.on_set_hsl, |c, h, s, l| {
-            let rgb = Rgb::from_hsl(h.rem_euclid(360) as u16, s.clamp(0, 100) as u8, l.clamp(0, 100) as u8);
+            let h = h.rem_euclid(360) as u16;
+            let s = s.clamp(0, 100) as u8;
+            let l = l.clamp(0, 100) as u8;
+            let rgb = Rgb::from_hsl(h, s, l);
             if let Some(d) = c.theme_draft.borrow_mut().as_mut() {
-                d.colors[d.selected_token] = rgb;
+                let idx = d.selected_token;
+                d.hsl[idx] = (h, s, l);
+                d.colors[idx] = rgb;
             }
             c.sync_theme_editor(true);
             c.apply_active_theme();
@@ -177,7 +200,8 @@ impl Controller {
         on!(te.on_hex_edited, |c, hex| {
             if let Some(rgba) = Rgb::parse_hex(&hex) {
                 if let Some(d) = c.theme_draft.borrow_mut().as_mut() {
-                    d.colors[d.selected_token] = rgba.to_rgb();
+                    let idx = d.selected_token;
+                    d.set_token_rgb(idx, rgba.to_rgb());
                 }
                 c.sync_theme_editor(false);
                 c.apply_active_theme();
@@ -186,7 +210,10 @@ impl Controller {
         on!(te.on_pick_swatch, |c, hex| {
             if let Some(rgba) = Rgb::parse_hex(&hex) {
                 if let Some(d) = c.theme_draft.borrow_mut().as_mut() {
-                    d.colors[d.selected_token] = rgba.to_rgb();
+                    let idx = d.selected_token;
+                    let rgb = rgba.to_rgb();
+                    d.colors[idx] = rgb;
+                    d.hsl[idx] = rgb.to_hsl();
                 }
                 c.sync_theme_editor(true);
                 c.apply_active_theme();
@@ -199,17 +226,19 @@ impl Controller {
                 d.base_dark = dark;
                 let base = default_palette(dark);
                 // Keep the user's chosen accent & now colours while switching base surfaces & text.
-                d.colors[0] = base.bg.to_rgb();
-                d.colors[1] = base.sidebar.to_rgb();
-                d.colors[2] = base.surface.to_rgb();
-                d.colors[3] = base.text.to_rgb();
+                for (i, c) in [base.bg, base.sidebar, base.surface, base.text].into_iter().enumerate() {
+                    let rgb = c.to_rgb();
+                    d.colors[i] = rgb;
+                    d.hsl[i] = rgb.to_hsl();
+                }
             }
             c.sync_theme_editor(true);
             c.apply_active_theme();
         });
         on!(te.on_fix_contrast, |c| {
             if let Some(d) = c.theme_draft.borrow_mut().as_mut() {
-                d.colors[3] = nudge_contrast(d.colors[3], d.colors[2], 4.5);
+                let fixed = nudge_contrast(d.colors[3], d.colors[2], 4.5);
+                d.set_token_rgb(3, fixed);
             }
             c.sync_theme_editor(true);
             c.apply_active_theme();
@@ -217,30 +246,23 @@ impl Controller {
         on!(te.on_reset, |c| {
             let prefer_dark = c.ui.upgrade().is_some_and(|ui| ui.global::<Theme>().get_dark());
             if let Some(d) = c.theme_draft.borrow_mut().as_mut() {
-                if let Some(orig) = &d.original {
+                let r = if let Some(orig) = &d.original {
                     let dark = orig.resolves_dark(prefer_dark);
                     let tokens = orig.tokens_for(dark);
-                    let r = resolve_from_tokens(dark, &tokens);
                     d.base_dark = dark;
-                    d.colors = [
-                        r.bg.to_rgb(),
-                        r.sidebar.to_rgb(),
-                        r.surface.to_rgb(),
-                        r.text.to_rgb(),
-                        r.accent.to_rgb(),
-                        r.now.to_rgb(),
-                    ];
+                    resolve_from_tokens(dark, &tokens)
                 } else {
-                    let r = default_palette(d.base_dark);
-                    d.colors = [
-                        r.bg.to_rgb(),
-                        r.sidebar.to_rgb(),
-                        r.surface.to_rgb(),
-                        r.text.to_rgb(),
-                        r.accent.to_rgb(),
-                        r.now.to_rgb(),
-                    ];
-                }
+                    default_palette(d.base_dark)
+                };
+                d.colors = [
+                    r.bg.to_rgb(),
+                    r.sidebar.to_rgb(),
+                    r.surface.to_rgb(),
+                    r.text.to_rgb(),
+                    r.accent.to_rgb(),
+                    r.now.to_rgb(),
+                ];
+                d.hsl = d.colors.map(Rgb::to_hsl);
             }
             c.sync_theme_editor(true);
             c.apply_active_theme();
@@ -431,7 +453,9 @@ impl Controller {
         let draft = self.theme_draft.borrow();
         let Some(d) = draft.as_ref() else { return };
         let active = d.colors[d.selected_token];
-        let (h, s, l) = active.to_hsl();
+        let (h, s, l) = d.hsl[d.selected_token];
+        let hue_color = Rgb::from_hsl(h, 100, l.clamp(20, 80));
+        let mid_color = Rgb::from_hsl(h, s, 50);
         let ratio = contrast(d.colors[3], d.colors[2]);
         let ratio_str = format!("{ratio:.1}:1");
         let low = ratio < 4.5;
@@ -450,6 +474,8 @@ impl Controller {
             te.set_hue(i32::from(h));
             te.set_sat(i32::from(s));
             te.set_lit(i32::from(l));
+            te.set_hue_color(hue_color.to_slint());
+            te.set_mid_color(mid_color.to_slint());
             if update_hex {
                 te.set_hex(active.to_hex().into());
             }
@@ -606,6 +632,7 @@ impl Controller {
 
     /// Syncs maximize/restore icon and Windows 11 Snap Layout hover state for the custom title bar.
     pub fn sync_window_state(&self) {
+        self.ensure_window_chrome();
         self.with_ui(|ui| {
             let ws = ui.global::<WindowState>();
             let max = system::is_maximized(ui.window());

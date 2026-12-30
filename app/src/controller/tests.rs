@@ -843,6 +843,17 @@ fn theme_editor_live_preview_fix_contrast_save_and_delete() {
         te.invoke_fix_contrast();
         assert!(!te.get_low_contrast());
 
+        // Sweeping L to 0 (#000000) or 100 (#FFFFFF) preserves remembered H and S;
+        // sweeping S to 0 preserves remembered H.
+        te.invoke_select_token(4); // Accent
+        te.invoke_set_hsl(210, 75, 50);
+        assert_eq!((te.get_hue(), te.get_sat(), te.get_lit()), (210, 75, 50));
+        te.invoke_set_hsl(210, 75, 0);
+        assert_eq!(te.get_hex(), "#000000");
+        assert_eq!((te.get_hue(), te.get_sat(), te.get_lit()), (210, 75, 0));
+        te.invoke_set_hsl(210, 0, 45);
+        assert_eq!((te.get_hue(), te.get_sat(), te.get_lit()), (210, 0, 45));
+
         // Saving writes themes/matcha-study.toml and activates it.
         te.invoke_save();
         assert!(!te.get_open());

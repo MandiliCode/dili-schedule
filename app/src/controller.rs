@@ -302,6 +302,8 @@ pub struct Controller {
     /// Dev options theme simulation flags.
     dev_sim_hc: Cell<bool>,
     dev_sim_accent: Cell<bool>,
+    /// Native HWND that already has the Win32 custom title bar subclass installed.
+    installed_hwnd: Cell<isize>,
 }
 
 impl Controller {
@@ -376,6 +378,7 @@ impl Controller {
             theme_draft: RefCell::default(),
             dev_sim_hc: Cell::new(false),
             dev_sim_accent: Cell::new(false),
+            installed_hwnd: Cell::new(0),
         });
         c.back_up(today);
         // Already mentioned at start: trying again waits for another version, or for Reload.
@@ -2818,6 +2821,7 @@ impl Controller {
             ui.window().set_minimized(false);
             system::bring_to_front(ui.window());
         });
+        self.ensure_window_chrome();
     }
 
     /// Whether the course, event or plan editor is currently open with unsaved edits.
@@ -2884,8 +2888,22 @@ impl Controller {
     }
 
     /// Installs the custom Windows 11 title bar and applies DWM chrome once the native window exists.
-    pub fn after_show(&self) {
+    pub fn ensure_window_chrome(&self) {
+        let Some(hwnd) = self.ui.upgrade().and_then(|ui| system::window_hwnd(ui.window())) else {
+            return;
+        };
+        if hwnd == 0 || hwnd == self.installed_hwnd.get() {
+            return;
+        }
+        self.installed_hwnd.set(hwnd);
         self.with_ui(|ui| system::install_custom_titlebar(ui.window()));
+        self.apply_active_theme();
+        self.sync_window_state();
+    }
+
+    /// Applies initial window state right after `show()` (also retried once winit creates the HWND).
+    pub fn after_show(&self) {
+        self.ensure_window_chrome();
         self.apply_active_theme();
         self.sync_window_state();
     }

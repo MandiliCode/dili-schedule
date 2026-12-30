@@ -2696,3 +2696,9 @@ msgstr "‏اضغط Tab عشان تتنقل بين الأسبوع واليوم �
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "‏غلطت؟ اضغط «تراجع» أو Ctrl+Z."
+
+msgid "Pure black or white — adjust L to unlock H and S."
+msgstr "‏أسود أو أبيض خالص — حرّك L عشان تفتح H و S."
+
+msgid "Greyscale — adjust S to unlock H."
+msgstr "‏رمادي — حرّك S عشان تفتح H."

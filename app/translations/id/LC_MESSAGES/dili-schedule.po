@@ -2561,3 +2561,9 @@ msgstr "Tekan Tab untuk pindah antara seminggu penuh dan satu hari. Di tampilan 
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "Salah? Tekan Urungkan, atau Ctrl+Z."
+
+msgid "Pure black or white — adjust L to unlock H and S."
+msgstr "Hitam atau putih murni — geser L untuk membuka H dan S."
+
+msgid "Greyscale — adjust S to unlock H."
+msgstr "Abu-abu — geser S untuk membuka H."
