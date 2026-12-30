@@ -32,9 +32,19 @@ component CaptionButton inherits Rectangle {
 }
 
 export component TitleBar inherits Rectangle {
+    in property <bool> dimmed;
     height: WindowState.custom-chrome ? 34px : 0px;
     visible: WindowState.custom-chrome;
     background: transparent;
+
+    // Dim the title bar smoothly alongside Settings or modal dialogs so light themes don't leave a bright strip.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.scrim;
+        opacity: root.dimmed ? 1 : 0;
+        animate opacity { duration: Theme.fast; }
+    }
 
     // Caption buttons always pinned top-right, even in Arabic (RTL).
     HorizontalLayout {

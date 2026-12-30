@@ -84,11 +84,26 @@ pub fn high_contrast_enabled() -> bool {
     imp::high_contrast_enabled()
 }
 
+/// True when Windows' "Transparency effects" setting is enabled (Personalisation → Colours).
+/// Always true on non-Windows systems.
+pub fn transparency_enabled() -> bool {
+    imp::transparency_enabled()
+}
+
+/// Windows 11 DWM backdrop material.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowBackdrop {
+    None,
+    Mica,
+    MicaAlt,
+    Acrylic,
+}
+
 /// Native window styling applied via DWM on Windows 11.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowChrome {
     pub dark: bool,
-    pub mica: bool,
+    pub backdrop: WindowBackdrop,
     pub sharp_corners: bool,
 }
 

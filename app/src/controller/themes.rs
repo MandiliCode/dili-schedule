@@ -170,6 +170,21 @@ impl Controller {
             c.update_settings(|s| s.use_windows_accent = on);
         });
 
+        on!(ts.on_preview_mica_transparency, |c, v| {
+            c.mica_preview.set(Some(v.clamp(0, 100) as u8));
+            c.apply_active_theme();
+        });
+
+        on!(ts.on_set_mica_transparency, |c, v| {
+            c.mica_preview.set(None);
+            let v = v.clamp(0, 100) as u8;
+            c.update_settings(|s| s.mica_transparency = v);
+        });
+
+        on!(ts.on_open_color_settings, |c| {
+            c.not_opened(Some("ms-settings:colors".into()), opener::open("ms-settings:colors"));
+        });
+
         on!(ts.on_open_themes_folder, |c| c.open_themes_folder());
         on!(ts.on_konami_key, |c, key| c.on_konami_key(&key));
 
@@ -497,6 +512,7 @@ impl Controller {
             .as_deref()
             .and_then(|slug| themes.iter().find(|t| t.slug == slug))
             .map(|l| &l.theme);
+        let mica_transparency = self.mica_preview.get().unwrap_or(st.settings.mica_transparency);
         resolve_theme(
             st.settings.theme_style,
             st.settings.theme,
@@ -504,6 +520,7 @@ impl Controller {
             system_hc,
             win_accent,
             st.settings.use_windows_accent,
+            mica_transparency,
             custom,
         )
     }
@@ -521,16 +538,18 @@ impl Controller {
             None => self.current_resolved_theme(),
         };
 
-        let (style, mode, active_custom, use_win_accent, retro_unlocked) = {
+        let (style, mode, active_custom, use_win_accent, mica_transparency, retro_unlocked) = {
             let st = self.state.borrow();
             (
                 st.settings.theme_style,
                 st.settings.theme,
                 st.settings.custom_theme.clone().unwrap_or_default(),
                 st.settings.use_windows_accent,
+                self.mica_preview.get().unwrap_or(st.settings.mica_transparency),
                 st.settings.retro_unlocked,
             )
         };
+        let win_transparency = dili_platform::transparency_enabled();
 
         let custom_views: Vec<CustomThemeView> = self
             .custom_themes
@@ -568,6 +587,7 @@ impl Controller {
             t.set_mono(system::mono_font(resolved.retro).into());
 
             t.set_bg(resolved.bg.to_slint());
+            t.set_window_bg(resolved.window_bg.to_slint());
             t.set_sidebar(resolved.sidebar.to_slint());
             t.set_divider(resolved.divider.to_slint());
             t.set_surface(resolved.surface.to_slint());
@@ -623,6 +643,8 @@ impl Controller {
             ts.set_active_custom(active_custom.into());
             ts.set_use_windows_accent(use_win_accent);
             ts.set_windows_accent_available(win_accent.is_some());
+            ts.set_mica_transparency(i32::from(mica_transparency));
+            ts.set_windows_transparency_enabled(win_transparency);
             ts.set_retro_unlocked(retro_unlocked);
             ts.set_system_high_contrast(system_hc);
 

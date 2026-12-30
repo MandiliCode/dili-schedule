@@ -16,6 +16,8 @@ pub struct Settings {
     pub custom_theme: Option<String>,
     /// Use Windows' accent colour for interactive controls (keeps the vermilion "Now" line).
     pub use_windows_accent: bool,
+    /// Mica / frosted glass transparency strength, 0–100 (default 60).
+    pub mica_transparency: u8,
     /// Retro Pixel theme was permanently unlocked via the Konami code.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub retro_unlocked: bool,
@@ -66,6 +68,7 @@ impl Default for Settings {
             theme_style: ThemeStyle::Default,
             custom_theme: None,
             use_windows_accent: false,
+            mica_transparency: 60,
             retro_unlocked: false,
             time_format: TimeFormat::Auto,
             arabic_digits: false,

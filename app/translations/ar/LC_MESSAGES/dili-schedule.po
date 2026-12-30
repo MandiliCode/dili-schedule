@@ -2702,3 +2702,12 @@ msgstr "‏أسود أو أبيض خالص — حرّك L عشان تفتح H و
 
 msgid "Greyscale — adjust S to unlock H."
 msgstr "‏رمادي — حرّك S عشان تفتح H."
+
+msgid "Transparency"
+msgstr "‏الشفافية"
+
+msgid "Windows transparency effects are off, so Mica looks solid."
+msgstr "‏تأثيرات الشفافية في ويندوز مطفية، فبيطلع ثيم ميكا بدون شفافية."
+
+msgid "Open Windows colour settings"
+msgstr "‏افتح إعدادات ألوان ويندوز"

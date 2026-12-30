@@ -49,6 +49,10 @@ pub fn high_contrast_enabled() -> bool {
     std::env::var_os("DILI_HIGH_CONTRAST").is_some()
 }
 
+pub fn transparency_enabled() -> bool {
+    std::env::var_os("DILI_NO_TRANSPARENCY").is_none()
+}
+
 pub fn install_custom_titlebar(_hwnd: isize, _caption_height_logical: i32, _button_width_logical: i32) {}
 
 pub fn apply_window_chrome(_hwnd: isize, _chrome: crate::WindowChrome) {}

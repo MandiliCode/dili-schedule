@@ -28,8 +28,9 @@ use windows::{
         Graphics::{
             Dwm::{
                 DWM_SYSTEMBACKDROP_TYPE, DWM_WINDOW_CORNER_PREFERENCE, DWMSBT_MAINWINDOW, DWMSBT_NONE,
-                DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-                DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+                DWMSBT_TABBEDWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
+                DwmSetWindowAttribute,
             },
             Gdi::ScreenToClient,
         },
@@ -40,12 +41,13 @@ use windows::{
             HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
             Shell::{DefSubclassProc, SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass},
             WindowsAndMessaging::{
-                GetClientRect, GetWindowRect, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT,
-                HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed, NCCALCSIZE_PARAMS, SM_CXFRAME,
-                SM_CXPADDEDBORDER, SM_CYFRAME, SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SW_MAXIMIZE,
-                SW_MINIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, ShowWindow, SystemParametersInfoW, WM_MOUSEMOVE,
-                WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+                GWL_STYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
+                HTCAPTION, HTCLIENT, HTLEFT, HTMAXBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed,
+                NCCALCSIZE_PARAMS, SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME, SPI_GETCLIENTAREAANIMATION,
+                SPI_GETHIGHCONTRAST, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+                SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW,
+                SetWindowPos, ShowWindow, SystemParametersInfoW, WM_MOUSEMOVE, WM_NCCALCSIZE, WM_NCHITTEST,
+                WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WS_SYSMENU,
             },
         },
     },
@@ -213,6 +215,17 @@ pub fn high_contrast_enabled() -> bool {
     ok.is_ok() && (hc.dwFlags & HCF_HIGHCONTRASTON) != HIGHCONTRASTW_FLAGS(0)
 }
 
+/// True when Windows Settings → Personalisation → Colours → "Transparency effects" is enabled.
+pub fn transparency_enabled() -> bool {
+    let Ok(key) =
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+    else {
+        return true;
+    };
+    let val: Result<u32, _> = key.get_value("EnableTransparency");
+    val.map(|v| v != 0).unwrap_or(true)
+}
+
 const TITLEBAR_SUBCLASS_ID: usize = 0xD111_0900;
 static CAPTION_HEIGHT_LOGICAL: AtomicI32 = AtomicI32::new(34);
 static BUTTON_WIDTH_LOGICAL: AtomicI32 = AtomicI32::new(46);
@@ -332,8 +345,17 @@ pub fn install_custom_titlebar(hwnd: isize, caption_height_logical: i32, button_
     BUTTON_WIDTH_LOGICAL.store(button_width_logical.max(32), Ordering::Relaxed);
     let hwnd = HWND(hwnd as *mut _);
     // SAFETY: `hwnd` is a valid top-level window owned by this process; subclass ID is unique.
+    // Removing `WS_SYSMENU` stops DWM from painting native caption glyphs behind our custom
+    // title bar (especially visible when maximized or over transparent Mica/Acrylic backdrops)
+    // while keeping `WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX` for rounded corners, shadow,
+    // edge resize, and Windows 11 Snap Layouts.
     #[allow(unsafe_code)]
     unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let new_style = style & !(WS_SYSMENU.0 as isize);
+        if new_style != style {
+            let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
+        }
         let _ = SetWindowSubclass(hwnd, Some(titlebar_subclass_proc), TITLEBAR_SUBCLASS_ID, 0);
         let _ = SetWindowPos(
             hwnd,
@@ -354,8 +376,13 @@ pub fn apply_window_chrome(hwnd: isize, chrome: crate::WindowChrome) {
     let hwnd = HWND(hwnd as *mut _);
     let dark = BOOL(i32::from(chrome.dark));
     let corners: DWM_WINDOW_CORNER_PREFERENCE = if chrome.sharp_corners { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
-    let backdrop: DWM_SYSTEMBACKDROP_TYPE = if chrome.mica { DWMSBT_MAINWINDOW } else { DWMSBT_NONE };
-    let margins = if chrome.mica {
+    let backdrop: DWM_SYSTEMBACKDROP_TYPE = match chrome.backdrop {
+        crate::WindowBackdrop::None => DWMSBT_NONE,
+        crate::WindowBackdrop::Mica => DWMSBT_MAINWINDOW,
+        crate::WindowBackdrop::MicaAlt => DWMSBT_TABBEDWINDOW,
+        crate::WindowBackdrop::Acrylic => DWMSBT_TRANSIENTWINDOW,
+    };
+    let margins = if chrome.backdrop != crate::WindowBackdrop::None {
         MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 }
     } else {
         MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 }

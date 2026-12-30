@@ -763,6 +763,7 @@ export component Slider inherits Rectangle {
     in property <int> value;
     in property <string> label;
     out property <int> shown-value: round(live);
+    callback changed(int);
     callback released(int);
     property <bool> dragging;
     property <float> drag-value;
@@ -783,7 +784,7 @@ export component Slider inherits Rectangle {
     Rectangle {
         y: (parent.height - self.height) / 2;
         height: 8px;
-        border-radius: 4px;
+        border-radius: Theme.retro ? 0px : 4px;
         background: Theme.track;
     }
     Rectangle {
@@ -791,7 +792,7 @@ export component Slider inherits Rectangle {
         height: 8px;
         width: root.knob-w / 2 + pos.value * root.travel;
         x: Theme.rtl ? parent.width - self.width : 0;
-        border-radius: 4px;
+        border-radius: Theme.retro ? 0px : 4px;
         background: Theme.accent;
     }
     Rectangle {
@@ -799,7 +800,7 @@ export component Slider inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: root.knob-w;
         height: 24px;
-        border-radius: 7px;
+        border-radius: Theme.retro ? 0px : 7px;
         background: Theme.surface;
         border-width: 2px;
         border-color: Theme.accent;
@@ -827,6 +828,7 @@ export component Slider inherits Rectangle {
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                 root.drag-value = root.at(self.mouse-x);
                 root.dragging = true;
+                root.changed(round(root.drag-value));
             }
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.dragging {
                 root.dragging = false;
@@ -836,6 +838,7 @@ export component Slider inherits Rectangle {
         moved => {
             if root.dragging {
                 root.drag-value = root.at(self.mouse-x);
+                root.changed(round(root.drag-value));
             }
         }
     }

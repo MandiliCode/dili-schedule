@@ -412,6 +412,46 @@ export component SettingsSheet inherits Rectangle {
                             picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
                         }
                         if Theme.style == ThemeStyleChoice.oled: Caption { text: @tr("OLED Black is dark-only."); }
+                        if Theme.style == ThemeStyleChoice.mica && App.on-windows: VerticalLayout {
+                            spacing: 6px;
+                            Caption { text: @tr("Transparency"); }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                if Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(mica-slider.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: left; } }
+                                mica-slider := Slider {
+                                    horizontal-stretch: 1;
+                                    value: ThemeState.mica-transparency;
+                                    label: @tr("Transparency");
+                                    changed(v) => { ThemeState.preview-mica-transparency(v); }
+                                    released(v) => { ThemeState.set-mica-transparency(v); }
+                                }
+                                if !Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(mica-slider.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: right; } }
+                            }
+                            if !ThemeState.windows-transparency-enabled: Rectangle {
+                                border-radius: Theme.radius-small;
+                                background: Theme.warn-fill;
+                                min-height: trans-warn.preferred-height;
+                                trans-warn := VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 8px;
+                                    Label {
+                                        text: @tr("Windows transparency effects are off, so Mica looks solid.");
+                                        color: Theme.warn-ink;
+                                        font-size: 12.5px;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: Theme.rtl ? end : start;
+                                        Button {
+                                            text: @tr("Open Windows colour settings");
+                                            font-size: 12.5px;
+                                            height: 32px;
+                                            clicked => { ThemeState.open-color-settings(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if ThemeState.system-high-contrast && Theme.choice == ThemeChoice.system && Theme.style == ThemeStyleChoice.default: Caption {
                             text: @tr("Following Windows High Contrast.");
                         }

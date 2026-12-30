@@ -4,10 +4,10 @@
 //! High Contrast, Retro Pixel, Windows accent tint, and `<data-dir>/themes/*.toml`), pushing
 //! resolved colours and radii straight into Slint's `Theme` global.
 
-use dili_platform::WindowChrome;
+use dili_platform::{WindowBackdrop, WindowChrome};
 use dili_storage::{CustomTheme, ThemeMode, ThemeStyle, ThemeTokens};
 
-use crate::colors::{Rgb, Rgba, best_on_color, nudge_contrast};
+use crate::colors::{Rgb, Rgba, best_on_color, contrast, nudge_contrast};
 
 /// The 9 preset course colours in `CourseColor::ALL` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,12 +22,15 @@ pub struct CoursePalette {
 pub struct ResolvedTheme {
     pub dark: bool,
     pub mica: bool,
+    pub backdrop: WindowBackdrop,
     pub retro: bool,
     pub high_contrast: bool,
     pub oled: bool,
 
     // Surfaces
     pub bg: Rgba,
+    /// Root `AppWindow` background (opaque `bg` for normal themes; translucent shell veil for Mica).
+    pub window_bg: Rgba,
     pub sidebar: Rgba,
     pub divider: Rgba,
     pub surface: Rgba,
@@ -86,7 +89,7 @@ pub struct ResolvedTheme {
 
 impl ResolvedTheme {
     pub fn window_chrome(&self) -> WindowChrome {
-        WindowChrome { dark: self.dark, mica: self.mica, sharp_corners: self.retro }
+        WindowChrome { dark: self.dark, backdrop: self.backdrop, sharp_corners: self.retro }
     }
 
     #[cfg(test)]
@@ -316,10 +319,12 @@ pub fn default_palette(dark: bool) -> ResolvedTheme {
         ResolvedTheme {
             dark: true,
             mica: false,
+            backdrop: WindowBackdrop::None,
             retro: false,
             high_contrast: false,
             oled: false,
             bg: Rgba::rgb(0x0F, 0x0F, 0x11),
+            window_bg: Rgba::rgb(0x0F, 0x0F, 0x11),
             sidebar: Rgba::rgb(0x15, 0x15, 0x18),
             divider: Rgba::rgb(0x22, 0x22, 0x27),
             surface: Rgba::rgb(0x18, 0x18, 0x1B),
@@ -367,10 +372,12 @@ pub fn default_palette(dark: bool) -> ResolvedTheme {
         ResolvedTheme {
             dark: false,
             mica: false,
+            backdrop: WindowBackdrop::None,
             retro: false,
             high_contrast: false,
             oled: false,
             bg: Rgba::rgb(0xF5, 0xF4, 0xF0),
+            window_bg: Rgba::rgb(0xF5, 0xF4, 0xF0),
             sidebar: Rgba::rgb(0xFF, 0xFF, 0xFF),
             divider: Rgba::rgb(0xE2, 0xDF, 0xD8),
             surface: Rgba::rgb(0xFF, 0xFF, 0xFF),
@@ -415,17 +422,26 @@ pub fn default_palette(dark: bool) -> ResolvedTheme {
     }
 }
 
-pub fn mica_palette(dark: bool) -> ResolvedTheme {
+pub fn mica_palette(dark: bool, transparency: u8) -> ResolvedTheme {
     let mut t = default_palette(dark);
+    let level = transparency.min(100);
+    let frac = f64::from(level) / 100.0;
     t.mica = true;
+    // Lower values use subtle Mica Alt; higher values step up to Windows 11 native Acrylic
+    // frosted glass so the transparency slider produces a genuinely visible range.
+    t.backdrop = if level <= 30 { WindowBackdrop::MicaAlt } else { WindowBackdrop::Acrylic };
+    let shell_alpha = ((1.0 - (frac / 0.70).min(1.0)) * 185.0).round() as u8;
+    let side_alpha = (245.0 - 120.0 * frac).round() as u8;
+    let surf_alpha = (252.0 - 67.0 * frac).round() as u8;
+    let surf2_alpha = (252.0 - 52.0 * frac).round() as u8;
     if dark {
-        // AppWindow uses `transparent` when `Theme.mica` is active so Windows 11 DWM Mica
-        // shines cleanly through the window shell (title bar, outer margins, nav bar).
-        // `bg` itself stays opaque for full-screen overlays (LanguageMoment, SettingsSheet, cards).
+        // `bg` stays 100% opaque for full-screen overlays (LanguageMoment, SettingsSheet, cards);
+        // `window_bg` carries the translucent veil over Windows 11's DWM backdrop.
         t.bg = Rgba::rgb(0x1C, 0x1E, 0x26);
-        t.sidebar = Rgba(0x1B, 0x1E, 0x28, 0xCC);
-        t.surface = Rgba(0x1D, 0x20, 0x2B, 0xF2);
-        t.surface_2 = Rgba(0x26, 0x2A, 0x38, 0xF5);
+        t.window_bg = Rgba(0x16, 0x18, 0x22, shell_alpha);
+        t.sidebar = Rgba(0x1B, 0x1E, 0x28, side_alpha);
+        t.surface = Rgba(0x1D, 0x20, 0x2B, surf_alpha);
+        t.surface_2 = Rgba(0x26, 0x2A, 0x38, surf2_alpha);
         t.divider = Rgba(0xFF, 0xFF, 0xFF, 0x1C);
         t.card_edge = Rgba(0xFF, 0xFF, 0xFF, 0x1E);
         t.track = Rgba(0xFF, 0xFF, 0xFF, 0x14);
@@ -433,9 +449,10 @@ pub fn mica_palette(dark: bool) -> ResolvedTheme {
         t.today_col = Rgba(0x27, 0x2C, 0x3D, 0xB8);
     } else {
         t.bg = Rgba::rgb(0xF3, 0xF5, 0xFA);
-        t.sidebar = Rgba(0xFF, 0xFF, 0xFF, 0xCC);
-        t.surface = Rgba(0xFF, 0xFF, 0xFF, 0xF5);
-        t.surface_2 = Rgba(0xEE, 0xF1, 0xF8, 0xF5);
+        t.window_bg = Rgba(0xF3, 0xF5, 0xFA, shell_alpha);
+        t.sidebar = Rgba(0xFF, 0xFF, 0xFF, side_alpha);
+        t.surface = Rgba(0xFF, 0xFF, 0xFF, surf_alpha);
+        t.surface_2 = Rgba(0xEE, 0xF1, 0xF8, surf2_alpha);
         t.divider = Rgba(0x14, 0x18, 0x22, 0x1B);
         t.card_edge = Rgba(0x14, 0x18, 0x22, 0x1B);
         t.track = Rgba(0x14, 0x18, 0x22, 0x12);
@@ -448,6 +465,7 @@ pub fn oled_palette() -> ResolvedTheme {
     let mut t = default_palette(true);
     t.oled = true;
     t.bg = Rgba::rgb(0x00, 0x00, 0x00);
+    t.window_bg = t.bg;
     t.sidebar = Rgba::rgb(0x08, 0x08, 0x0B);
     t.surface = Rgba::rgb(0x0A, 0x0A, 0x0D);
     t.surface_2 = Rgba::rgb(0x14, 0x14, 0x19);
@@ -482,6 +500,7 @@ pub fn high_contrast_palette(dark: bool) -> ResolvedTheme {
     t.block_border = 2.0;
     if dark {
         t.bg = Rgba::rgb(0x00, 0x00, 0x00);
+        t.window_bg = t.bg;
         t.sidebar = Rgba::rgb(0x00, 0x00, 0x00);
         t.surface = Rgba::rgb(0x00, 0x00, 0x00);
         t.surface_2 = Rgba::rgb(0x14, 0x14, 0x14);
@@ -514,6 +533,7 @@ pub fn high_contrast_palette(dark: bool) -> ResolvedTheme {
         t.courses = HC_COURSES_DARK;
     } else {
         t.bg = Rgba::rgb(0xFF, 0xFF, 0xFF);
+        t.window_bg = t.bg;
         t.sidebar = Rgba::rgb(0xFF, 0xFF, 0xFF);
         t.surface = Rgba::rgb(0xFF, 0xFF, 0xFF);
         t.surface_2 = Rgba::rgb(0xED, 0xED, 0xED);
@@ -558,6 +578,7 @@ pub fn retro_palette(dark: bool) -> ResolvedTheme {
     t.block_border = 2.0;
     if dark {
         t.bg = Rgba::rgb(0x0D, 0x0A, 0x1A);
+        t.window_bg = t.bg;
         t.sidebar = Rgba::rgb(0x16, 0x11, 0x2B);
         t.surface = Rgba::rgb(0x1B, 0x15, 0x33);
         t.surface_2 = Rgba::rgb(0x26, 0x1E, 0x47);
@@ -587,6 +608,7 @@ pub fn retro_palette(dark: bool) -> ResolvedTheme {
         t.courses = RETRO_COURSES_DARK;
     } else {
         t.bg = Rgba::rgb(0xD7, 0xDF, 0xBD);
+        t.window_bg = t.bg;
         t.sidebar = Rgba::rgb(0xE5, 0xEC, 0xCE);
         t.surface = Rgba::rgb(0xE5, 0xEC, 0xCE);
         t.surface_2 = Rgba::rgb(0xC6, 0xD1, 0xA3);
@@ -627,6 +649,7 @@ pub fn resolve_from_tokens(base_dark: bool, tokens: &ThemeTokens) -> ResolvedThe
 
     if let Some(c) = parse(&tokens.bg) {
         t.bg = c;
+        t.window_bg = c;
     }
     if let Some(c) = parse(&tokens.sidebar) {
         t.sidebar = c;
@@ -747,7 +770,8 @@ pub fn resolve_from_tokens(base_dark: bool, tokens: &ThemeTokens) -> ResolvedThe
     t
 }
 
-/// Applies Windows' accent colour to interactive controls while keeping the vermilion "Now" line.
+/// Applies Windows' accent colour to interactive controls — plus toasts and tooltips whenever
+/// contrast is at least 4.5:1 — while keeping the vermilion "Now" line intact.
 fn apply_windows_accent(theme: &mut ResolvedTheme, rgb: (u8, u8, u8)) {
     if theme.high_contrast {
         return;
@@ -756,12 +780,30 @@ fn apply_windows_accent(theme: &mut ResolvedTheme, rgb: (u8, u8, u8)) {
     let surf = theme.surface.to_rgb();
     // Ensure accent stays distinguishable on the current surface and legible with its foreground.
     let accent = nudge_contrast(accent, surf, 3.0);
+    let on_accent = best_on_color(accent);
     theme.accent = Rgba::from_rgb(accent);
-    theme.on_accent = Rgba::from_rgb(best_on_color(accent));
+    theme.on_accent = Rgba::from_rgb(on_accent);
     theme.accent_fill = Rgba::from_rgb(surf.mix(accent, if theme.dark { 0.24 } else { 0.14 }));
+
+    // Also tint toasts and tooltips across every theme (including Retro Pixel) as long as
+    // text on the accent meets WCAG AA (>= 4.5:1).
+    let toast_fg = if contrast(on_accent, accent) >= 4.5 {
+        on_accent
+    } else if contrast(Rgb(0xFF, 0xFF, 0xFF), accent) >= contrast(Rgb(0x00, 0x00, 0x00), accent) {
+        Rgb(0xFF, 0xFF, 0xFF)
+    } else {
+        Rgb(0x00, 0x00, 0x00)
+    };
+    if contrast(toast_fg, accent) >= 4.5 {
+        theme.toast_bg = Rgba::from_rgb(accent);
+        theme.toast_fg = Rgba::from_rgb(toast_fg);
+        theme.toast_action = Rgba::from_rgb(toast_fg);
+        theme.toast_action_fg = Rgba::from_rgb(accent);
+    }
 }
 
 /// Resolves the active theme from settings, system state, optional Windows accent, and custom theme.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_theme(
     style: ThemeStyle,
     mode: ThemeMode,
@@ -769,6 +811,7 @@ pub fn resolve_theme(
     system_high_contrast: bool,
     win_accent: Option<(u8, u8, u8)>,
     use_windows_accent: bool,
+    mica_transparency: u8,
     custom: Option<&CustomTheme>,
 ) -> ResolvedTheme {
     let dark_pref = match mode {
@@ -786,7 +829,7 @@ pub fn resolve_theme(
 
     let mut theme = match effective_style {
         ThemeStyle::Default => default_palette(dark_pref),
-        ThemeStyle::Mica => mica_palette(dark_pref),
+        ThemeStyle::Mica => mica_palette(dark_pref, mica_transparency),
         ThemeStyle::Oled => oled_palette(),
         ThemeStyle::HighContrast => high_contrast_palette(dark_pref),
         ThemeStyle::Retro => retro_palette(dark_pref),
@@ -849,8 +892,8 @@ mod tests {
         let built_ins = [
             ("default light", default_palette(false), 4.5),
             ("default dark", default_palette(true), 4.5),
-            ("mica light", mica_palette(false), 4.5),
-            ("mica dark", mica_palette(true), 4.5),
+            ("mica light", mica_palette(false, 60), 4.5),
+            ("mica dark", mica_palette(true, 60), 4.5),
             ("oled", oled_palette(), 4.5),
             ("hc light", high_contrast_palette(false), 7.0),
             ("hc dark", high_contrast_palette(true), 7.0),
@@ -876,33 +919,57 @@ mod tests {
 
     #[test]
     fn oled_is_always_dark() {
-        let t = resolve_theme(ThemeStyle::Oled, ThemeMode::Light, false, false, None, false, None);
+        let t = resolve_theme(ThemeStyle::Oled, ThemeMode::Light, false, false, None, false, 60, None);
         assert!(t.dark);
         assert!(t.oled);
         assert_eq!(t.bg, Rgba::rgb(0, 0, 0));
     }
 
     #[test]
-    fn windows_accent_recolours_accent_keeps_vermilion_now_and_skips_high_contrast() {
-        let base = resolve_theme(ThemeStyle::Default, ThemeMode::Light, false, false, None, false, None);
-        let tinted =
-            resolve_theme(ThemeStyle::Default, ThemeMode::Light, false, false, Some((0x00, 0x67, 0xC0)), true, None);
+    fn windows_accent_recolours_accent_and_toasts_keeps_vermilion_now_and_skips_high_contrast() {
+        let base = resolve_theme(ThemeStyle::Default, ThemeMode::Light, false, false, None, false, 60, None);
+        let tinted = resolve_theme(
+            ThemeStyle::Default,
+            ThemeMode::Light,
+            false,
+            false,
+            Some((0x00, 0x67, 0xC0)),
+            true,
+            60,
+            None,
+        );
         assert_ne!(tinted.accent, base.accent);
         assert_eq!(tinted.now, base.now);
+        assert_eq!(tinted.toast_bg, tinted.accent);
         assert!(contrast(tinted.on_accent.to_rgb(), tinted.accent.to_rgb()) >= 4.5);
+        assert!(contrast(tinted.toast_fg.to_rgb(), tinted.toast_bg.to_rgb()) >= 4.5);
 
-        let hc_plain = resolve_theme(ThemeStyle::HighContrast, ThemeMode::Dark, true, false, None, false, None);
-        let hc_acc =
-            resolve_theme(ThemeStyle::HighContrast, ThemeMode::Dark, true, false, Some((0x00, 0x67, 0xC0)), true, None);
+        let retro =
+            resolve_theme(ThemeStyle::Retro, ThemeMode::Dark, true, false, Some((0x00, 0x67, 0xC0)), true, 60, None);
+        assert_eq!(retro.toast_bg, retro.accent);
+        assert!(contrast(retro.toast_fg.to_rgb(), retro.toast_bg.to_rgb()) >= 4.5);
+
+        let hc_plain = resolve_theme(ThemeStyle::HighContrast, ThemeMode::Dark, true, false, None, false, 60, None);
+        let hc_acc = resolve_theme(
+            ThemeStyle::HighContrast,
+            ThemeMode::Dark,
+            true,
+            false,
+            Some((0x00, 0x67, 0xC0)),
+            true,
+            60,
+            None,
+        );
         assert_eq!(hc_plain.accent, hc_acc.accent);
+        assert_eq!(hc_plain.toast_bg, hc_acc.toast_bg);
     }
 
     #[test]
     fn system_high_contrast_auto_enables_on_system_mode() {
-        let auto = resolve_theme(ThemeStyle::Default, ThemeMode::System, false, true, None, false, None);
+        let auto = resolve_theme(ThemeStyle::Default, ThemeMode::System, false, true, None, false, 60, None);
         assert!(auto.high_contrast);
 
-        let manual = resolve_theme(ThemeStyle::Default, ThemeMode::Light, false, true, None, false, None);
+        let manual = resolve_theme(ThemeStyle::Default, ThemeMode::Light, false, true, None, false, 60, None);
         assert!(!manual.high_contrast);
     }
 
@@ -921,7 +988,7 @@ mod tests {
             light: None,
             dark: None,
         };
-        let resolved = resolve_theme(ThemeStyle::Custom, ThemeMode::Dark, true, false, None, false, Some(&single));
+        let resolved = resolve_theme(ThemeStyle::Custom, ThemeMode::Dark, true, false, None, false, 60, Some(&single));
         // Single-mode light custom theme stays light even when Dark mode is selected.
         assert!(!resolved.dark);
         assert_eq!(resolved.bg, Rgba::rgb(0xE8, 0xF0, 0xE5));
@@ -933,8 +1000,8 @@ mod tests {
             light: Some(ThemeTokens { bg: Some("#FAFAFA".into()), ..Default::default() }),
             dark: Some(ThemeTokens { bg: Some("#101018".into()), ..Default::default() }),
         };
-        let d_light = resolve_theme(ThemeStyle::Custom, ThemeMode::Light, false, false, None, false, Some(&dual));
-        let d_dark = resolve_theme(ThemeStyle::Custom, ThemeMode::Dark, true, false, None, false, Some(&dual));
+        let d_light = resolve_theme(ThemeStyle::Custom, ThemeMode::Light, false, false, None, false, 60, Some(&dual));
+        let d_dark = resolve_theme(ThemeStyle::Custom, ThemeMode::Dark, true, false, None, false, 60, Some(&dual));
         assert!(!d_light.dark);
         assert_eq!(d_light.bg, Rgba::rgb(0xFA, 0xFA, 0xFA));
         assert!(d_dark.dark);
@@ -948,13 +1015,18 @@ mod tests {
     }
 
     #[test]
-    fn mica_bg_stays_opaque_for_overlays() {
+    fn mica_bg_stays_opaque_for_overlays_and_transparency_scales_glass() {
         for dark in [false, true] {
-            let t = mica_palette(dark);
-            assert!(t.mica);
-            // AppWindow itself uses `transparent` when `Theme.mica` is true; `bg` stays
-            // opaque so LanguageMoment, SettingsSheet, and cards never become see-through.
-            assert_eq!(t.bg.3, 255);
+            let low = mica_palette(dark, 10);
+            let high = mica_palette(dark, 90);
+            assert!(low.mica && high.mica);
+            assert_eq!(low.backdrop, WindowBackdrop::MicaAlt);
+            assert_eq!(high.backdrop, WindowBackdrop::Acrylic);
+            assert_eq!(low.bg.3, 255);
+            assert_eq!(high.bg.3, 255);
+            assert!(high.window_bg.3 < low.window_bg.3);
+            assert!(high.sidebar.3 < low.sidebar.3);
+            assert!(high.surface.3 < low.surface.3);
         }
     }
 

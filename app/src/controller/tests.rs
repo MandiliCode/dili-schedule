@@ -883,7 +883,18 @@ fn theme_editor_live_preview_fix_contrast_save_and_delete() {
 
         ts.invoke_set_windows_accent(true);
         let default_accent = theme.get_accent();
+        let default_toast = theme.get_toast_bg();
         dev.invoke_toggle_sim_accent();
         assert_ne!(theme.get_accent(), default_accent);
+        assert_ne!(theme.get_toast_bg(), default_toast);
+        assert_eq!(theme.get_toast_bg(), theme.get_accent());
+
+        // Mica transparency slider previews live and persists on release.
+        ts.invoke_set_style(crate::ThemeStyleChoice::Mica);
+        ts.invoke_preview_mica_transparency(95);
+        assert_eq!(ts.get_mica_transparency(), 95);
+        assert_eq!(h.saved_settings().mica_transparency, 60);
+        ts.invoke_set_mica_transparency(85);
+        assert_eq!(h.saved_settings().mica_transparency, 85);
     });
 }

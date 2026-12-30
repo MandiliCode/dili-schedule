@@ -302,6 +302,8 @@ pub struct Controller {
     /// Dev options theme simulation flags.
     dev_sim_hc: Cell<bool>,
     dev_sim_accent: Cell<bool>,
+    /// Live Mica transparency preview while dragging the Settings slider (cleared on release).
+    mica_preview: Cell<Option<u8>>,
     /// Native HWND that already has the Win32 custom title bar subclass installed.
     installed_hwnd: Cell<isize>,
 }
@@ -378,6 +380,7 @@ impl Controller {
             theme_draft: RefCell::default(),
             dev_sim_hc: Cell::new(false),
             dev_sim_accent: Cell::new(false),
+            mica_preview: Cell::new(None),
             installed_hwnd: Cell::new(0),
         });
         c.back_up(today);
@@ -588,7 +591,10 @@ impl Controller {
             c.refresh_all();
         });
         // It can be changed in Task Manager while the app is open.
-        on!(app.on_settings_opened, |c| c.refresh_start_with_windows());
+        on!(app.on_settings_opened, |c| {
+            c.refresh_start_with_windows();
+            c.apply_active_theme();
+        });
 
         // Editing the schedule
         on!(app.on_new_course, |c| c.open_editor(None));

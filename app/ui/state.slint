@@ -298,11 +298,16 @@ export global ThemeState {
     in property <string> active-custom;
     in property <bool> use-windows-accent;
     in property <bool> windows-accent-available;
+    in property <int> mica-transparency: 60;
+    in property <bool> windows-transparency-enabled: true;
     in property <bool> retro-unlocked;
     in property <bool> system-high-contrast;
     callback set-style(ThemeStyleChoice);
     callback select-custom(string /* slug */);
     callback set-windows-accent(bool);
+    callback preview-mica-transparency(int);
+    callback set-mica-transparency(int);
+    callback open-color-settings();
     callback open-themes-folder();
     callback konami-key(string);
 }

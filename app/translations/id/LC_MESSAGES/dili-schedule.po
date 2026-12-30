@@ -2567,3 +2567,12 @@ msgstr "Hitam atau putih murni — geser L untuk membuka H dan S."
 
 msgid "Greyscale — adjust S to unlock H."
 msgstr "Abu-abu — geser S untuk membuka H."
+
+msgid "Transparency"
+msgstr "Transparansi"
+
+msgid "Windows transparency effects are off, so Mica looks solid."
+msgstr "Efek transparansi Windows sedang mati, jadi Mica terlihat padat."
+
+msgid "Open Windows colour settings"
+msgstr "Buka pengaturan warna Windows"

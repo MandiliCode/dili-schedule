@@ -117,7 +117,7 @@ export component AppWindow inherits Window {
     min-width: 780px;
     min-height: 600px;
     default-font-family: Theme.font-family;
-    background: Theme.mica ? transparent : Theme.bg;
+    background: Theme.window-bg;
 
     // Notify Rust whenever Windows switches light/dark mode while on System.
     property <bool> sys-dark: Theme.system-dark;
@@ -567,5 +567,6 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: root.width;
+        dimmed: App.settings-open || (App.narrow && App.sidebar-open) || root.dialog-open || Confirm.open || App.show-welcome;
     }
 }
