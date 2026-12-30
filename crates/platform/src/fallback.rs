@@ -53,6 +53,10 @@ pub fn starts_with_windows() -> bool {
     false
 }
 
+pub fn other_starts_with_windows() -> bool {
+    false
+}
+
 pub struct Instance;
 
 impl Instance {
@@ -60,5 +64,5 @@ impl Instance {
         Some(Instance)
     }
 
-    pub fn on_show_requested(&self, _show: impl Fn() + Send + 'static) {}
+    pub fn on_show_requested(&self, _show: impl Fn(bool) + Send + 'static) {}
 }

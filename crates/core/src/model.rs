@@ -50,15 +50,18 @@ impl Semesters {
         self.active = self.semesters.len() - 1;
     }
 
-    /// Removes a semester, unless it's the last one. Returns whether it was removed.
+    /// Removes a semester, unless it's the last one, cleaning up checklist items tied only to
+    /// its courses. Returns whether it was removed.
     pub fn remove(&mut self, index: usize) -> bool {
         if self.semesters.len() <= 1 || index >= self.semesters.len() {
             return false;
         }
-        self.semesters.remove(index);
+        let removed = self.semesters.remove(index);
+        let old_codes: Vec<String> = removed.schedule.courses.iter().map(|c| c.code.clone()).collect();
         if self.active > index || self.active >= self.semesters.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.prune_course_todos(&old_codes, None);
         true
     }
 

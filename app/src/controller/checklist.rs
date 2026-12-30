@@ -19,6 +19,7 @@ pub(super) struct Shown {
 
 impl Controller {
     /// Opens the page; `write` puts the cursor in the box for a new line.
+    /// Keeps any half-written new line when coming back to the page.
     pub(super) fn open_checklist(&self, write: bool) {
         self.with_ui(|ui| {
             let app = ui.global::<App>();
@@ -28,9 +29,40 @@ impl Controller {
             app.set_checklist_open(true);
             app.set_settings_open(false);
         });
-        self.set_todo_draft(TodoDraft::new(self.moment_now()), "");
+        let keep_new = self.todo_draft.borrow().as_ref().is_some_and(|d| d.line.is_none());
+        if keep_new {
+            if let Some(d) = self.todo_draft.borrow_mut().as_mut() {
+                d.now = self.moment_now();
+            }
+            self.show_todo_draft();
+        } else {
+            self.set_todo_draft(TodoDraft::new(self.moment_now()), "");
+        }
         if write {
             self.write_todo();
+        }
+    }
+
+    /// Sidebar quick-add: adds an unticked item due Today (no specific time, no course).
+    pub(super) fn quick_add_todo(&self, text: &str) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let today = self.state.borrow().clock.now().date;
+        let todo = Todo {
+            text: text.to_owned(),
+            course: None,
+            due: dili_core::Due::Date { date: today, time: None },
+            reminders: None,
+            ticked: None,
+            ticked_for: None,
+        };
+        if self.commit(|s| {
+            s.todos.push(todo);
+            true
+        }) {
+            self.play_effect(Effect::Save);
         }
     }
 
@@ -225,7 +257,7 @@ impl Controller {
                 remove_line(s, source);
                 true
             },
-            ToastKind::Deleted,
+            ToastKind::TodoDeleted,
             &shorten(&text),
         );
         if deleted {

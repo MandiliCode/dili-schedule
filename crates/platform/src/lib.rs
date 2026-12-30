@@ -106,6 +106,12 @@ pub fn starts_with_windows() -> bool {
     imp::starts_with_windows()
 }
 
+/// Whether another copy of Dili Schedule on disk currently owns the "Start with Windows" entry
+/// (and isn't switched off in Task Manager).
+pub fn other_starts_with_windows() -> bool {
+    imp::other_starts_with_windows()
+}
+
 /// Keeps the app to one running copy. Starting it again shows the running copy instead.
 pub struct SingleInstance(imp::Instance);
 
@@ -115,8 +121,9 @@ impl SingleInstance {
         imp::Instance::acquire().map(SingleInstance)
     }
 
-    /// Calls `show` (on a background thread) whenever another copy asks this one to come forward.
-    pub fn on_show_requested(&self, show: impl Fn() + Send + 'static) {
+    /// Calls `show(other_copy)` (on a background thread) whenever another copy asks this one to
+    /// come forward; `other_copy` is true when that second launch came from a different `.exe`.
+    pub fn on_show_requested(&self, show: impl Fn(bool) + Send + 'static) {
         self.0.on_show_requested(show);
     }
 }

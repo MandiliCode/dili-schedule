@@ -6,20 +6,20 @@ msgstr ""
 "Language: id\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Attended"
-msgstr "Hadir"
+msgid "Cancelled"
+msgstr "Batal"
 
 msgid "Absent"
 msgstr "Absen"
 
-msgid "Cancelled"
-msgstr "Batal"
-
-msgid "Late"
-msgstr "Telat"
+msgid "Attended"
+msgstr "Hadir"
 
 msgid "Excused"
 msgstr "Izin"
+
+msgid "Late"
+msgstr "Telat"
 
 msgid "Mark all attended"
 msgstr "Tandai semua hadir"
@@ -157,7 +157,7 @@ msgid "Add things in the panel at the side. Assignments from the calendar show u
 msgstr "Tambahkan lewat panel di samping. Tugas dari kalender juga muncul di sini."
 
 msgid "Before next class"
-msgstr "Sebelum kelas berikutnya"
+msgstr "Kelas berikutnya"
 
 msgid "Pick a date"
 msgstr "Pilih tanggal"
@@ -254,6 +254,12 @@ msgstr "Tambah ke daftar tugas"
 
 msgid "All {}"
 msgstr "Semua {}"
+
+msgid "Close"
+msgstr "Tutup"
+
+msgid "Add for today…"
+msgstr "Tambah buat hari ini…"
 
 msgid "All done. Show-off."
 msgstr "Beres semua. Pamer, nih."
@@ -465,6 +471,9 @@ msgstr "Minta tautan"
 msgid "Semester dates prompt"
 msgstr "Dialog tanggal semester"
 
+msgid "Another copy banner"
+msgstr "Banner aplikasi ganda"
+
 msgid "Break something"
 msgstr "Rusakin sesuatu"
 
@@ -473,9 +482,6 @@ msgstr "Crash (menulis crash.log)"
 
 msgid "Lock dev options again"
 msgstr "Kunci lagi opsi developer"
-
-msgid "Close"
-msgstr "Tutup"
 
 msgid "Where does {} meet?"
 msgstr "Di mana {} berlangsung online?"
@@ -915,6 +921,12 @@ msgstr "{} dihapus dari jadwalmu"
 msgid "Removed {}"
 msgstr "{} sudah dihapus"
 
+msgid "{} is off your checklist"
+msgstr "{} udah dihapus dari daftar tugasmu"
+
+msgid "Crossed {} off for good"
+msgstr "{} dicoret permanen"
+
 msgid "Moved {}"
 msgstr "{} dipindahkan"
 
@@ -1035,6 +1047,10 @@ msgstr "{} tatap muka minggu ini. Pakai sepatu!"
 msgid "I saw your changes in schedule.toml and loaded them."
 msgstr "Perubahanmu di schedule.toml sudah kumuat."
 
+msgid "{} class isn't in this study week, so it's hidden"
+msgid_plural "{} classes aren't in this study week, so they're hidden"
+msgstr[0] "{} kelas di luar pekan kuliah ini, jadi disembunyikan"
+
 msgid "Reloaded. {} course."
 msgid_plural "Reloaded. {} courses."
 msgstr[0] "Dimuat ulang. {} matkul."
@@ -1078,6 +1094,39 @@ msgstr "Dibatalkan. Tadi sampai mana?"
 
 msgid "One step back."
 msgstr "Mundur satu langkah."
+
+msgid "Redid: {} is back"
+msgstr "Diulang: {} balik lagi"
+
+msgid "Brought {} back again"
+msgstr "{} dikembalikan lagi"
+
+msgid "Restored {}"
+msgstr "{} dipulihkan"
+
+msgid "Redid: {} removed"
+msgstr "Diulang: {} dihapus"
+
+msgid "Okay, {} is gone again"
+msgstr "Oke, {} hilang lagi"
+
+msgid "Redid the change to {}"
+msgstr "Perubahan ke {} diterapkan lagi"
+
+msgid "Reapplied {}"
+msgstr "{} diterapkan ulang"
+
+msgid "Back to the newer {}"
+msgstr "Balik ke {} yang terbaru"
+
+msgid "Redone."
+msgstr "Diulang."
+
+msgid "One step forward."
+msgstr "Maju satu langkah."
+
+msgid "Back where we were."
+msgstr "Balik ke posisi tadi."
 
 msgid "{} is back on"
 msgstr "{} jadi lagi"
@@ -1392,7 +1441,7 @@ msgid "More options"
 msgstr "Opsi lainnya"
 
 msgid "This week · tap a class to cancel it"
-msgstr "Pekan ini · ketuk kelas untuk membatalkannya"
+msgstr "Pekan ini · ketuk kelas buat batalin"
 
 msgid "Chime"
 msgstr "Denting"
@@ -1620,6 +1669,9 @@ msgstr "Mulai saat kamu membukanya"
 msgid "Start with Windows"
 msgstr "Mulai bersama Windows"
 
+msgid "Another copy starts with Windows"
+msgstr "Versi lain jalan otomatis bareng Windows"
+
 msgid "Keep running in the tray when closed"
 msgstr "Tetap berjalan di tray saat ditutup"
 
@@ -1789,7 +1841,7 @@ msgid "{} min left"
 msgstr "{} menit lagi"
 
 msgid "Nothing on this day."
-msgstr "Tidak ada kelas hari ini."
+msgstr "Nggak ada apa-apa di hari itu."
 
 msgid "Add course"
 msgstr "Tambah matkul"
@@ -1929,10 +1981,10 @@ msgid_plural "{} in {} days"
 msgstr[0] "{} {} hari lagi"
 
 msgid "A week before"
-msgstr "Sepekan sebelumnya"
+msgstr "H-7"
 
 msgid "3 days before"
-msgstr "3 hari sebelumnya"
+msgstr "H-3"
 
 msgid "Evening before"
 msgstr "Malam sebelumnya"
@@ -2008,14 +2060,14 @@ msgstr[0] "{} SKS"
 msgid "+{} over"
 msgstr "+{} lewat"
 
+msgid "0 left"
+msgstr "Habis"
+
 msgid "{} left"
 msgstr "Sisa {}"
 
 msgid "Over by {}"
 msgstr "Lewat {}"
-
-msgid "0 left"
-msgstr "Habis"
 
 msgid "Last one!"
 msgstr "Terakhir!"
@@ -2204,6 +2256,9 @@ msgstr "Aku nggak bisa membuka foldernya: {}"
 msgid "I couldn't open {}: {}"
 msgstr "Aku nggak bisa membuka {}: {}"
 
+msgid "Another copy of Dili Schedule is already running. Close this one first to switch to it."
+msgstr "Versi lain Dili Schedule lagi jalan. Tutup yang ini dulu kalau mau pindah ke sana."
+
 msgid "Now: {} · ends at {}"
 msgstr "Sekarang: {} · selesai pukul {}"
 
@@ -2222,11 +2277,14 @@ msgstr "BATAL"
 msgid "Tap for details · hold to move"
 msgstr "Ketuk untuk detail · tahan untuk memindahkan"
 
+msgid "Now"
+msgstr "Sekarang"
+
 msgid "Weekend"
 msgstr "Akhir pekan"
 
 msgid "No classes on this day. Enjoy it!"
-msgstr "Tidak ada kelas hari ini. Nikmati!"
+msgstr "Nggak ada kelas di hari itu. Nikmati!"
 
 msgid "Nothing here. Your time is yours."
 msgstr "Kosong. Waktumu milikmu."

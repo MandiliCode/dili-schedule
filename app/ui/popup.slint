@@ -489,16 +489,17 @@ export component CoursePopup inherits Rectangle {
                     }
 
                     // Opened from a list: this week's classes of the course, each one tap to cancel.
-                    if !root.from-block && root.week-count > 0: VerticalLayout {
+                    if !root.from-block && !App.look-only && root.week-count > 0: VerticalLayout {
                         spacing: 7px;
-                        Caps { text: Words.caps(@tr("This week · tap a class to cancel it")); font-size: Theme.rtl ? 12px : 10px; horizontal-alignment: Theme.rtl ? right : left; }
-                        HorizontalLayout {
-                            alignment: Theme.rtl ? end : start;
+                        Caps { text: Words.caps(@tr("This week · tap a class to cancel it")); font-size: Theme.rtl ? 12px : 10px; wrap: word-wrap; horizontal-alignment: Theme.rtl ? right : left; }
+                        FlexboxLayout {
+                            spacing: 0px;
+                            flex-direction: Theme.rtl ? row-reverse : row;
                             // Every block is in the loop; other courses' take no room.
                             for b[i] in App.blocks: Rectangle {
                                 property <bool> mine: b.course == root.shown-course && !b.hidden;
                                 width: mine ? chip.width + 5px : 0px;
-                                height: mine ? chip.height : 0px;
+                                height: mine ? chip.height + 5px : 0px;
                                 visible: mine;
                                 chip := WeekChip { x: Theme.rtl ? 5px : 0px; b: b; with-time: root.week-count <= 3; }
                             }

@@ -451,10 +451,10 @@ export component ChecklistSide inherits VerticalLayout {
                         label: @tr("Remind me");
                         VerticalLayout {
                             spacing: 6px;
-                            for row in [0, 1]: HorizontalLayout {
+                            FlexboxLayout {
                                 spacing: 6px;
-                                alignment: Theme.rtl ? end : start;
-                                for k in Theme.rtl ? [row * 2 + 1, row * 2] : [row * 2, row * 2 + 1]: Chip {
+                                flex-direction: Theme.rtl ? row-reverse : row;
+                                for k in [0, 1, 2, 3]: Chip {
                                     // An hour before needs an hour, and all of them need time.
                                     property <bool> fits: (k != 3 || TodoEditor.minutes >= 0 || TodoEditor.when == 0) && !TodoEditor.leads-gone[k];
                                     text: Words.lead(k);
@@ -573,19 +573,81 @@ component AllLink inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { App.open-checklist(false); } }
 }
 
-// The next three things, with a "+" to add one.
+// The next three things, with a "+" that opens an inline quick-add box for Today.
 export component SideChecklist inherits VerticalLayout {
     property <int> v;
+    property <bool> adding;
+    property <string> draft;
+    property <bool> on-timetable: App.timetable-open && !App.show-day;
     init => { v = App.phrase("list-side"); }
-    HorizontalLayout {
+    changed on-timetable => {
+        if !on-timetable {
+            adding = false;
+        }
+    }
+    function toggle-add() {
+        adding = !adding;
+        if adding {
+            quick-box.focus-field();
+        } else {
+            App.focus-window += 1;
+        }
+    }
+    function submit-quick() {
+        if draft != "" {
+            App.quick-add-todo(draft);
+            draft = "";
+        } else {
+            adding = false;
+            App.focus-window += 1;
+        }
+    }
+
+    Rectangle {
         height: 28px;
-        padding-left: 4px;
-        spacing: 2px;
-        if Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: Icons.plus; label: @tr("Add to the checklist"); clicked => { App.open-checklist(true); } } }
-        if Theme.rtl && App.todos-open > 0: VerticalLayout { alignment: center; AllLink { } }
-        Caps { text: Words.caps(@tr("Checklist")); horizontal-stretch: 1; }
-        if !Theme.rtl && App.todos-open > 0: VerticalLayout { alignment: center; AllLink { } }
-        if !Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: Icons.plus; label: @tr("Add to the checklist"); clicked => { App.open-checklist(true); } } }
+        quick-spring := Spring { target: root.adding ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d + 6; precision: 0.002; }
+        HorizontalLayout {
+            padding-left: Theme.rtl ? 0px : 4px;
+            padding-right: Theme.rtl ? 4px : 0px;
+            spacing: 2px;
+            if Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: root.adding ? Icons.close : Icons.plus; label: root.adding ? @tr("Close") : @tr("Add to the checklist"); clicked => { root.toggle-add(); } } }
+            if Theme.rtl && App.todos-open > 0: VerticalLayout { alignment: center; AllLink { } }
+            Caps { text: Words.caps(@tr("Checklist")); horizontal-stretch: 1; }
+            if !Theme.rtl && App.todos-open > 0: VerticalLayout { alignment: center; AllLink { } }
+            if !Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: root.adding ? Icons.close : Icons.plus; label: root.adding ? @tr("Close") : @tr("Add to the checklist"); clicked => { root.toggle-add(); } } }
+        }
+    }
+
+    property <float> add-share: clamp(quick-spring.value, 0, 1);
+    Rectangle {
+        visible: root.adding || root.add-share > 0.005;
+        height: (root.adding || root.add-share > 0.005) ? 42px * root.add-share : 0px;
+        opacity: root.add-share;
+        clip: true;
+        FocusScope {
+            enabled: root.adding && !App.covered && !App.settings-open;
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.adding = false;
+                    App.focus-window += 1;
+                    return accept;
+                }
+                reject
+            }
+            HorizontalLayout {
+                padding-top: 4px;
+                padding-bottom: 4px;
+                padding-left: 2px;
+                padding-right: 2px;
+                quick-box := TextField {
+                    height: 34px;
+                    enabled: root.adding && !App.covered && !App.settings-open;
+                    text <=> root.draft;
+                    placeholder: @tr("Add for today…");
+                    accepted => { root.submit-quick(); }
+                }
+            }
+        }
     }
     for i in App.todos-next: SideTodo { index: i; }
     if App.todos-next.length == 0: HorizontalLayout {

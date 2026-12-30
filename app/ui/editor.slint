@@ -53,6 +53,8 @@ export global Editor {
     in property <bool> some-online;         // the course or one of its class times is
     in-out property <int> color;
     in property <[MeetingDraft]> meetings;
+    // Study days plus any off-week days this course already uses (in reading order).
+    in property <[int]> day-order;
     in-out property <int> reminder-mode;       // 0 = the app's default, 1 = custom, 2 = off
     in-out property <string> reminder-custom;  // "30, 10"
     in property <[LeadView]> reminder-chips;   // 5, 10, 15 + any other chosen time
@@ -460,7 +462,7 @@ component MeetingRow inherits Rectangle {
                 spacing: 4px;
                 if Theme.rtl: RemoveButton { enabled: root.removable && !root.m.leaving; clicked => { root.remove(); } }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }
-                for d in App.week-display: DayToggle {
+                for d in Editor.day-order: DayToggle {
                     text: Days.short(d);
                     on: root.m.days[d];
                     toggled(on) => { Editor.set-day(root.index, d, on); }
@@ -1542,63 +1544,14 @@ export component ConfirmDialogView inherits Dialog {
 // "Deleted CS 201 · Undo" at the bottom of the window. Same shape as the class blocks.
 // A line just inside a rounded box that drains away as `left` goes from 1 to 0: it opens at
 // the top middle and the gap runs clockwise (the other way in Arabic). A faint track stays.
+// Built in Rust so comma-decimal locales draw it properly.
 component DrainingBorder inherits Rectangle {
     in property <float> left;
     in property <color> line-color;
     property <float> w: root.width / 1px;
     property <float> h: root.height / 1px;
     property <float> inset: 3.25;
-    property <float> r: 9;              // the corner's radius along the line
-    property <float> across: w - 2 * inset - 2 * r;   // the straight parts
-    property <float> down: h - 2 * inset - 2 * r;
-    property <float> corner: r * 1.5708;
-    property <float> total: 2 * across + 2 * down + 4 * corner;
-    property <float> drawn: clamp(left, 0, 1) * total;
 
-    // x measured from the starting side: mirrored for Arabic.
-    pure function x-at(x: float) -> float {
-        return Theme.rtl ? w - x : x;
-    }
-    // A straight piece from (x, y), `len` long in direction (dx, dy), of which `use` is drawn.
-    pure function side(x: float, y: float, dx: float, dy: float, len: float, use: float) -> string {
-        if use <= 0 {
-            return "";
-        }
-        let u = min(use, len);
-        return " L " + x-at(x + dx * u) + " " + (y + dy * u);
-    }
-    // A quarter turn around (cx, cy) from `from` (counter-clockwise on screen), of which `use` is drawn.
-    pure function turn(cx: float, cy: float, from: angle, use: float) -> string {
-        if use <= 0 {
-            return "";
-        }
-        let a = from - min(use / corner, 1) * 90deg;
-        return " A " + r + " " + r + " 0 0 " + (Theme.rtl ? "1" : "0") + " " + x-at(cx + r * cos(a)) + " " + (cy + r * sin(a));
-    }
-    pure function trace(d: float) -> string {
-        let l = inset + r;          // the corners' centres
-        let t = inset + r;
-        let rr = w - inset - r;
-        let b = h - inset - r;
-        let s1 = across / 2;
-        let s2 = s1 + corner;
-        let s3 = s2 + down;
-        let s4 = s3 + corner;
-        let s5 = s4 + across;
-        let s6 = s5 + corner;
-        let s7 = s6 + down;
-        let s8 = s7 + corner;
-        return "M " + x-at(w / 2) + " " + inset
-            + side(w / 2, inset, -1, 0, across / 2, d)
-            + turn(l, t, 270deg, d - s1)
-            + side(inset, t, 0, 1, down, d - s2)
-            + turn(l, b, 180deg, d - s3)
-            + side(l, h - inset, 1, 0, across, d - s4)
-            + turn(rr, b, 90deg, d - s5)
-            + side(w - inset, b, 0, -1, down, d - s6)
-            + turn(rr, t, 0deg, d - s7)
-            + side(rr, inset, -1, 0, across / 2, d - s8);
-    }
     Rectangle {
         x: root.inset * 1px - 1.25px;
         y: root.inset * 1px - 1.25px;
@@ -1620,7 +1573,7 @@ component DrainingBorder inherits Rectangle {
         stroke: root.line-color;
         stroke-width: 2.5px;
         stroke-line-cap: round;
-        commands: root.trace(root.drawn);
+        commands: App.toast-border-path(root.w, root.h, root.left, Theme.rtl);
     }
 }
 
@@ -1688,6 +1641,8 @@ export component Toast inherits Rectangle {
     }
     property <string> message: kind == ToastKind.deleted
         ? [@tr("Deleted {}", s), @tr("{} is gone from your schedule", s), @tr("Removed {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.todo-deleted
+        ? [@tr("Deleted {}", s), @tr("{} is off your checklist", s), @tr("Crossed {} off for good", s)][Math.mod(v, 3)]
         : kind == ToastKind.moved
         ? [@tr("Moved {}", s), @tr("{} has a new time", s), @tr("Done! {} moved", s)][Math.mod(v, 3)]
         : kind == ToastKind.added
@@ -1721,6 +1676,8 @@ export component Toast inherits Rectangle {
         : kind == ToastKind.in-person
         ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
         : kind == ToastKind.file-loaded ? @tr("I saw your changes in schedule.toml and loaded them.")
+        : kind == ToastKind.week-hidden
+        ? @tr("{} class isn't in this study week, so it's hidden" | "{} classes aren't in this study week, so they're hidden" % App.toast-n, App.format-number(App.toast-n))
         : kind == ToastKind.reloaded
         ? [@tr("Reloaded. {} course." | "Reloaded. {} courses." % App.course-count, App.format-number(App.course-count)), @tr("Fresh from the file: {} course" | "Fresh from the file: {} courses" % App.course-count, App.format-number(App.course-count))][Math.mod(v, 2)]
         : kind == ToastKind.undone-back
@@ -1731,6 +1688,14 @@ export component Toast inherits Rectangle {
         ? [@tr("{} is back to how it was", s), @tr("Took back the change to {}", s), @tr("{}, just like before", s)][Math.mod(v, 3)]
         : kind == ToastKind.undone
         ? [@tr("Undone."), @tr("Undone. Where were we?"), @tr("One step back.")][Math.mod(v, 3)]
+        : kind == ToastKind.redone-back
+        ? [@tr("Redid: {} is back", s), @tr("Brought {} back again", s), @tr("Restored {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone-gone
+        ? [@tr("Redid: {} removed", s), @tr("Took {} off again", s), @tr("Okay, {} is gone again", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone-changed
+        ? [@tr("Redid the change to {}", s), @tr("Reapplied {}", s), @tr("Back to the newer {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone
+        ? [@tr("Redone."), @tr("One step forward."), @tr("Back where we were.")][Math.mod(v, 3)]
         : kind == ToastKind.restored
         ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
         : kind == ToastKind.clash && App.toast-subject-2 == s

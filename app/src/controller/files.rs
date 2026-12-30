@@ -25,6 +25,8 @@ pub enum Warning {
         what: Option<String>,
         error: String,
     },
+    /// A second copy of the app was launched from a different `.exe` while this one was running.
+    OtherCopy,
     /// Something Windows says.
     Other(String),
 }
@@ -117,6 +119,7 @@ impl Controller {
             Warning::NotOpened { what, error } => {
                 m.invoke_not_opened(what.as_deref().unwrap_or_default().into(), error.into()).into()
             }
+            Warning::OtherCopy => m.invoke_other_copy().into(),
             Warning::Other(text) => text.clone(),
         }
     }

@@ -284,16 +284,13 @@ export component EventEditorView inherits Dialog {
 
         if !root.holiday: Field {
             label: @tr("Remind me (days before: at 8 in the evening)");
-            VerticalLayout {
+            FlexboxLayout {
                 spacing: 6px;
-                for row in [0, 1]: HorizontalLayout {
-                    spacing: 6px;
-                    alignment: Theme.rtl ? end : start;
-                    for k in row == 0 ? (Theme.rtl ? [2, 1, 0] : [0, 1, 2]) : (Theme.rtl ? [4, 3] : [3, 4]): Chip {
-                        text: Words.lead(k);
-                        on: EventEditor.leads[k];
-                        clicked => { EventEditor.toggle-lead(k); }
-                    }
+                flex-direction: Theme.rtl ? row-reverse : row;
+                for k in [0, 1, 2, 3, 4]: Chip {
+                    text: Words.lead(k);
+                    on: EventEditor.leads[k];
+                    clicked => { EventEditor.toggle-lead(k); }
                 }
             }
         }

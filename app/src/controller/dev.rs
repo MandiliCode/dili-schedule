@@ -318,13 +318,14 @@ impl Controller {
 
     /// 0 the next message, 1–3 a class starts, ends, the last one ends, 4 the card about
     /// dates, 5 the language card, 6 the welcome tour, 7 the checklist's last tick, 8 the box
-    /// that asks for a link, 9 the startup semester dates prompt.
+    /// that asks for a link, 9 the startup semester dates prompt, 10 another-copy banner.
     pub(super) fn test_replay(&self, what: i32) {
-        const TOASTS: [ToastKind; 26] = [
+        const TOASTS: [ToastKind; 32] = [
             ToastKind::Added,
             ToastKind::Saved,
             ToastKind::Moved,
             ToastKind::Deleted,
+            ToastKind::TodoDeleted,
             ToastKind::Hidden,
             ToastKind::Shown,
             ToastKind::Cancelled,
@@ -342,11 +343,16 @@ impl Controller {
             ToastKind::Online,
             ToastKind::InPerson,
             ToastKind::FileLoaded,
+            ToastKind::WeekHidden,
             ToastKind::Reloaded,
             ToastKind::UndoneBack,
             ToastKind::UndoneGone,
             ToastKind::UndoneChanged,
             ToastKind::Undone,
+            ToastKind::RedoneBack,
+            ToastKind::RedoneGone,
+            ToastKind::RedoneChanged,
+            ToastKind::Redone,
         ];
         let code = self.state.borrow().schedule().courses.first().map_or("CS 201".to_owned(), |c| c.code.clone());
         // Out of the way, so the message or card can be seen.
@@ -357,10 +363,11 @@ impl Controller {
                 self.next_toast.set((i + 1) % TOASTS.len());
                 self.with_ui(|ui| {
                     ui.global::<App>().set_toast_subject_2("MATH 202".into());
+                    ui.global::<App>().set_toast_n(2);
                     ui.global::<App>().set_settings_open(true);
                 });
-                // What Undo did, and a file that was the same, have nothing to undo.
-                let undo = i < TOASTS.len() - 5;
+                // What Undo/Redo did, and a file that was the same, have nothing to undo.
+                let undo = i < TOASTS.len() - 9;
                 self.show_toast(TOASTS[i], &code, undo);
                 // As after "Add a quiz to this class".
                 self.with_ui(|ui| ui.global::<App>().set_toast_edit(TOASTS[i] == ToastKind::EventAdded));
@@ -377,6 +384,7 @@ impl Controller {
                 let name = self.state.borrow().semesters.current().name.clone();
                 self.with_ui(|ui| ui.global::<NameDialog>().invoke_show_missing_dates(name.into()));
             }
+            10 => self.warn(Some(Warning::OtherCopy)),
             _ => self.with_ui(|ui| {
                 ui.global::<App>().set_welcome_step(0);
                 ui.global::<App>().set_show_welcome(true);

@@ -6,20 +6,20 @@ msgstr ""
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
-msgid "Attended"
-msgstr "‏حاضر"
+msgid "Cancelled"
+msgstr "‏ملغية"
 
 msgid "Absent"
 msgstr "‏غائب"
 
-msgid "Cancelled"
-msgstr "‏ملغية"
-
-msgid "Late"
-msgstr "‏متأخر"
+msgid "Attended"
+msgstr "‏حاضر"
 
 msgid "Excused"
 msgstr "‏بعذر"
+
+msgid "Late"
+msgstr "‏متأخر"
 
 msgid "Mark all attended"
 msgstr "‏كلها حاضر"
@@ -270,6 +270,12 @@ msgstr "‏أضف للمهام"
 msgid "All {}"
 msgstr "‏الكل {}"
 
+msgid "Close"
+msgstr "‏إغلاق"
+
+msgid "Add for today…"
+msgstr "‏أضف لليوم…"
+
 msgid "All done. Show-off."
 msgstr "‏خلصت كل شي. يا الشاطر."
 
@@ -480,6 +486,9 @@ msgstr "‏طلب الرابط"
 msgid "Semester dates prompt"
 msgstr "‏نافذة تواريخ الفصل"
 
+msgid "Another copy banner"
+msgstr "‏شريط نسخة ثانية"
+
 msgid "Break something"
 msgstr "‏خرّب شي"
 
@@ -488,9 +497,6 @@ msgstr "‏انهيار (يكتب crash.log)"
 
 msgid "Lock dev options again"
 msgstr "‏اقفل خيارات المطوّر"
-
-msgid "Close"
-msgstr "‏إغلاق"
 
 msgid "Where does {} meet?"
 msgstr "‏وين تقام {} أونلاين؟"
@@ -930,6 +936,12 @@ msgstr "‏{} انشالت من جدولك"
 msgid "Removed {}"
 msgstr "‏شلنا {} من الجدول"
 
+msgid "{} is off your checklist"
+msgstr "‏{} انشالت من قائمتك"
+
+msgid "Crossed {} off for good"
+msgstr "‏شطبنا {} نهائياً"
+
 msgid "Moved {}"
 msgstr "‏تم نقل {}"
 
@@ -1050,6 +1062,15 @@ msgstr "‏{} حضوري هالأسبوع. البس جزمتك!"
 msgid "I saw your changes in schedule.toml and loaded them."
 msgstr "‏شفت تعديلاتك في ملف schedule.toml وحطيتها في الجدول."
 
+msgid "{} class isn't in this study week, so it's hidden"
+msgid_plural "{} classes aren't in this study week, so they're hidden"
+msgstr[0] "‏ما فيه محاضرات برا أيام الدراسة"
+msgstr[1] "‏محاضرة واحدة برا أيام الدراسة، فاخفيناها"
+msgstr[2] "‏محاضرتين برا أيام الدراسة، فاخفيناهم"
+msgstr[3] "‏{} محاضرات برا أيام الدراسة، فاخفيناهم"
+msgstr[4] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
+msgstr[5] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
+
 msgid "Reloaded. {} course."
 msgid_plural "Reloaded. {} courses."
 msgstr[0] "‏تم التحديث. ما فيه مواد."
@@ -1103,6 +1124,39 @@ msgstr "‏تراجعنا. وين كنا؟"
 
 msgid "One step back."
 msgstr "‏رجعنا خطوة."
+
+msgid "Redid: {} is back"
+msgstr "‏أعدناها: {} رجعت"
+
+msgid "Brought {} back again"
+msgstr "‏رجّعنا {} مرة ثانية"
+
+msgid "Restored {}"
+msgstr "‏استرجعنا {}"
+
+msgid "Redid: {} removed"
+msgstr "‏أعدناها: {} انشالت"
+
+msgid "Okay, {} is gone again"
+msgstr "‏خلاص، {} راحت مرة ثانية"
+
+msgid "Redid the change to {}"
+msgstr "‏أعدنا التعديل على {}"
+
+msgid "Reapplied {}"
+msgstr "‏رجّعنا تعديل {}"
+
+msgid "Back to the newer {}"
+msgstr "‏رجعنا للنسخة الأحدث من {}"
+
+msgid "Redone."
+msgstr "‏أعدناها."
+
+msgid "One step forward."
+msgstr "‏خطوة لقدام."
+
+msgid "Back where we were."
+msgstr "‏رجعنا لمكاننا."
 
 msgid "{} is back on"
 msgstr "‏{} رجعت"
@@ -1650,6 +1704,9 @@ msgstr "‏يشتغل لما تفتحه"
 msgid "Start with Windows"
 msgstr "‏يشتغل مع تشغيل ويندوز"
 
+msgid "Another copy starts with Windows"
+msgstr "‏نسخة ثانية تشتغل مع ويندوز"
+
 msgid "Keep running in the tray when closed"
 msgstr "‏يظل شغال في شريط المهام إذا قفلته"
 
@@ -2073,14 +2130,14 @@ msgstr[5] "‏{} ساعة"
 msgid "+{} over"
 msgstr "‏+{} زيادة"
 
+msgid "0 left"
+msgstr "‏ما بقي شي"
+
 msgid "{} left"
 msgstr "‏باقي {}"
 
 msgid "Over by {}"
 msgstr "‏زايد بـ {}"
-
-msgid "0 left"
-msgstr "‏ما بقي شي"
 
 msgid "Last one!"
 msgstr "‏آخر غياب!"
@@ -2334,6 +2391,9 @@ msgstr "‏ما قدرت أفتح المجلد: {}"
 msgid "I couldn't open {}: {}"
 msgstr "‏ما قدرت أفتح {}: {}"
 
+msgid "Another copy of Dili Schedule is already running. Close this one first to switch to it."
+msgstr "‏فيه نسخة ثانية من Dili Schedule شغّالة الحين. قفّل هذي أول لو تبي تحوّل لها."
+
 msgid "Now: {} · ends at {}"
 msgstr "‏الحين: {} · تخلص الساعة {}"
 
@@ -2351,6 +2411,9 @@ msgstr "‏ملغية"
 
 msgid "Tap for details · hold to move"
 msgstr "‏اضغط للتفاصيل · اضغط مطوّل للنقل"
+
+msgid "Now"
+msgstr "‏الحين"
 
 msgid "Weekend"
 msgstr "‏ويكند"

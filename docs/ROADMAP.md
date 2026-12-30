@@ -170,6 +170,11 @@ Later: `.ics` import and export
 - [x] Ignored questions become *Unconfirmed* (never counted as absent); catch-up list on next open
 - [x] Per-course limit (count or % of classes), lates, excused absences; absences left shown in the course list
 
+### v0.8.1: timetable, drag, checklist & everyday polish ✅
+- [x] Floating "Now" pill (↑ / ↓) when scrolled away, drag auto-scroll / wheel / `Esc` cancel, narrow-block and holiday-chip fixes
+- [x] Sidebar `+` quick-add checklist box, keyboard Redo (`Ctrl+Y` / `Ctrl+Shift+Z`), calendar & checklist fixes
+- [x] Two-copy warning banner and "Another copy starts with Windows" hint, Indonesian SVG path fix, Arabic chip & day ordering fixes
+
 ## M9 — v0.9: Themes
 
 - [ ] Theme files and built-ins: Default (paper & ink), Mica, OLED Black, High Contrast, Retro Pixel (Konami code)
