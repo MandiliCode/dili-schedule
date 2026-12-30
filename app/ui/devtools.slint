@@ -2,7 +2,7 @@
 // copy of the schedule, at any time of the week. Every new feature gets its own test here.
 
 import { Theme } from "theme.slint";
-import { App, Days } from "state.slint";
+import { App, Days, ThemeState } from "state.slint";
 import { Button, Label, Toggle, Chip, Mono, Icon, Icons } from "widgets.slint";
 
 export global Dev {
@@ -12,6 +12,8 @@ export global Dev {
     in property <bool> running;        // the pretended time moves on
     in property <bool> nothing;        // the last jump had nowhere to go
     in-out property <int> taps;        // on the version number
+    in property <bool> sim-hc;         // pretend Windows High Contrast is on
+    in property <bool> sim-accent;     // pretend Windows accent colour is #0067C0
 
     callback unlock();
     callback lock();
@@ -23,6 +25,9 @@ export global Dev {
     callback replay(int);
     callback load-schedule();
     callback load-worst();
+    callback toggle-retro();
+    callback toggle-sim-hc();
+    callback toggle-sim-accent();
     callback crash();
 }
 
@@ -175,6 +180,27 @@ export component DevPanel inherits VerticalLayout {
         }
     }
     Tools { ToolButton { text: @tr("Another copy banner"); clicked => { Dev.replay(10); } } }
+
+    Heading { text: @tr("Themes"); }
+    Tools {
+        for k in Theme.rtl ? [2, 1, 0] : [0, 1, 2]: Button {
+            height: 32px;
+            side-padding: 10px;
+            font-size: 12px;
+            text: k == 0 ? (ThemeState.retro-unlocked ? @tr("Lock Retro Pixel") : @tr("Unlock Retro Pixel"))
+                : k == 1 ? (Dev.sim-hc ? @tr("High Contrast: On") : @tr("Simulate High Contrast"))
+                : (Dev.sim-accent ? @tr("Accent preview: On") : @tr("Preview accent"));
+            clicked => {
+                if k == 0 {
+                    Dev.toggle-retro();
+                } else if k == 1 {
+                    Dev.toggle-sim-hc();
+                } else {
+                    Dev.toggle-sim-accent();
+                }
+            }
+        }
+    }
 
     Heading { text: @tr("Break something"); }
     Tools { ToolButton { text: @tr("Crash (writes crash.log)"); clicked => { Dev.crash(); } } }

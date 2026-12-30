@@ -9,10 +9,137 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
+/// A colour as 8-bit sRGBA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
+
+impl Rgba {
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self(r, g, b, 255)
+    }
+
+    pub const fn from_rgb(c: Rgb) -> Self {
+        Self(c.0, c.1, c.2, 255)
+    }
+
+    pub const fn to_rgb(self) -> Rgb {
+        Rgb(self.0, self.1, self.2)
+    }
+
+    pub fn to_slint(self) -> slint::Color {
+        slint::Color::from_argb_u8(self.3, self.0, self.1, self.2)
+    }
+}
+
 impl Rgb {
     pub fn to_slint(self) -> slint::Color {
         slint::Color::from_rgb_u8(self.0, self.1, self.2)
     }
+
+    pub fn to_hex(self) -> String {
+        format!("#{:02X}{:02X}{:02X}", self.0, self.1, self.2)
+    }
+
+    /// Parses `#RGB`, `#RRGGBB`, or `#RRGGBBAA`.
+    pub fn parse_hex(s: &str) -> Option<Rgba> {
+        let hex = s.trim().strip_prefix('#').unwrap_or(s.trim());
+        match hex.len() {
+            3 => {
+                let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+                Some(Rgba(r, g, b, 255))
+            }
+            6 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                Some(Rgba(r, g, b, 255))
+            }
+            8 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
+                Some(Rgba(r, g, b, a))
+            }
+            _ => None,
+        }
+    }
+
+    /// Linear blend in sRGB (`t = 0.0` is `self`, `t = 1.0` is `other`).
+    pub fn mix(self, other: Rgb, t: f64) -> Rgb {
+        let t = t.clamp(0.0, 1.0);
+        let lerp = |a: u8, b: u8| (f64::from(a) * (1.0 - t) + f64::from(b) * t).round() as u8;
+        Rgb(lerp(self.0, other.0), lerp(self.1, other.1), lerp(self.2, other.2))
+    }
+
+    /// Converts sRGB to `(hue 0..=360, sat 0..=100, light 0..=100)`.
+    pub fn to_hsl(self) -> (u16, u8, u8) {
+        let r = f64::from(self.0) / 255.0;
+        let g = f64::from(self.1) / 255.0;
+        let b = f64::from(self.2) / 255.0;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let l = (max + min) / 2.0;
+        let d = max - min;
+        if d < 1e-6 {
+            return (0, 0, (l * 100.0).round() as u8);
+        }
+        let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+        let h = if (max - r).abs() < 1e-6 {
+            ((g - b) / d + if g < b { 6.0 } else { 0.0 }) * 60.0
+        } else if (max - g).abs() < 1e-6 {
+            ((b - r) / d + 2.0) * 60.0
+        } else {
+            ((r - g) / d + 4.0) * 60.0
+        };
+        (
+            h.round().clamp(0.0, 360.0) as u16 % 360,
+            (s * 100.0).round().clamp(0.0, 100.0) as u8,
+            (l * 100.0).round().clamp(0.0, 100.0) as u8,
+        )
+    }
+
+    /// Converts `(hue 0..=360, sat 0..=100, light 0..=100)` to sRGB.
+    pub fn from_hsl(h: u16, s: u8, l: u8) -> Rgb {
+        let h = f64::from(h % 360);
+        let s = f64::from(s.min(100)) / 100.0;
+        let l = f64::from(l.min(100)) / 100.0;
+        let a = s * l.min(1.0 - l);
+        let f = |n: f64| {
+            let k = (n + h / 30.0) % 12.0;
+            let v = l - a * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0);
+            (v * 255.0).round().clamp(0.0, 255.0) as u8
+        };
+        Rgb(f(0.0), f(8.0), f(4.0))
+    }
+}
+
+/// Picks crisp light or dark ink for text sitting on `bg`.
+pub fn best_on_color(bg: Rgb) -> Rgb {
+    let white = Rgb(0xFF, 0xFF, 0xFF);
+    let ink = Rgb(0x14, 0x14, 0x16);
+    if contrast(white, bg) >= contrast(ink, bg) { white } else { ink }
+}
+
+/// Nudges `fg` lightness away from `bg` until `contrast(result, bg) >= min_ratio` (preserving hue).
+pub fn nudge_contrast(fg: Rgb, bg: Rgb, min_ratio: f64) -> Rgb {
+    if contrast(fg, bg) >= min_ratio {
+        return fg;
+    }
+    let (h, s, l) = fg.to_hsl();
+    let go_light = contrast(Rgb(255, 255, 255), bg) >= contrast(Rgb(0, 0, 0), bg);
+    let mut cur_l = l as i32;
+    let step = if go_light { 2 } else { -2 };
+    while (0..=100).contains(&cur_l) {
+        let candidate = Rgb::from_hsl(h, s, cur_l as u8);
+        if contrast(candidate, bg) >= min_ratio {
+            return candidate;
+        }
+        cur_l += step;
+    }
+    if go_light { Rgb(0xF5, 0xF5, 0xF5) } else { Rgb(0x14, 0x14, 0x16) }
 }
 
 /// All the colours one custom hue needs.

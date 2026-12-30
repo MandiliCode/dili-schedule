@@ -2,7 +2,7 @@
 // Times and numbers arrive already formatted (12/24-hour, Arabic digits),
 // sentences are translated here with @tr(...).
 
-import { Theme, ThemeChoice } from "theme.slint";
+import { Theme, ThemeChoice, ThemeStyleChoice } from "theme.slint";
 
 export struct MeetingView {
     days: [int],      // 0 = Sunday … 6 = Saturday
@@ -265,11 +265,116 @@ export struct SemesterView {
 // The little interaction sounds Slint asks for (Rust plays save, delete, undo and the clash itself).
 export enum SoundEffect { pick-up, put-down, view-day, view-week, day-change, toggle-on, toggle-off, popup }
 
-export enum ToastKind { none, deleted, todo-deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person, file-loaded, reloaded, week-hidden, undone-back, undone-gone, undone-changed, undone, redone-back, redone-gone, redone-changed, redone }
+export enum ToastKind { none, deleted, todo-deleted, moved, added, saved, semester-deleted, sample-loaded, cleared, hidden, shown, cancelled, cancelled-day, restored, clash, event-added, event-saved, event-deleted, past, ticked, online, in-person, file-loaded, reloaded, week-hidden, undone-back, undone-gone, undone-changed, undone, redone-back, redone-gone, redone-changed, redone, retro-unlocked, theme-saved, theme-deleted }
 
 export struct LanguageView {
     code: string,
     name: string,
+}
+
+export struct CustomThemeView {
+    slug: string,
+    name: string,
+    dark: bool,
+    bg: color,
+    surface: color,
+    accent: color,
+    now: color,
+}
+
+// Custom title bar state & window actions (Windows 11 blended strip).
+export global WindowState {
+    in property <bool> custom-chrome: true;
+    in property <bool> maximized;
+    in property <bool> max-hovered;
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
+}
+
+// Theme picker, Windows accent, custom `.toml` themes, and Konami code hook.
+export global ThemeState {
+    in property <[CustomThemeView]> custom-themes;
+    in property <string> active-custom;
+    in property <bool> use-windows-accent;
+    in property <bool> windows-accent-available;
+    in property <bool> retro-unlocked;
+    in property <bool> system-high-contrast;
+    callback set-style(ThemeStyleChoice);
+    callback select-custom(string /* slug */);
+    callback set-windows-accent(bool);
+    callback open-themes-folder();
+    callback konami-key(string);
+}
+
+// Calendar month view state & actions (#110 split from App).
+export global CalendarState {
+    in property <int> month;             // 1–12, with its name and year below
+    in property <string> month-name;
+    in property <string> month-year;
+    in property <int> month-turn;        // counts up on every month change, `month-forward` says which way
+    in property <bool> month-forward;
+    in property <[int]> month-weekdays;  // the columns' weekdays, first column first
+    in property <[CalendarCell]> month-cells;
+    in property <int> month-picked: -1;  // position in `month-cells`, -1 when it's on another page
+    in property <CalendarDay> picked-day;
+
+    callback step-month(int);
+    callback pick-date(int /* position in month-cells */);
+    callback move-date(int /* days */);
+    callback today();
+    callback open-picked-date();         // shows the chosen date in the timetable
+}
+
+// Bottom toast message state & actions (#110 split from App).
+export global ToastState {
+    in property <ToastKind> kind;
+    in property <string> subject;        // e.g. the course code
+    in property <string> subject-2;      // clash: the other course's code
+    in property <int> day;               // cancelled-day: the weekday (0 = Sunday)
+    in property <int> n;                 // week-hidden: how many classes were hidden
+    in property <int> count;             // counts up with every message (restarts its countdown)
+    in property <int> variant;           // picks one of several phrasings
+    in property <bool> can-undo;         // the toast offers Undo
+    in property <bool> edit;             // … and Edit (a quiz added from the right-click menu)
+
+    callback dismiss();
+    callback keep-both();
+    callback edit-added-event();
+    /// Toast draining border path, built in Rust so comma-decimal locales draw properly.
+    pure callback border-path(float, float, float, bool) -> string;
+}
+
+// Reminders & sound settings state & actions (#110 split from App).
+export global ReminderState {
+    in property <bool> enabled;
+    in property <[LeadView]> leads;          // the "how early" chips
+    in property <int> style;                 // 0 = notification, 1 = alarm
+    in property <int> sound;                 // position in the style's sounds
+    in property <string> sound-file;         // the own file's name for this style, "" if none
+    in property <int> volume: 80;            // 0–100
+    in property <bool> sound-playing;        // a preview is playing (the button says Stop)
+    in property <bool> can-play: true;       // there's a sound device
+    in property <bool> sound-effects;        // the interaction sounds and the clash sound
+    in property <int> effects-volume: 70;    // their volume, 0–100
+    in property <int> snooze-minutes;
+    in property <bool> paused;               // paused for today (here or from the tray)
+    in property <bool> blocked;              // Windows blocks notifications
+    in property <string> default-text;       // "10 min" — shown in the course editor
+
+    callback set-enabled(bool);
+    callback toggle-lead(int);
+    callback set-style(int);
+    callback set-sound(int);
+    callback choose-sound-file();
+    callback preview-sound();
+    callback set-volume(int);
+    callback set-sound-effects(bool);
+    callback set-effects-volume(int);
+    callback set-snooze(int);
+    callback toggle-pause();
+    callback send-test();
+    callback open-notification-settings();
 }
 
 export global App {
@@ -332,15 +437,6 @@ export global App {
 
     // ----- The calendar -----
     in-out property <bool> calendar-open;
-    in property <int> month;             // 1–12, with its name and year below
-    in property <string> month-name;
-    in property <string> month-year;
-    in property <int> month-turn;        // counts up on every month change, `month-forward` says which way
-    in property <bool> month-forward;
-    in property <[int]> month-weekdays;  // the columns' weekdays, first column first
-    in property <[CalendarCell]> month-cells;
-    in property <int> month-picked: -1;  // position in `month-cells`, -1 when it's on another page
-    in property <CalendarDay> picked-day;
 
     // ----- The checklist -----
     in-out property <bool> checklist-open;
@@ -492,38 +588,14 @@ export global App {
     in property <int> cheer-count;
     in property <int> demo-block: -1;    // screenshots: show the hold ring and tooltip on this block
 
-    // ----- Reminders and Windows -----
-    in property <bool> reminders-enabled;
-    in property <[LeadView]> reminder-leads; // the "how early" chips
-    in property <int> reminder-style;        // 0 = notification, 1 = alarm
-    in property <int> reminder-sound;        // position in the style's sounds (the last one is "Your own file")
-    in property <string> sound-file;         // the own file's name for this style, "" if none
-    in property <int> volume: 80;            // 0–100
-    in property <bool> sound-playing;        // a preview is playing (the button says Stop)
-    in property <bool> can-play: true;       // there's a sound device
-    in property <bool> sound-effects;        // the interaction sounds and the clash sound
-    in property <int> effects-volume: 70;    // their volume, 0–100
+    // ----- Windows & UI flags -----
     in property <bool> class-moments;        // notes when a class starts or ends
-    in property <int> snooze-minutes;
-    in-out property <bool> covered;         // a window, picker, question or menu is open on top
-    in property <bool> reminders-paused;     // paused for today (here or from the tray)
-    in property <bool> notifications-blocked;
+    in-out property <bool> covered;          // a window, picker, question or menu is open on top
     in property <bool> on-windows;
     in property <bool> close-to-tray;
     in property <bool> start-with-windows;
     in property <bool> other-starts-with-windows;
-    in property <string> default-reminder-text;  // "10 min" — shown in the course editor
-
-    in property <ToastKind> toast;
-    in property <string> toast-subject;  // e.g. the course code
-    in property <string> toast-subject-2;  // clash: the other course's code
-    in property <int> toast-day;         // cancelled-day: the weekday (0 = Sunday)
-    in property <int> toast-n;           // week-hidden: how many classes were hidden
-    in property <int> toast-count;       // counts up with every message (restarts its countdown)
-    in property <int> toast-variant;     // picks one of several phrasings, so messages don't feel robotic
-    in property <bool> can-undo;         // the toast offers Undo
-    in property <bool> toast-edit;       // … and Edit (a quiz added from the right-click menu)
-    in property <bool> undo-available;   // anything to undo at all (nav bar button)
+    in property <bool> undo-available;       // anything to undo at all (nav bar button)
 
     // Opens the popup for course `i` next to the given rectangle; tapping the same course again closes it.
     public function show-course(i: int, block: int, x: length, y: length, w: length, h: length, below: bool) {
@@ -590,8 +662,6 @@ export global App {
     pure callback dashes(float, float, float) -> string;
     /// Hold-to-drag ring arc, built in Rust so comma-decimal locales draw properly.
     pure callback hold-ring-path(float) -> string;
-    /// Toast draining border path, built in Rust so comma-decimal locales draw properly.
-    pure callback toast-border-path(float, float, float, bool) -> string;
 
     // The checklist
     callback open-checklist(bool /* ready to type a new one */);
@@ -611,14 +681,9 @@ export global App {
     callback set-attendance-lates(int /* lates_per_absence */);
     callback set-attendance-ask(bool);
     callback picked-changed();
-    /// Edit, on that quiz's message.
-    callback edit-added-event();
     /// While dragging: would this class overlap another one there?
     /// course, meeting, day it comes from, day now, start, end.
     pure callback overlaps(int, int, int, int, int, int) -> bool;
-    callback dismiss-toast();
-    // "Keep both" on the clash toast: the overlap is on purpose (Undo then goes one step at a time).
-    callback keep-both();
     // A fresh phrasing for message `key`: use it as Math.mod(v, n) with n from 2 to 6. Never
     // the same as last time for that message, and it looks random.
     callback phrase(string) -> int;
@@ -629,34 +694,15 @@ export global App {
     pure callback format-number(int) -> string;  // with Arabic-Indic digits when chosen
     pure callback format-clock(int) -> string;   // "8:00", without AM/PM
 
-    // Reminders and Windows
-    callback set-reminders-enabled(bool);
-    callback toggle-reminder-lead(int);
-    callback set-reminder-style(int);
-    callback set-reminder-sound(int);
-    callback choose-sound-file();
-    callback preview-sound();               // plays the chosen sound, or stops it
-    callback set-volume(int);
-    callback set-sound-effects(bool);
-    callback set-effects-volume(int);
-    // Plays a little interaction sound (when sound effects are on; Rust checks).
+    // Windows & UI callbacks
     callback play-effect(SoundEffect);
     callback set-class-moments(bool);
-    callback set-snooze(int);
-    callback toggle-pause();
-    callback send-test-reminder();
-    callback open-notification-settings();
     callback set-close-to-tray(bool);
     callback set-start-with-windows(bool);
     callback settings-opened();
 
     // Calendar and events
     callback open-calendar();
-    callback step-month(int);
-    callback pick-date(int /* position in month-cells */);
-    callback move-date(int /* days */);
-    callback calendar-today();
-    callback open-picked-date();         // shows the chosen date in the timetable
     callback current-week();             // the timetable goes back to the current week
     callback new-event();                // on the date chosen on the calendar
     callback edit-event(int);

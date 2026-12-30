@@ -12,7 +12,7 @@ impl Controller {
         if on {
             self.speaker.borrow_mut().effect(crate::sound::effect(which), volume);
             // It may just have found the speakers.
-            self.with_ui(|ui| ui.global::<App>().set_can_play(!self.speaker.borrow().unavailable()));
+            self.with_ui(|ui| ui.global::<ReminderState>().set_can_play(!self.speaker.borrow().unavailable()));
         }
     }
 
@@ -23,7 +23,7 @@ impl Controller {
     /// the sound with, or to say what it's about.
     pub(super) fn ring(&self, r: &dili_storage::ReminderSettings) -> Option<String> {
         let blocked = dili_platform::notifications_blocked();
-        self.with_ui(|ui| ui.global::<App>().set_notifications_blocked(blocked));
+        self.with_ui(|ui| ui.global::<ReminderState>().set_blocked(blocked));
         if blocked {
             return None;
         }
@@ -36,7 +36,7 @@ impl Controller {
         let played = self.speaker.borrow_mut().play(&Play { sound, file, volume: r.volume, looping: alarm });
         match played {
             Ok(()) => {
-                self.with_ui(|ui| ui.global::<App>().set_can_play(true));
+                self.with_ui(|ui| ui.global::<ReminderState>().set_can_play(true));
                 self.reminder_sounding.set(true);
                 if alarm {
                     self.alarm_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(600), || {
@@ -48,7 +48,7 @@ impl Controller {
                 None
             }
             Err(_) => {
-                self.with_ui(|ui| ui.global::<App>().set_can_play(!self.speaker.borrow().unavailable()));
+                self.with_ui(|ui| ui.global::<ReminderState>().set_can_play(!self.speaker.borrow().unavailable()));
                 system::sound_uri(alarm)
             }
         }
@@ -142,9 +142,9 @@ impl Controller {
             self.warn(Some(Warning::Other(e)));
         }
         self.with_ui(|ui| {
-            let app = ui.global::<App>();
-            app.set_sound_playing(playing);
-            app.set_can_play(!self.speaker.borrow().unavailable());
+            let rem = ui.global::<ReminderState>();
+            rem.set_sound_playing(playing);
+            rem.set_can_play(!self.speaker.borrow().unavailable());
         });
         if !playing {
             self.preview_started.set(None);
@@ -170,6 +170,6 @@ impl Controller {
         if self.preview_started.take().is_some() {
             self.speaker.borrow_mut().stop();
         }
-        self.with_ui(|ui| ui.global::<App>().set_sound_playing(false));
+        self.with_ui(|ui| ui.global::<ReminderState>().set_sound_playing(false));
     }
 }

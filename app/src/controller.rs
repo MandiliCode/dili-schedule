@@ -11,6 +11,7 @@ mod online;
 mod plans;
 mod reminders;
 mod sounds;
+mod themes;
 
 use reminders::{on_notification_click, snoozed_class, toast_tag};
 
@@ -26,7 +27,7 @@ use dili_core::{
 };
 use dili_i18n::Format;
 use dili_platform::{Action, Toast};
-use dili_storage::{ReminderSound, ReminderStyle, Settings, Store, ThemeMode, TimeFormat};
+use dili_storage::{LoadedTheme, ReminderSound, ReminderStyle, Settings, Store, ThemeMode, TimeFormat};
 use slint::{CloseRequestResponse, ComponentHandle, Model, SharedString, VecModel};
 
 use crate::editor::{Draft, DraftFields, DraftMeeting, Fun, FunSlot, unused_color};
@@ -38,10 +39,10 @@ use crate::sound::{Effect, Play, Speaker};
 use crate::todos::{Built, TodoDraft, When};
 use crate::undo::{Thing, UndoStack, Undone};
 use crate::{
-    App, AppTray, AppWindow, BlockView, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor, EditorProblem,
-    EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, NameProblem, PlanDate,
-    PlanEditor, PlanProblem, SemesterView, SoundEffect, StatusKind, StatusView, Theme, ThemeChoice, TimePicker,
-    ToastKind, TodoEditor, TodoProblem, TodoView, Words, system, view,
+    App, AppTray, AppWindow, BlockView, CalendarState, Confirm, ConfirmKind, DateCell, DatePicker, Dev, Editor,
+    EditorProblem, EventEditor, EventProblem, LanguageView, LeadView, LinkDialog, Messages, NameDialog, NameProblem,
+    PlanDate, PlanEditor, PlanProblem, ReminderState, SemesterView, SoundEffect, StatusKind, StatusView, Theme,
+    ThemeChoice, TimePicker, ToastKind, ToastState, TodoEditor, TodoProblem, TodoView, Words, system, view,
 };
 pub use files::Warning;
 
@@ -291,6 +292,16 @@ pub struct Controller {
     backed_up: Cell<Option<jiff::civil::Date>>,
     /// Dev options: which message "Next message" shows next.
     next_toast: Cell<usize>,
+    /// Konami code progress for permanently unlocking Retro Pixel.
+    konami: RefCell<crate::themes::KonamiTracker>,
+    /// Cached custom `.toml` themes from `<data-dir>/themes/` and their last change stamp.
+    custom_themes: RefCell<Vec<LoadedTheme>>,
+    themes_stamp: Cell<u64>,
+    /// Active draft while the right-side Theme Editor drawer is open.
+    theme_draft: RefCell<Option<themes::ThemeEditorDraft>>,
+    /// Dev options theme simulation flags.
+    dev_sim_hc: Cell<bool>,
+    dev_sim_accent: Cell<bool>,
 }
 
 impl Controller {
@@ -359,12 +370,20 @@ impl Controller {
             file_refused: Cell::new(None),
             backed_up: Cell::new(None),
             next_toast: Cell::new(0),
+            konami: RefCell::default(),
+            custom_themes: RefCell::default(),
+            themes_stamp: Cell::new(0),
+            theme_draft: RefCell::default(),
+            dev_sim_hc: Cell::new(false),
+            dev_sim_accent: Cell::new(false),
         });
         c.back_up(today);
         // Already mentioned at start: trying again waits for another version, or for Reload.
         c.file_refused.set(c.state.borrow().store.outside_change());
         CURRENT.with(|current| *current.borrow_mut() = Rc::downgrade(&c));
+        c.load_custom_themes();
         c.connect(ui);
+        c.wire_themes(ui);
 
         let app = ui.global::<App>();
         app.set_version(env!("CARGO_PKG_VERSION").into());
@@ -392,6 +411,9 @@ impl Controller {
     /// Wires every UI action to a method.
     fn connect(self: &Rc<Self>, ui: &AppWindow) {
         let app = ui.global::<App>();
+        let cal = ui.global::<CalendarState>();
+        let toast = ui.global::<ToastState>();
+        let rem = ui.global::<ReminderState>();
         let editor = ui.global::<Editor>();
         let names = ui.global::<NameDialog>();
         let picker = ui.global::<TimePicker>();
@@ -437,7 +459,7 @@ impl Controller {
                     c.welcome_dates.set((ws, days_after(ws, 16 * 7)));
                     c.show_welcome_dates();
                 } else if changed && hidden > 0 {
-                    c.with_ui(|ui| ui.global::<App>().set_toast_n(hidden as i32));
+                    c.with_ui(|ui| ui.global::<ToastState>().set_n(hidden as i32));
                     c.show_toast(ToastKind::WeekHidden, "", true);
                 }
             }
@@ -445,7 +467,7 @@ impl Controller {
         on!(app.on_set_fit_to_window, |c, on| c.update_settings(|s| s.fit_to_window = on));
         on!(app.on_set_hidden_faded, |c, on| c.update_settings(|s| s.hidden_faded = on));
         on!(app.on_set_sidebar_width, |c, width| {
-            let width = width.round().clamp(260.0, 420.0) as u16;
+            let width = width.round().clamp(290.0, 420.0) as u16;
             if c.state.borrow().settings.sidebar_width != width {
                 c.update_settings(|s| s.sidebar_width = width);
             }
@@ -476,10 +498,10 @@ impl Controller {
             });
             app.on_dashes(|w, h, radius| view::dashed_outline(w, h, radius).into());
             app.on_hold_ring_path(|progress| view::hold_ring_path(progress).into());
-            app.on_toast_border_path(|w, h, left, rtl| view::toast_border_path(w, h, left, rtl).into());
+            toast.on_border_path(|w, h, left, rtl| view::toast_border_path(w, h, left, rtl).into());
         }
-        on!(app.on_dismiss_toast, |c| c.hide_toast());
-        on!(app.on_keep_both, |c| {
+        on!(toast.on_dismiss, |c| c.hide_toast());
+        on!(toast.on_keep_both, |c| {
             c.undo.borrow_mut().keep_clash();
             c.hide_toast();
         });
@@ -490,8 +512,8 @@ impl Controller {
         });
 
         // Reminders and Windows
-        on!(app.on_set_reminders_enabled, |c, on| c.update_settings(|s| s.reminders.enabled = on));
-        on!(app.on_toggle_reminder_lead, |c, minutes| c.update_settings(|s| {
+        on!(rem.on_set_enabled, |c, on| c.update_settings(|s| s.reminders.enabled = on));
+        on!(rem.on_toggle_lead, |c, minutes| c.update_settings(|s| {
             let minutes = minutes.clamp(1, 1440) as u16;
             let before = &mut s.reminders.before;
             if let Some(i) = before.iter().position(|m| *m == minutes) {
@@ -503,27 +525,27 @@ impl Controller {
                 before.sort_unstable_by(|a, b| b.cmp(a));
             }
         }));
-        on!(app.on_set_reminder_style, |c, i| {
+        on!(rem.on_set_style, |c, i| {
             c.stop_preview();
             c.update_settings(|s| {
                 s.reminders.style = if i == 1 { ReminderStyle::Alarm } else { ReminderStyle::Notification };
             });
         });
-        on!(app.on_set_reminder_sound, |c, i| c.pick_sound(i.max(0) as usize));
-        on!(app.on_choose_sound_file, |c| c.choose_sound_file());
-        on!(app.on_preview_sound, |c| {
+        on!(rem.on_set_sound, |c, i| c.pick_sound(i.max(0) as usize));
+        on!(rem.on_choose_sound_file, |c| c.choose_sound_file());
+        on!(rem.on_preview_sound, |c| {
             if c.preview_started.get().is_some() {
                 c.stop_preview();
             } else {
                 c.start_preview();
             }
         });
-        on!(app.on_set_volume, |c, v| {
+        on!(rem.on_set_volume, |c, v| {
             c.update_settings(|s| s.reminders.volume = v.clamp(0, 100) as u8);
             c.start_preview();
         });
-        on!(app.on_set_sound_effects, |c, on| c.update_settings(|s| s.sound_effects = on));
-        on!(app.on_set_effects_volume, |c, v| {
+        on!(rem.on_set_sound_effects, |c, on| c.update_settings(|s| s.sound_effects = on));
+        on!(rem.on_set_effects_volume, |c, v| {
             c.update_settings(|s| s.effects_volume = v.clamp(0, 100) as u8);
             c.play_effect(Effect::Save);
         });
@@ -547,10 +569,10 @@ impl Controller {
             });
         });
         on!(app.on_set_class_moments, |c, on| c.update_settings(|s| s.class_moments = on));
-        on!(app.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
-        on!(app.on_toggle_pause, |c| c.toggle_pause());
-        on!(app.on_send_test_reminder, |c| c.send_test_reminder());
-        on!(app.on_open_notification_settings, |c| {
+        on!(rem.on_set_snooze, |c, minutes| c.update_settings(|s| s.reminders.snooze = minutes.clamp(1, 60) as u16));
+        on!(rem.on_toggle_pause, |c| c.toggle_pause());
+        on!(rem.on_send_test, |c| c.send_test_reminder());
+        on!(rem.on_open_notification_settings, |c| {
             c.not_opened(Some("ms-settings:notifications".into()), opener::open("ms-settings:notifications"));
         });
         on!(app.on_set_close_to_tray, |c, on| c.update_settings(|s| s.close_to_tray = on));
@@ -734,6 +756,27 @@ impl Controller {
         on!(dev.on_load_worst, |c| {
             c.load_worst_schedule();
         });
+        on!(dev.on_toggle_retro, |c| {
+            let unlocked = !c.state.borrow().settings.retro_unlocked;
+            c.update_settings(|s| {
+                s.retro_unlocked = unlocked;
+                if !unlocked && s.theme_style == dili_storage::ThemeStyle::Retro {
+                    s.theme_style = dili_storage::ThemeStyle::Default;
+                }
+            });
+        });
+        on!(dev.on_toggle_sim_hc, |c| {
+            let next = !c.dev_sim_hc.get();
+            c.dev_sim_hc.set(next);
+            c.with_ui(|ui| ui.global::<Dev>().set_sim_hc(next));
+            c.apply_active_theme();
+        });
+        on!(dev.on_toggle_sim_accent, |c| {
+            let next = !c.dev_sim_accent.get();
+            c.dev_sim_accent.set(next);
+            c.with_ui(|ui| ui.global::<Dev>().set_sim_accent(next));
+            c.apply_active_theme();
+        });
         on!(dev.on_crash, |_c| panic!("a test crash from the dev options"));
 
         // The calendar
@@ -750,15 +793,15 @@ impl Controller {
             });
             c.refresh_calendar();
         });
-        on!(app.on_step_month, |c, delta| c.show_month(step_month(c.month.get(), delta)));
-        on!(app.on_pick_date, |c, cell| {
+        on!(cal.on_step_month, |c, delta| c.show_month(step_month(c.month.get(), delta)));
+        on!(cal.on_pick_date, |c, cell| {
             if let Some(date) = c.month_page().get(cell as usize).copied() {
                 c.pick_date(date);
             }
         });
-        on!(app.on_move_date, |c, days| c.pick_date(days_after(c.picked_date.get(), days.into())));
-        on!(app.on_calendar_today, |c| c.pick_date(c.state.borrow().clock.now().date));
-        on!(app.on_open_picked_date, |c| c.open_date(c.picked_date.get()));
+        on!(cal.on_move_date, |c, days| c.pick_date(days_after(c.picked_date.get(), days.into())));
+        on!(cal.on_today, |c| c.pick_date(c.state.borrow().clock.now().date));
+        on!(cal.on_open_picked_date, |c| c.open_date(c.picked_date.get()));
         on!(app.on_current_week, |c| c.show_week(0));
         on!(app.on_finish_dates_tip, |c, add| {
             c.update_settings(|s| s.dates_tip_done = true);
@@ -776,7 +819,7 @@ impl Controller {
         on!(app.on_edit_event, |c, i| c.edit_event(i as usize));
         on!(app.on_delete_event, |c, i| c.delete_event(i as usize));
         on!(app.on_quick_quiz, |c, course, day, start| c.quick_quiz(course as usize, day, start));
-        on!(app.on_edit_added_event, |c| {
+        on!(toast.on_edit_added_event, |c| {
             c.hide_toast();
             let index = {
                 let added = c.added_event.borrow();
@@ -1175,7 +1218,7 @@ impl Controller {
             self.undo.borrow_mut().tag_clash(run, new.is_some());
         }
         if let Some(other) = new {
-            self.with_ui(|ui| ui.global::<App>().set_toast_subject_2(other.as_str().into()));
+            self.with_ui(|ui| ui.global::<ToastState>().set_subject_2(other.as_str().into()));
             self.show_toast(ToastKind::Clash, code, true);
             // Once per move or save: a little "bonk".
             let (on, volume) = {
@@ -1261,7 +1304,7 @@ impl Controller {
                 (true, false) => ToastKind::Cancelled,
                 _ => ToastKind::Restored,
             };
-            self.with_ui(|ui| ui.global::<App>().set_toast_day(day.index() as i32));
+            self.with_ui(|ui| ui.global::<ToastState>().set_day(day.index() as i32));
             self.show_toast(kind, &code, true);
         }
     }
@@ -1800,19 +1843,19 @@ impl Controller {
     fn show_toast(&self, kind: ToastKind, subject: &str, can_undo: bool) {
         let variant = self.phrases.borrow_mut().next(&format!("toast-{kind:?}"));
         self.with_ui(|ui| {
-            let app = ui.global::<App>();
-            app.set_toast_variant(variant);
-            app.set_toast_subject(subject.into());
-            app.set_can_undo(can_undo);
-            app.set_toast_edit(false);
-            app.set_toast_count(self.toast_count.get().wrapping_add(1));
-            app.set_toast(kind);
+            let t = ui.global::<ToastState>();
+            t.set_variant(variant);
+            t.set_subject(subject.into());
+            t.set_can_undo(can_undo);
+            t.set_edit(false);
+            t.set_count(self.toast_count.get().wrapping_add(1));
+            t.set_kind(kind);
         });
         self.toast_count.set(self.toast_count.get().wrapping_add(1));
     }
 
     fn hide_toast(&self) {
-        self.with_ui(|ui| ui.global::<App>().set_toast(ToastKind::None));
+        self.with_ui(|ui| ui.global::<ToastState>().set_kind(ToastKind::None));
     }
 
     // ----- Pushing state to the UI -----
@@ -1848,17 +1891,10 @@ impl Controller {
             if let Err(e) = slint::select_bundled_translation(lang) {
                 eprintln!("translation for {lang} not available: {e}");
             }
-            let theme = ui.global::<Theme>();
-            theme.set_rtl(fmt.language.right_to_left);
-            theme.set_font_family(system::font_family(lang).into());
-            theme.set_choice(match settings.theme {
-                ThemeMode::System => ThemeChoice::System,
-                ThemeMode::Light => ThemeChoice::Light,
-                ThemeMode::Dark => ThemeChoice::Dark,
-            });
-            system::set_title_bar_theme(ui.window(), settings.theme);
+            ui.global::<Theme>().set_rtl(fmt.language.right_to_left);
 
             let app = ui.global::<App>();
+            let rem = ui.global::<ReminderState>();
             app.set_language(lang.into());
             app.set_time_format(match settings.time_format {
                 TimeFormat::Auto => 0,
@@ -1867,11 +1903,11 @@ impl Controller {
             });
             app.set_arabic_digits(settings.arabic_digits);
             let r = &settings.reminders;
-            app.set_reminders_enabled(r.enabled);
+            rem.set_enabled(r.enabled);
             let mut leads: Vec<u16> = LEAD_PRESETS.iter().chain(&r.before).copied().collect();
             leads.sort_unstable();
             leads.dedup();
-            app.set_reminder_leads(view::model(
+            rem.set_leads(view::model(
                 leads
                     .into_iter()
                     .map(|m| LeadView {
@@ -1881,24 +1917,24 @@ impl Controller {
                     })
                     .collect(),
             ));
-            app.set_default_reminder_text(
+            rem.set_default_text(
                 r.before.iter().map(|m| fmt.number((*m).into())).collect::<Vec<_>>().join(", ").into(),
             );
             let alarm = r.style == ReminderStyle::Alarm;
-            app.set_reminder_style(alarm.into());
+            rem.set_style(alarm.into());
             let set: &[ReminderSound] = if alarm { &ReminderSound::ALARM } else { &ReminderSound::NOTIFICATION };
             let (sound, file) = r.sound();
-            app.set_reminder_sound(set.iter().position(|s| *s == sound).unwrap_or(0) as i32);
-            app.set_sound_file(
+            rem.set_sound(set.iter().position(|s| *s == sound).unwrap_or(0) as i32);
+            rem.set_sound_file(
                 file.and_then(|f| std::path::Path::new(f).file_name())
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default()
                     .into(),
             );
-            app.set_volume(r.volume.into());
-            app.set_can_play(!self.speaker.borrow().unavailable());
-            app.set_sound_effects(settings.sound_effects);
-            app.set_effects_volume(settings.effects_volume.into());
+            rem.set_volume(r.volume.into());
+            rem.set_can_play(!self.speaker.borrow().unavailable());
+            rem.set_sound_effects(settings.sound_effects);
+            rem.set_effects_volume(settings.effects_volume.into());
             app.set_class_moments(settings.class_moments);
             let (att_mode, att_pct, att_cnt) = match settings.attendance.default_limit {
                 dili_core::AttendanceLimit::Percent { value } => (0, i32::from(value), 4),
@@ -1915,16 +1951,16 @@ impl Controller {
             ));
             ui.global::<Dev>().set_unlocked(settings.dev_unlocked);
             ui.global::<Dev>().set_testing(self.state.borrow().real.is_some());
-            app.set_snooze_minutes(r.snooze.into());
+            rem.set_snooze_minutes(r.snooze.into());
             app.set_on_windows(cfg!(windows));
             app.set_close_to_tray(settings.close_to_tray);
             app.set_fit_to_window(settings.fit_to_window);
             app.set_hidden_faded(settings.hidden_faded);
-            app.set_sidebar_width(f32::from(settings.sidebar_width.clamp(260, 420)));
+            app.set_sidebar_width(f32::from(settings.sidebar_width.clamp(290, 420)));
             app.set_start_with_windows(dili_platform::starts_with_windows());
             app.set_other_starts_with_windows(dili_platform::other_starts_with_windows());
-            app.set_notifications_blocked(dili_platform::notifications_blocked());
-            app.set_reminders_paused(self.paused_today(&settings, self.state.borrow().clock.now().date));
+            rem.set_blocked(dili_platform::notifications_blocked());
+            rem.set_paused(self.paused_today(&settings, self.state.borrow().clock.now().date));
 
             let example = |h24| SharedString::from(Format { h24, ..fmt }.time(13 * 60 + 30));
             app.set_h24(fmt.h24);
@@ -1933,6 +1969,7 @@ impl Controller {
             app.set_example_12h(example(false));
             app.set_example_24h(example(true));
         });
+        self.apply_active_theme();
     }
 
     pub fn refresh_all(&self) {
@@ -2005,7 +2042,7 @@ impl Controller {
             app.set_data_dir(st.store.dir().display().to_string().into());
             app.set_portable(st.store.is_portable());
             if !undo_available {
-                app.set_can_undo(false);
+                ui.global::<ToastState>().set_can_undo(false);
             }
             app.set_undo_available(undo_available);
             // Missing dates are now asked in a window at start instead of the old banner.
@@ -2241,7 +2278,9 @@ impl Controller {
         let class_moment = running.and_then(|_| self.class_moment(live_schedule, &now));
         let moments_on = st.settings.class_moments && motion;
         drop(st);
-        self.with_ui(|ui| ui.global::<App>().set_reminders_paused(paused));
+        self.with_ui(|ui| ui.global::<ReminderState>().set_paused(paused));
+        // Keep system High Contrast / Windows accent changes synced automatically.
+        self.apply_active_theme();
         if self.ui.upgrade().is_some_and(|ui| ui.global::<App>().get_settings_open()) {
             self.refresh_start_with_windows();
         }
@@ -2372,9 +2411,9 @@ impl Controller {
         if before != month {
             self.month_turns.set(self.month_turns.get().wrapping_add(1));
             self.with_ui(|ui| {
-                let app = ui.global::<App>();
-                app.set_month_forward(month > before);
-                app.set_month_turn(self.month_turns.get());
+                let cal = ui.global::<CalendarState>();
+                cal.set_month_forward(month > before);
+                cal.set_month_turn(self.month_turns.get());
             });
             self.play_effect(Effect::DayChange);
         }
@@ -2401,18 +2440,18 @@ impl Controller {
             *self.month_key.borrow_mut() = key;
         }
         self.with_ui(|ui| {
-            let app = ui.global::<App>();
-            app.set_month(month.month().into());
-            app.set_month_name(fmt.month(month.month() as u8).into());
-            app.set_month_year(fmt.number(month.year().into()).into());
+            let cal = ui.global::<CalendarState>();
+            cal.set_month(month.month().into());
+            cal.set_month_name(fmt.month(month.month() as u8).into());
+            cal.set_month_year(fmt.number(month.year().into()).into());
             if rebuild {
-                app.set_month_weekdays(view::model(
+                cal.set_month_weekdays(view::model(
                     page.iter().take(7).map(|d| dili_core::weekday_of(*d).index() as i32).collect(),
                 ));
-                app.set_month_cells(view::model(view::month_cells(st.agenda(), &page, month.month(), today, &fmt)));
+                cal.set_month_cells(view::model(view::month_cells(st.agenda(), &page, month.month(), today, &fmt)));
             }
-            app.set_month_picked(page.iter().position(|d| *d == picked).map_or(-1, |i| i as i32));
-            app.set_picked_day(view::calendar_day(st.agenda(), picked, today, &fmt));
+            cal.set_month_picked(page.iter().position(|d| *d == picked).map_or(-1, |i| i as i32));
+            cal.set_picked_day(view::calendar_day(st.agenda(), picked, today, &fmt));
         });
     }
 
@@ -2594,7 +2633,7 @@ impl Controller {
             ToastKind::EventAdded,
             &subject,
         );
-        self.with_ui(|ui| ui.global::<App>().set_toast_edit(true));
+        self.with_ui(|ui| ui.global::<ToastState>().set_edit(true));
         self.play_effect(Effect::Save);
     }
 
@@ -2844,10 +2883,11 @@ impl Controller {
         CloseRequestResponse::HideWindow
     }
 
-    /// Re-applies things that need the real window to exist (Windows title bar color).
+    /// Installs the custom Windows 11 title bar and applies DWM chrome once the native window exists.
     pub fn after_show(&self) {
-        let mode = self.state.borrow().settings.theme;
-        self.with_ui(|ui| system::set_title_bar_theme(ui.window(), mode));
+        self.with_ui(|ui| system::install_custom_titlebar(ui.window()));
+        self.apply_active_theme();
+        self.sync_window_state();
     }
 
     /// For screenshots and demos: delete a course straight away.

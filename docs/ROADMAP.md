@@ -177,8 +177,15 @@ Later: `.ics` import and export
 
 ## M9 — v0.9: Themes
 
-- [ ] Theme files and built-ins: Default (paper & ink), Mica, OLED Black, High Contrast, Retro Pixel (Konami code)
-- [ ] Windows accent color, the app's own title bar instead of Windows', in-app theme editor
+### v0.9.0: Themes, custom title bar & contrast/layout polish ✅
+- [x] Theme files and built-ins: Default (Paper & Ink), Mica (Windows 11 DWM backdrop), OLED Black, High Contrast (auto-follows Windows High Contrast), Retro Pixel (Konami code + Pixelify Sans)
+- [x] Windows accent colour (opt-in), live right-side Theme Editor drawer (`<data-dir>/themes/*.toml` with live preview and contrast helper)
+- [x] Clean blended Windows 11 custom title bar (Snap Layouts, native drag/resize) and Floating Sidebar Card layout
+- [x] Layout, contrast (≥ 4.5:1 light mode) and worst-case wrapping fixes, plus UI global/component refactor
+
+### v0.9.1: Motion & interaction polish
+- [ ] Smooth transitions and hover-lift pixel rounding at 125 % DPI
+- [ ] Truncated-name hover tooltips and instant typing in the time picker
 
 ## M10 — v1.0: Extras and release
 

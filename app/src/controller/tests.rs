@@ -18,6 +18,7 @@ use dili_storage::{Settings, Store};
 use jiff::civil::{Date, DateTime};
 
 use super::*;
+use crate::{ThemeEditor, ThemeState};
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -256,13 +257,13 @@ fn pause_stops_reminders_and_holds_next_morning() {
         sem.semesters[0].schedule.events[0].reminders = Some(vec![EventLead::Days(1), EventLead::Minutes(60)]);
         // Start at 07:45 (before the 10-min class lead at 07:50 and before Tue 20:00 quiz lead).
         let h = Harness::new_with_reminders("pause", tue.at(7, 45, 0, 0), sem, true);
-        let app = h.ui.global::<App>();
+        let rem = h.ui.global::<ReminderState>();
 
-        assert!(!app.get_reminders_paused());
+        assert!(!rem.get_paused());
         assert!(h.saved_settings().event_reminders_sent.is_empty());
 
-        app.invoke_toggle_pause();
-        assert!(app.get_reminders_paused());
+        rem.invoke_toggle_pause();
+        assert!(rem.get_paused());
         assert_eq!(h.saved_settings().reminders.paused_on.as_deref(), Some("2026-12-22"));
 
         // While paused, ticking right before class (07:55) and after the evening quiz reminder (20:05) sends nothing.
@@ -276,15 +277,15 @@ fn pause_stops_reminders_and_holds_next_morning() {
         // evening reminder waits until morning instead of waking the student at 06:30.
         h.set_now(wed.at(6, 30, 0, 0));
         h.controller.tick();
-        assert!(!app.get_reminders_paused());
+        assert!(!rem.get_paused());
         assert!(h.saved_settings().event_reminders_sent.is_empty());
 
         // Toggling pause on and off on the same day persists both transitions cleanly.
-        app.invoke_toggle_pause();
-        assert!(app.get_reminders_paused());
+        rem.invoke_toggle_pause();
+        assert!(rem.get_paused());
         assert_eq!(h.saved_settings().reminders.paused_on.as_deref(), Some("2026-12-23"));
-        app.invoke_toggle_pause();
-        assert!(!app.get_reminders_paused());
+        rem.invoke_toggle_pause();
+        assert!(!rem.get_paused());
         assert_eq!(h.saved_settings().reminders.paused_on, None);
     });
 }
@@ -653,14 +654,14 @@ fn redo_restores_undone_change_and_sidebar_quick_add_checklist() {
         assert!(!h.saved_semesters().todos.iter().any(|t| t.text == "Bring lab coat"));
         app.invoke_redo();
         assert!(h.saved_semesters().todos.iter().any(|t| t.text == "Bring lab coat"));
-        assert_eq!(app.get_toast(), ToastKind::RedoneBack);
+        assert_eq!(h.ui.global::<ToastState>().get_kind(), ToastKind::RedoneBack);
 
         // Deleting a checklist item uses its own checklist toast (#76).
         let idx = (0..app.get_todos().row_count())
             .find(|&i| app.get_todos().row_data(i).is_some_and(|t| t.text == "Bring lab coat"))
             .expect("todo row");
         app.invoke_delete_todo(idx as i32);
-        assert_eq!(app.get_toast(), ToastKind::TodoDeleted);
+        assert_eq!(h.ui.global::<ToastState>().get_kind(), ToastKind::TodoDeleted);
     });
 }
 
@@ -691,9 +692,10 @@ fn changing_study_week_warns_and_editor_shows_off_week_days() {
 
         // Switch from Sun–Thu (0) to Mon–Fri (1): Sunday's class is hidden and warned with Undo (#31).
         app.invoke_set_week_preset(1);
-        assert_eq!(app.get_toast(), ToastKind::WeekHidden);
-        assert_eq!(app.get_toast_n(), 1);
-        assert!(app.get_can_undo());
+        let toast = h.ui.global::<ToastState>();
+        assert_eq!(toast.get_kind(), ToastKind::WeekHidden);
+        assert_eq!(toast.get_n(), 1);
+        assert!(toast.get_can_undo());
 
         // Opening the course editor still includes Sunday so the student can see or remove it.
         app.invoke_edit_course(0);
@@ -710,7 +712,7 @@ fn settings_click_does_not_rebuild_timetable_blocks_and_other_copy_banner() {
         let app = h.ui.global::<App>();
 
         let blocks_before = app.get_blocks();
-        app.invoke_set_sound_effects(true);
+        h.ui.global::<ReminderState>().invoke_set_sound_effects(true);
         app.invoke_toggle_settings_group(0);
         // Same VecModel identity: blocks were not torn down and rebuilt (#65).
         assert!(app.get_blocks() == blocks_before);
@@ -759,16 +761,118 @@ fn class_cannot_be_moved_outside_semester_dates_while_plans_can() {
         // Moving the class from Tue (offset 0) to Wed 30 (offset 1, after semester end) is blocked.
         app.invoke_move_class(0, 0, 0, 1, 9 * 60, 10 * 60);
         assert_eq!(h.saved_semesters().semesters[0].schedule.courses[0].meetings[0].days, vec![Weekday::Tue]);
-        assert_eq!(app.get_toast(), ToastKind::None);
+        assert_eq!(h.ui.global::<ToastState>().get_kind(), ToastKind::None);
 
         // Moving the class to Mon 28 (offset -1, inside semester) works.
         app.invoke_move_class(0, 0, 0, -1, 9 * 60, 10 * 60);
         assert_eq!(h.saved_semesters().semesters[0].schedule.courses[0].meetings[0].days, vec![Weekday::Mon]);
-        assert_eq!(app.get_toast(), ToastKind::Moved);
+        assert_eq!(h.ui.global::<ToastState>().get_kind(), ToastKind::Moved);
 
         // Plans belong to the student, so moving a plan to Wed 30 (offset 1) still works.
         let plan_idx = app.get_course_count();
         app.invoke_move_class(plan_idx, 0, 0, 1, 14 * 60, 15 * 60);
         assert_eq!(h.saved_semesters().plans[0].dates, vec![jiff::civil::date(2026, 12, 30)]);
+    });
+}
+
+#[test]
+fn themes_konami_unlock_retro_arabic_font_and_oled_dark_lock() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("themes-konami", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let app = h.ui.global::<App>();
+        let theme = h.ui.global::<Theme>();
+        let ts = h.ui.global::<ThemeState>();
+        let toast = h.ui.global::<ToastState>();
+
+        assert!(!ts.get_retro_unlocked());
+        assert_eq!(theme.get_font_family(), "Schibsted Grotesk");
+
+        // OLED Black stays dark even if Mode is Light.
+        app.invoke_set_theme(ThemeChoice::Light);
+        ts.invoke_set_style(crate::ThemeStyleChoice::Oled);
+        assert!(theme.get_dark());
+        assert!(theme.get_oled());
+        assert_eq!(h.saved_settings().theme_style, dili_storage::ThemeStyle::Oled);
+
+        // Konami code unlocks Retro Pixel permanently and switches to it with Pixelify Sans.
+        for key in ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"] {
+            ts.invoke_konami_key(key.into());
+        }
+        assert!(ts.get_retro_unlocked());
+        assert!(h.saved_settings().retro_unlocked);
+        assert!(theme.get_retro());
+        assert_eq!(theme.get_radius(), 0.0);
+        assert_eq!(theme.get_font_family(), "Pixelify Sans");
+        assert_eq!(toast.get_kind(), ToastKind::RetroUnlocked);
+
+        // Switching to Arabic keeps IBM Plex Sans Arabic even in Retro Pixel so letters stay joined.
+        app.invoke_set_language("ar".into());
+        assert!(theme.get_rtl());
+        assert_eq!(theme.get_font_family(), "IBM Plex Sans Arabic");
+
+        // Minimum sidebar width is clamped at 290 px (#95).
+        app.invoke_set_sidebar_width(240.0);
+        assert_eq!(h.saved_settings().sidebar_width, 290);
+        assert_eq!(app.get_sidebar_width(), 290.0);
+    });
+}
+
+#[test]
+fn theme_editor_live_preview_fix_contrast_save_and_delete() {
+    on_slint_thread(|| {
+        let tue = jiff::civil::date(2026, 12, 22);
+        let h = Harness::new("theme-editor", tue.at(10, 0, 0, 0), base_semesters(tue));
+        let theme = h.ui.global::<Theme>();
+        let ts = h.ui.global::<ThemeState>();
+        let te = h.ui.global::<ThemeEditor>();
+        let toast = h.ui.global::<ToastState>();
+
+        // Open new theme drawer and pick very low-contrast text on light cards.
+        te.invoke_open_new();
+        assert!(te.get_open());
+        te.set_name("Matcha Study".into());
+        te.invoke_set_base_dark(false);
+        te.invoke_select_token(2); // Cards/Surface
+        te.invoke_pick_swatch("#FFFFFF".into());
+        te.invoke_select_token(3); // Text
+        te.invoke_pick_swatch("#CCCCCC".into());
+        assert!(te.get_low_contrast());
+
+        // 1-click Fix contrast nudges text back to >= 4.5:1.
+        te.invoke_fix_contrast();
+        assert!(!te.get_low_contrast());
+
+        // Saving writes themes/matcha-study.toml and activates it.
+        te.invoke_save();
+        assert!(!te.get_open());
+        assert_eq!(toast.get_kind(), ToastKind::ThemeSaved);
+        assert_eq!(h.saved_settings().theme_style, dili_storage::ThemeStyle::Custom);
+        assert_eq!(h.saved_settings().custom_theme.as_deref(), Some("matcha-study"));
+        assert_eq!(ts.get_custom_themes().row_count(), 1);
+        assert!(h.store.themes_dir().join("matcha-study.toml").exists());
+
+        // Edit and delete removes the .toml and falls back to Default cleanly.
+        te.invoke_open_edit("matcha-study".into());
+        assert_eq!(te.get_editing_slug(), "matcha-study");
+        te.invoke_delete_current();
+        assert!(!te.get_open());
+        assert_eq!(toast.get_kind(), ToastKind::ThemeDeleted);
+        assert_eq!(h.saved_settings().theme_style, dili_storage::ThemeStyle::Default);
+        assert_eq!(ts.get_custom_themes().row_count(), 0);
+        assert!(!h.store.themes_dir().join("matcha-study.toml").exists());
+
+        // Dev options High Contrast & Accent simulations update Theme live.
+        let dev = h.ui.global::<Dev>();
+        dev.invoke_toggle_sim_hc();
+        assert!(theme.get_high_contrast());
+        assert_eq!(theme.get_border_width(), 2.0);
+        dev.invoke_toggle_sim_hc();
+        assert!(!theme.get_high_contrast());
+
+        ts.invoke_set_windows_accent(true);
+        let default_accent = theme.get_accent();
+        dev.invoke_toggle_sim_accent();
+        assert_ne!(theme.get_accent(), default_accent);
     });
 }

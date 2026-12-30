@@ -41,6 +41,30 @@ pub fn animations_enabled() -> bool {
     true
 }
 
+pub fn windows_accent_color() -> Option<(u8, u8, u8)> {
+    None
+}
+
+pub fn high_contrast_enabled() -> bool {
+    std::env::var_os("DILI_HIGH_CONTRAST").is_some()
+}
+
+pub fn install_custom_titlebar(_hwnd: isize, _caption_height_logical: i32, _button_width_logical: i32) {}
+
+pub fn apply_window_chrome(_hwnd: isize, _chrome: crate::WindowChrome) {}
+
+pub fn is_window_maximized(_hwnd: isize) -> bool {
+    false
+}
+
+pub fn toggle_window_maximized(_hwnd: isize) {}
+
+pub fn minimize_window(_hwnd: isize) {}
+
+pub fn maximize_button_hovered() -> bool {
+    false
+}
+
 pub fn set_start_with_windows(_enabled: bool) -> Result<(), String> {
     Err("Starting with the system is only available on Windows".into())
 }

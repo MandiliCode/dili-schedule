@@ -38,7 +38,7 @@ component DetailPair inherits HorizontalLayout {
             color: (k == 0 ? root.a : root.b) == "" ? Theme.muted : Theme.text;
             font-family: k == 1 ? Theme.mono : "";
             font-size: 13.5px;
-            overflow: elide;
+            wrap: word-wrap;
             horizontal-alignment: Theme.rtl ? right : left;
         }
     }
@@ -382,9 +382,9 @@ export component CoursePopup inherits Rectangle {
                     if root.course.room != "": HorizontalLayout {
                         alignment: Theme.rtl ? end : start;
                         spacing: 6px;
-                        if !Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
-                        Text { text: root.course.room; color: Theme.text-2; font-size: 13.5px; overflow: elide; max-width: 270px; }
-                        if Theme.rtl: VerticalLayout { alignment: center; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
+                        if !Theme.rtl: VerticalLayout { alignment: start; padding-top: 2px; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
+                        Text { text: root.course.room; color: Theme.text-2; font-size: 13.5px; wrap: word-wrap; horizontal-stretch: 1; horizontal-alignment: Theme.rtl ? right : left; }
+                        if Theme.rtl: VerticalLayout { alignment: start; padding-top: 2px; Icon { commands: Icons.pin; color: Theme.text-2; width: 14px; height: 14px; } }
                     }
 
                     // Instructor, units, CRN, section (only the ones filled in).

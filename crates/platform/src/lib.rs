@@ -74,6 +74,55 @@ pub fn animations_enabled() -> bool {
     imp::animations_enabled()
 }
 
+/// Current Windows accent colour as `(r, g, b)`. `None` on non-Windows or if unavailable.
+pub fn windows_accent_color() -> Option<(u8, u8, u8)> {
+    imp::windows_accent_color()
+}
+
+/// True when Windows High Contrast mode is active (`SPI_GETHIGHCONTRAST`).
+pub fn high_contrast_enabled() -> bool {
+    imp::high_contrast_enabled()
+}
+
+/// Native window styling applied via DWM on Windows 11.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowChrome {
+    pub dark: bool,
+    pub mica: bool,
+    pub sharp_corners: bool,
+}
+
+/// Installs the Win32 subclass that replaces the native title bar with our blended top strip
+/// while preserving edge resize, Aero Snap, double-click maximize, and Windows 11 Snap Layouts.
+pub fn install_custom_titlebar(hwnd: isize, caption_height_logical: i32, button_width_logical: i32) {
+    imp::install_custom_titlebar(hwnd, caption_height_logical, button_width_logical);
+}
+
+/// Updates Windows 11 DWM chrome (dark mode, Mica backdrop, rounded vs sharp corners).
+pub fn apply_window_chrome(hwnd: isize, chrome: WindowChrome) {
+    imp::apply_window_chrome(hwnd, chrome);
+}
+
+/// Whether the native window is currently maximized.
+pub fn is_window_maximized(hwnd: isize) -> bool {
+    imp::is_window_maximized(hwnd)
+}
+
+/// Toggles between maximized and restored window states.
+pub fn toggle_window_maximized(hwnd: isize) {
+    imp::toggle_window_maximized(hwnd);
+}
+
+/// Minimizes the native window to the taskbar.
+pub fn minimize_window(hwnd: isize) {
+    imp::minimize_window(hwnd);
+}
+
+/// True while the pointer is hovering over the `HTMAXBUTTON` region (Windows 11 Snap Layouts).
+pub fn maximize_button_hovered() -> bool {
+    imp::maximize_button_hovered()
+}
+
 /// Shows a notification. Clicks are reported to `on_activated` (on a background thread).
 pub fn show_toast(toast: &Toast, on_activated: OnActivated) -> Result<(), String> {
     imp::show_toast(toast, on_activated)

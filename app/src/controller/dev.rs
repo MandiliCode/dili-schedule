@@ -320,7 +320,7 @@ impl Controller {
     /// dates, 5 the language card, 6 the welcome tour, 7 the checklist's last tick, 8 the box
     /// that asks for a link, 9 the startup semester dates prompt, 10 another-copy banner.
     pub(super) fn test_replay(&self, what: i32) {
-        const TOASTS: [ToastKind; 32] = [
+        const TOASTS: [ToastKind; 35] = [
             ToastKind::Added,
             ToastKind::Saved,
             ToastKind::Moved,
@@ -345,6 +345,9 @@ impl Controller {
             ToastKind::FileLoaded,
             ToastKind::WeekHidden,
             ToastKind::Reloaded,
+            ToastKind::RetroUnlocked,
+            ToastKind::ThemeSaved,
+            ToastKind::ThemeDeleted,
             ToastKind::UndoneBack,
             ToastKind::UndoneGone,
             ToastKind::UndoneChanged,
@@ -362,15 +365,15 @@ impl Controller {
                 let i = self.next_toast.get();
                 self.next_toast.set((i + 1) % TOASTS.len());
                 self.with_ui(|ui| {
-                    ui.global::<App>().set_toast_subject_2("MATH 202".into());
-                    ui.global::<App>().set_toast_n(2);
+                    ui.global::<ToastState>().set_subject_2("MATH 202".into());
+                    ui.global::<ToastState>().set_n(2);
                     ui.global::<App>().set_settings_open(true);
                 });
-                // What Undo/Redo did, and a file that was the same, have nothing to undo.
-                let undo = i < TOASTS.len() - 9;
+                // What Undo/Redo did, theme toasts, and a file that was the same have nothing to undo.
+                let undo = i < TOASTS.len() - 12;
                 self.show_toast(TOASTS[i], &code, undo);
                 // As after "Add a quiz to this class".
-                self.with_ui(|ui| ui.global::<App>().set_toast_edit(TOASTS[i] == ToastKind::EventAdded));
+                self.with_ui(|ui| ui.global::<ToastState>().set_edit(TOASTS[i] == ToastKind::EventAdded));
             }
             1..=3 => self.show_moment(what, &code),
             4 => self.with_ui(|ui| ui.global::<App>().set_dates_tip(true)),

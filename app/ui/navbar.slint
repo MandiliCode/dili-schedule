@@ -15,8 +15,10 @@ component NavButton inherits Rectangle {
 
     width: 42px;
     height: 42px;
-    border-radius: 11px;
+    border-radius: Theme.retro ? 0px : Theme.radius-small + 2px;
     background: active ? Theme.accent : ta.pressed && enabled ? Theme.pressed : ta.has-hover && enabled ? Theme.hover : transparent;
+    border-width: active && (Theme.high-contrast || Theme.retro) ? Theme.border-width : 0px;
+    border-color: Theme.accent;
     opacity: enabled ? 1 : 0.35;
     animate background { duration: Theme.fast; }
     animate opacity { duration: Theme.medium; }
@@ -67,11 +69,11 @@ component NavButton inherits Rectangle {
 
 export component NavBar inherits Rectangle {
     width: 64px;
-    background: Theme.bg;
+    background: transparent;
 
     VerticalLayout {
-        padding-top: 18px;
-        padding-bottom: 18px;
+        padding-top: 6px;
+        padding-bottom: 14px;
         spacing: 6px;
         alignment: start;
 

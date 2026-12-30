@@ -1,9 +1,10 @@
 // Settings panel. Always slides in from the right.
 
 import { AboutSlint, ScrollView } from "std-widgets.slint";
-import { Theme, ThemeChoice } from "theme.slint";
-import { App, SemesterView } from "state.slint";
-import { NameDialog, Confirm, ConfirmKind } from "editor.slint";
+import { Theme, ThemeChoice, ThemeStyleChoice } from "theme.slint";
+import { App, SemesterView, ReminderState, ThemeState, CustomThemeView } from "state.slint";
+import { NameDialog, Confirm, ConfirmKind } from "dialog.slint";
+import { ThemeEditor } from "theme_editor.slint";
 import { Dev, DevPanel, VersionTap } from "devtools.slint";
 import { Icon, Icons, IconButton, Segmented, Button, Toggle, Label, Mono, Chip, Spring, Slider } from "widgets.slint";
 
@@ -88,7 +89,7 @@ component Sub inherits Label {
 
 // The sounds of the chosen style, by position.
 global SoundNames {
-    out property <[string]> all: App.reminder-style == 0
+    out property <[string]> all: ReminderState.style == 0
         ? [@tr("Chime"), @tr("Pop"), @tr("Bell"), @tr("Marimba"), @tr("Silent"), @tr("Your own file")]
         : [@tr("Classic"), @tr("Rising"), @tr("Pulse"), @tr("Bells"), @tr("Your own file")];
 }
@@ -202,8 +203,8 @@ component SoundChips inherits HorizontalLayout {
             alignment: Theme.rtl ? end : start;
             for k in Theme.rtl ? [2, 1, 0] : [0, 1, 2]: Chip {
                 text: root.names[k];
-                on: App.reminder-sound == k;
-                clicked => { App.set-reminder-sound(k); }
+                on: ReminderState.sound == k;
+                clicked => { ReminderState.set-sound(k); }
             }
         }
         HorizontalLayout {
@@ -211,8 +212,8 @@ component SoundChips inherits HorizontalLayout {
             alignment: Theme.rtl ? end : start;
             for k in Theme.rtl ? (root.names.length == 6 ? [5, 4, 3] : [4, 3]) : (root.names.length == 6 ? [3, 4, 5] : [3, 4]): Chip {
                 text: root.names[k];
-                on: App.reminder-sound == k;
-                clicked => { App.set-reminder-sound(k); }
+                on: ReminderState.sound == k;
+                clicked => { ReminderState.set-sound(k); }
             }
         }
     }
@@ -222,15 +223,15 @@ component SoundChips inherits HorizontalLayout {
 component PlayButton inherits Rectangle {
     width: 40px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: Theme.radius-small;
     background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : Theme.accent;
-    opacity: App.can-play ? 1 : 0.45;
+    opacity: ReminderState.can-play ? 1 : 0.45;
     accessible-role: button;
-    accessible-label: App.sound-playing ? @tr("Stop") : @tr("Play");
+    accessible-label: ReminderState.sound-playing ? @tr("Stop") : @tr("Play");
     squish := Spring { target: ta.pressed ? 0.9 : 1; stiffness: Theme.bounce-k; damping: Theme.bounce-d; }
     transform-scale: squish.value;
     // ▶ (pointing the reading way) or ■.
-    if !App.sound-playing: Path {
+    if !ReminderState.sound-playing: Path {
         width: 12px;
         height: 12px;
         viewbox-width: 12;
@@ -238,11 +239,59 @@ component PlayButton inherits Rectangle {
         fill: Theme.on-accent;
         commands: Theme.rtl ? "M10 1L2 6L10 11Z" : "M2 1L10 6L2 11Z";
     }
-    if App.sound-playing: Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.on-accent; }
+    if ReminderState.sound-playing: Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Theme.on-accent; }
     ta := TouchArea {
-        enabled: App.can-play;
+        enabled: ReminderState.can-play;
         mouse-cursor: pointer;
-        clicked => { App.preview-sound(); }
+        clicked => { ReminderState.preview-sound(); }
+    }
+}
+
+component CustomThemeRow inherits Rectangle {
+    in property <CustomThemeView> item;
+    in property <bool> active;
+    callback select();
+    callback edit();
+
+    height: 44px;
+    border-radius: Theme.radius-small;
+    background: active ? Theme.accent-fill : ta.has-hover ? Theme.hover : transparent;
+    border-width: Theme.border-width;
+    border-color: active ? Theme.accent : Theme.line;
+    accessible-role: radio-button;
+    accessible-checked: active;
+    accessible-label: item.name;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        if Theme.rtl: Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
+        if !Theme.rtl: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 3px;
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.bg; border-width: 1px; border-color: Theme.line-strong; }
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.accent; border-width: 1px; border-color: Theme.line-strong; }
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.now; border-width: 1px; border-color: Theme.line-strong; }
+            }
+        }
+        Label { text: root.item.name; font-size: 13.5px; font-weight: root.active ? 700 : 500; horizontal-stretch: 1; overflow: elide; }
+        if Theme.rtl: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 3px;
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.now; border-width: 1px; border-color: Theme.line-strong; }
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.accent; border-width: 1px; border-color: Theme.line-strong; }
+                Rectangle { width: 12px; height: 12px; border-radius: Theme.retro ? 0px : 3px; background: root.item.bg; border-width: 1px; border-color: Theme.line-strong; }
+            }
+        }
+        if !Theme.rtl: Button { height: 28px; side-padding: 10px; font-size: 12px; text: @tr("Edit"); clicked => { root.edit(); } }
     }
 }
 
@@ -268,12 +317,12 @@ export component SettingsSheet inherits Rectangle {
     panel := Rectangle {
         property <length> slide: (1 - root.open) * (self.width + 24px);
         width: min(420px, root.width - 32px);
-        height: root.height - 24px;
-        y: 12px;
+        height: root.height - 16px;
+        y: 4px;
         x: root.width - self.width - 12px + slide;
-        border-radius: 16px;
+        border-radius: Theme.radius;
         background: Theme.bg;
-        border-width: 1px;
+        border-width: Theme.border-width;
         border-color: Theme.card-edge;
         drop-shadow-blur: 30px;
         drop-shadow-color: Theme.shadow;
@@ -321,12 +370,89 @@ export component SettingsSheet inherits Rectangle {
                         }
                         Line { }
                         Sub { text: @tr("Theme"); }
-                        Segmented {
+                        FlexboxLayout {
+                            spacing: 6px;
+                            flex-direction: Theme.rtl ? row-reverse : row;
+                            Chip {
+                                text: @tr("Default");
+                                on: Theme.style == ThemeStyleChoice.default;
+                                clicked => { ThemeState.set-style(ThemeStyleChoice.default); }
+                            }
+                            if App.on-windows: Chip {
+                                text: @tr("Mica");
+                                on: Theme.style == ThemeStyleChoice.mica;
+                                clicked => { ThemeState.set-style(ThemeStyleChoice.mica); }
+                            }
+                            Chip {
+                                text: @tr("OLED Black");
+                                on: Theme.style == ThemeStyleChoice.oled;
+                                clicked => { ThemeState.set-style(ThemeStyleChoice.oled); }
+                            }
+                            Chip {
+                                text: @tr("High Contrast");
+                                on: Theme.style == ThemeStyleChoice.high-contrast;
+                                clicked => { ThemeState.set-style(ThemeStyleChoice.high-contrast); }
+                            }
+                            if ThemeState.retro-unlocked: Chip {
+                                text: @tr("Retro Pixel");
+                                on: Theme.style == ThemeStyleChoice.retro;
+                                clicked => { ThemeState.set-style(ThemeStyleChoice.retro); }
+                            }
+                        }
+                        if Theme.style != ThemeStyleChoice.oled: Segmented {
                             options: [@tr("System"), @tr("Light"), @tr("Dark")];
                             selected: Theme.choice == ThemeChoice.light ? 1 : Theme.choice == ThemeChoice.dark ? 2 : 0;
                             picked(i) => { App.set-theme(i == 1 ? ThemeChoice.light : i == 2 ? ThemeChoice.dark : ThemeChoice.system); }
                         }
-                        Label { text: @tr("More themes are coming in version 0.9."); color: Theme.muted; font-size: 12px; }
+                        if Theme.style == ThemeStyleChoice.oled: Caption { text: @tr("OLED Black is dark-only."); }
+                        if ThemeState.system-high-contrast && Theme.choice == ThemeChoice.system && Theme.style == ThemeStyleChoice.default: Caption {
+                            text: @tr("Following Windows High Contrast.");
+                        }
+                        if ThemeState.windows-accent-available: VerticalLayout {
+                            spacing: 4px;
+                            ToggleRow {
+                                text: @tr("Use Windows accent colour");
+                                checked: ThemeState.use-windows-accent && !Theme.high-contrast;
+                                enabled: !Theme.high-contrast;
+                                toggled(on) => { ThemeState.set-windows-accent(on); }
+                            }
+                            Caption {
+                                text: Theme.high-contrast
+                                    ? @tr("Accent colour stays off in High Contrast.")
+                                    : @tr("Tints buttons and tabs to match Windows while keeping the red Now line.");
+                            }
+                        }
+                        Line { }
+                        Sub { text: @tr("Custom themes"); }
+                        if ThemeState.custom-themes.length > 0: VerticalLayout {
+                            spacing: 6px;
+                            for ct in ThemeState.custom-themes: CustomThemeRow {
+                                item: ct;
+                                active: Theme.style == ThemeStyleChoice.custom && ThemeState.active-custom == ct.slug;
+                                select => { ThemeState.select-custom(ct.slug); }
+                                edit => {
+                                    App.settings-open = false;
+                                    ThemeEditor.open-edit(ct.slug);
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: Theme.rtl ? end : start;
+                            if Theme.rtl: Button { icon: Icons.folder; height: 34px; font-size: 12.5px; text: @tr("Themes folder"); clicked => { ThemeState.open-themes-folder(); } }
+                            Button {
+                                icon: Icons.plus;
+                                height: 34px;
+                                font-size: 12.5px;
+                                text: @tr("New theme");
+                                clicked => {
+                                    App.settings-open = false;
+                                    ThemeEditor.open-new();
+                                }
+                            }
+                            if !Theme.rtl: Button { icon: Icons.folder; height: 34px; font-size: 12.5px; text: @tr("Themes folder"); clicked => { ThemeState.open-themes-folder(); } }
+                        }
+                        Caption { text: @tr("Edit colours live in the drawer, or drop .toml theme files into the themes folder."); }
                         Line { }
                         ToggleRow {
                             text: @tr("Class start and end moments");
@@ -371,37 +497,37 @@ export component SettingsSheet inherits Rectangle {
                     Group {
                         index: 2;
                         name: @tr("Reminders and sounds");
-                        now: !App.reminders-enabled ? @tr("Off") : App.reminders-paused ? @tr("Paused for today")
-                            : root.dot(@tr("{} min before", App.default-reminder-text), SoundNames.all[App.reminder-sound]);
+                        now: !ReminderState.enabled ? @tr("Off") : ReminderState.paused ? @tr("Paused for today")
+                            : root.dot(@tr("{} min before", ReminderState.default-text), SoundNames.all[ReminderState.sound]);
                         icon: Icons.bell;
                         ToggleRow {
                             text: @tr("Remind me before class");
-                            checked: App.reminders-enabled;
-                            toggled(on) => { App.set-reminders-enabled(on); }
+                            checked: ReminderState.enabled;
+                            toggled(on) => { ReminderState.set-enabled(on); }
                         }
-                        if App.reminders-enabled: VerticalLayout {
+                        if ReminderState.enabled: VerticalLayout {
                             spacing: 12px;
 
                             Caption { text: @tr("How early (pick one or more)"); }
                             FlexboxLayout {
                                 spacing: 6px;
                                 flex-direction: Theme.rtl ? row-reverse : row;
-                                for lead in App.reminder-leads: Chip {
+                                for lead in ReminderState.leads: Chip {
                                     text: @tr("{} min" | "{} min" % lead.minutes, lead.label);
                                     on: lead.on;
                                     mono: true;
-                                    clicked => { App.toggle-reminder-lead(lead.minutes); }
+                                    clicked => { ReminderState.toggle-lead(lead.minutes); }
                                 }
                             }
 
                             Caption { text: @tr("Style"); }
                             Segmented {
                                 options: [@tr("Notification"), @tr("Alarm")];
-                                selected: App.reminder-style;
-                                picked(i) => { App.set-reminder-style(i); }
+                                selected: ReminderState.style;
+                                picked(i) => { ReminderState.set-style(i); }
                             }
                             Caption {
-                                text: App.reminder-style == 0
+                                text: ReminderState.style == 0
                                     ? @tr("A pop-up with a short sound.")
                                     : @tr("Stays on screen and rings until you snooze or dismiss it.");
                             }
@@ -409,18 +535,18 @@ export component SettingsSheet inherits Rectangle {
                             Caption { text: @tr("Sound (tap to hear it)"); }
                             // Each style keeps its own sound. Tapping one plays it.
                             SoundChips { }
-                            if App.reminder-sound == (App.reminder-style == 0 ? 5 : 4): HorizontalLayout {
+                            if ReminderState.sound == (ReminderState.style == 0 ? 5 : 4): HorizontalLayout {
                                 spacing: 8px;
                                 alignment: Theme.rtl ? end : start;
-                                if Theme.rtl: Button { text: App.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { App.choose-sound-file(); } }
+                                if Theme.rtl: Button { text: ReminderState.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { ReminderState.choose-sound-file(); } }
                                 Label {
-                                    text: App.sound-file == "" ? @tr("No file chosen yet.") : App.sound-file;
+                                    text: ReminderState.sound-file == "" ? @tr("No file chosen yet.") : ReminderState.sound-file;
                                     color: Theme.text-2;
                                     font-size: 12.5px;
                                     overflow: elide;
                                     horizontal-stretch: 1;
                                 }
-                                if !Theme.rtl: Button { text: App.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { App.choose-sound-file(); } }
+                                if !Theme.rtl: Button { text: ReminderState.sound-file == "" ? @tr("Choose a file") : @tr("Change"); height: 32px; font-size: 12.5px; clicked => { ReminderState.choose-sound-file(); } }
                             }
 
                             Caption { text: @tr("Volume"); }
@@ -430,14 +556,14 @@ export component SettingsSheet inherits Rectangle {
                                 if Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: left; } }
                                 volume := Slider {
                                     horizontal-stretch: 1;
-                                    value: App.volume;
+                                    value: ReminderState.volume;
                                     label: @tr("Volume");
-                                    released(v) => { App.set-volume(v); }
+                                    released(v) => { ReminderState.set-volume(v); }
                                 }
                                 if !Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: right; } }
                                 if !Theme.rtl: PlayButton { }
                             }
-                            if !App.can-play: Caption { text: @tr("No speakers found, so reminders use Windows' own sound."); }
+                            if !ReminderState.can-play: Caption { text: @tr("No speakers found, so reminders use Windows' own sound."); }
 
                             Caption { text: @tr("Snooze for"); }
                             Segmented {
@@ -446,31 +572,31 @@ export component SettingsSheet inherits Rectangle {
                                     @tr("{} min" | "{} min" % 10, App.format-number(10)),
                                     @tr("{} min" | "{} min" % 15, App.format-number(15))
                                 ];
-                                selected: App.snooze-minutes == 15 ? 2 : App.snooze-minutes == 10 ? 1 : 0;
-                                picked(i) => { App.set-snooze(i == 2 ? 15 : i == 1 ? 10 : 5); }
+                                selected: ReminderState.snooze-minutes == 15 ? 2 : ReminderState.snooze-minutes == 10 ? 1 : 0;
+                                picked(i) => { ReminderState.set-snooze(i == 2 ? 15 : i == 1 ? 10 : 5); }
                             }
 
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: Theme.rtl ? end : start;
                                 if Theme.rtl: Button {
-                                    text: App.reminders-paused ? @tr("Resume reminders") : @tr("Pause for today");
-                                    clicked => { App.toggle-pause(); }
+                                    text: ReminderState.paused ? @tr("Resume reminders") : @tr("Pause for today");
+                                    clicked => { ReminderState.toggle-pause(); }
                                 }
                                 Button {
                                     icon: Icons.bell;
                                     text: @tr("Send a test");
-                                    clicked => { App.send-test-reminder(); }
+                                    clicked => { ReminderState.send-test(); }
                                 }
                                 if !Theme.rtl: Button {
-                                    text: App.reminders-paused ? @tr("Resume reminders") : @tr("Pause for today");
-                                    clicked => { App.toggle-pause(); }
+                                    text: ReminderState.paused ? @tr("Resume reminders") : @tr("Pause for today");
+                                    clicked => { ReminderState.toggle-pause(); }
                                 }
                             }
-                            if App.reminders-paused: Caption { text: @tr("Reminders are paused until tomorrow."); color: Theme.accent; }
+                            if ReminderState.paused: Caption { text: @tr("Reminders are paused until tomorrow."); color: Theme.accent; }
 
-                            if App.notifications-blocked: Rectangle {
-                                border-radius: 10px;
+                            if ReminderState.blocked: Rectangle {
+                                border-radius: Theme.radius-small;
                                 background: Theme.warn-fill;
                                 min-height: blocked.preferred-height;
                                 blocked := VerticalLayout {
@@ -488,7 +614,7 @@ export component SettingsSheet inherits Rectangle {
                                             text: @tr("Open Windows notification settings");
                                             font-size: 13px;
                                             height: 34px;
-                                            clicked => { App.open-notification-settings(); }
+                                            clicked => { ReminderState.open-notification-settings(); }
                                         }
                                     }
                                 }
@@ -497,18 +623,18 @@ export component SettingsSheet inherits Rectangle {
                         Line { }
                         ToggleRow {
                             text: @tr("Sound effects");
-                            checked: App.sound-effects;
-                            toggled(on) => { App.set-sound-effects(on); }
+                            checked: ReminderState.sound-effects;
+                            toggled(on) => { ReminderState.set-sound-effects(on); }
                         }
                         Caption { text: @tr("Soft little sounds when you pick up and put down a class, switch views, flip toggles, save, delete or undo, and a bonk when two classes clash."); }
-                        if App.sound-effects: HorizontalLayout {
+                        if ReminderState.sound-effects: HorizontalLayout {
                             spacing: 12px;
                             if Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(fx-volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: left; } }
                             fx-volume := Slider {
                                 horizontal-stretch: 1;
-                                value: App.effects-volume;
+                                value: ReminderState.effects-volume;
                                 label: @tr("Volume");
-                                released(v) => { App.set-effects-volume(v); }
+                                released(v) => { ReminderState.set-effects-volume(v); }
                             }
                             if !Theme.rtl: VerticalLayout { alignment: center; Text { text: App.format-number(fx-volume.shown-value) + "%"; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; width: 40px; horizontal-alignment: right; } }
                         }
@@ -724,7 +850,7 @@ export component SettingsSheet inherits Rectangle {
                             if !Theme.rtl: Button { text: @tr("Report a problem"); clicked => { App.open-url("https://github.com/MandiliCode/dili-schedule/issues/new/choose"); } }
                         }
                         Label {
-                            text: @tr("Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)");
+                            text: @tr("Fonts: Schibsted Grotesk, IBM Plex Mono, IBM Plex Sans Arabic and Pixelify Sans (SIL Open Font License)");
                             color: Theme.muted;
                             font-size: 11.5px;
                             wrap: word-wrap;

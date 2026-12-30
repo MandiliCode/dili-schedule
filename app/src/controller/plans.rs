@@ -288,7 +288,7 @@ impl Controller {
             true => ToastKind::Cancelled,
             false => ToastKind::Restored,
         };
-        self.with_ui(|ui| ui.global::<App>().set_toast_day(dili_core::weekday_of(date).index() as i32));
+        self.with_ui(|ui| ui.global::<ToastState>().set_day(dili_core::weekday_of(date).index() as i32));
         self.show_toast(kind, &p.name, true);
     }
 
