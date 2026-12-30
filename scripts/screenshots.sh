@@ -78,3 +78,8 @@ shot compact-arabic  ar dark  sample "Tue 11:20" --size 820x700
 shot class-moment    en light sample "Tue 11:20" --moment start
 shot last-class-ar   ar dark  sample "Tue 11:20" --moment last
 shot unsaved-changes en light sample "Tue 11:20" --edit-course 0 --confirm unsaved
+shot theme-oled      en dark  sample "Tue 11:20" --theme oled
+shot theme-hc-light  en light sample "Tue 11:20" --theme hc-light
+shot theme-retro     en dark  sample "Tue 11:20" --theme retro-dark
+shot theme-retro-ar  ar light sample "Mon 10:40" --theme retro-light
+shot theme-editor    en light sample "Tue 11:20" --theme-editor

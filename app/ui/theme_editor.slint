@@ -1,0 +1,471 @@
+// Live right-side Theme Editor drawer (opens in the Settings slot with no dark scrim
+// over the timetable so changes preview live on the real schedule).
+
+import { Theme } from "theme.slint";
+import { App } from "state.slint";
+import { Icon, Icons, IconButton, Button, TextField, Label, Mono, Segmented, Spring } from "widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export global ThemeEditor {
+    in-out property <bool> open;
+    in property <string> editing-slug;    // "" when creating a new theme
+    in-out property <string> name;
+    in property <bool> base-dark;
+    in property <int> selected-token;     // 0 bg, 1 sidebar, 2 surface, 3 text, 4 accent, 5 now
+
+    // Current draft colours for the 6 core tokens.
+    in property <color> bg;
+    in property <color> sidebar;
+    in property <color> surface;
+    in property <color> text;
+    in property <color> accent;
+    in property <color> now;
+
+    // Active colour's HSL + hex + dynamic track preview colours.
+    in property <int> hue;                // 0..360
+    in property <int> sat;                // 0..100
+    in property <int> lit;                // 0..100
+    in property <color> hue-color: #007aff;
+    in property <color> mid-color: #808080;
+    in-out property <string> hex;
+
+    // Live WCAG contrast check (Text vs Cards/Surface).
+    in property <string> contrast-text;   // e.g. "18.1:1"
+    in property <bool> low-contrast;      // true when < 4.5:1
+
+    callback open-new();
+    callback open-edit(string /* slug */);
+    callback duplicate();
+    callback delete-current();
+    callback select-token(int);
+    callback set-hsl(int /* h */, int /* s */, int /* l */);
+    callback hex-edited(string);
+    callback pick-swatch(string /* #RRGGBB */);
+    callback set-base-dark(bool);
+    callback fix-contrast();
+    callback reset();
+    callback save();
+    callback close();
+    callback open-folder();
+}
+
+// Live continuous slider (reports immediately on press and drag for instant theme preview).
+component LiveSlider inherits Rectangle {
+    in property <string> label;
+    in property <int> value;
+    in property <int> maximum: 100;
+    in property <bool> enabled: true;
+    in property <brush> track-brush: Theme.track;
+    callback changed-value(int);
+
+    height: 26px;
+    opacity: enabled ? 1 : 0.35;
+    animate opacity { duration: Theme.fast; }
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: maximum;
+    accessible-value: value;
+
+    HorizontalLayout {
+        spacing: 8px;
+        if !Theme.rtl: Text {
+            text: root.label;
+            color: Theme.text-2;
+            font-family: Theme.mono;
+            font-size: 11px;
+            font-weight: 700;
+            width: 16px;
+            vertical-alignment: center;
+        }
+        track := Rectangle {
+            horizontal-stretch: 1;
+            height: 26px;
+            property <length> thumb-w: 16px;
+            property <length> travel: max(1px, self.width - self.thumb-w);
+            property <float> share: clamp(root.value / max(1, root.maximum), 0, 1);
+
+            function pick(mx: length) {
+                let raw = clamp((mx - self.thumb-w / 2) / self.travel, 0, 1);
+                let frac = Theme.rtl ? 1 - raw : raw;
+                root.changed-value(round(frac * root.maximum));
+            }
+
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: 8px;
+                border-radius: Theme.retro ? 0px : 4px;
+                background: root.track-brush;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+            }
+
+            Rectangle {
+                x: (Theme.rtl ? (1 - parent.share) : parent.share) * parent.travel;
+                y: (parent.height - self.height) / 2;
+                width: parent.thumb-w;
+                height: 16px;
+                border-radius: Theme.retro ? 0px : 8px;
+                background: Theme.surface;
+                border-width: 2px;
+                border-color: root.enabled ? Theme.accent : Theme.line-strong;
+            }
+
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                pointer-event(e) => {
+                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                        track.pick(self.mouse-x);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        track.pick(self.mouse-x);
+                    }
+                }
+            }
+        }
+        if Theme.rtl: Text {
+            text: root.label;
+            color: Theme.text-2;
+            font-family: Theme.mono;
+            font-size: 11px;
+            font-weight: 700;
+            width: 16px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+component TokenTile inherits Rectangle {
+    in property <string> label;
+    in property <color> swatch;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-small;
+    background: selected ? Theme.accent-fill : ta.has-hover ? Theme.hover : Theme.bg;
+    border-width: selected ? 2px : Theme.border-width;
+    border-color: selected ? Theme.accent : Theme.line-strong;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 8px;
+        if !Theme.rtl: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: Theme.retro ? 0px : 4px;
+                background: root.swatch;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+            }
+        }
+        Label {
+            text: root.label;
+            font-size: 12.5px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if Theme.rtl: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: Theme.retro ? 0px : 4px;
+                background: root.swatch;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ThemeEditorDrawer inherits Rectangle {
+    slide := Spring { target: ThemeEditor.open ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d; precision: 0.001; }
+    property <float> shown: slide.value;
+    visible: ThemeEditor.open || shown > 0.001;
+    clip: true;
+
+    property <[string]> swatches-1: ["#F5F4F0", "#FFFFFF", "#141416", "#0F0F11", "#18181B", "#E8F0E5"];
+    property <[string]> swatches-2: ["#1B3B2B", "#0067C0", "#7C3AED", "#D93D24", "#D97706", "#C30052"];
+
+    property <bool> s-locked: ThemeEditor.lit <= 0 || ThemeEditor.lit >= 100;
+    property <bool> h-locked: s-locked || ThemeEditor.sat <= 0;
+
+    // No dark scrim over the timetable so the user sees live colours across the whole app!
+    // Slides in opposite the sidebar (right in English, left in Arabic) so the sidebar always stays visible.
+    panel := Rectangle {
+        property <length> offset: (1 - root.shown) * (self.width + 24px);
+        width: min(360px, root.width - 32px);
+        height: root.height - 16px;
+        y: 4px;
+        x: Theme.rtl ? 12px - offset : root.width - self.width - 12px + offset;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        border-width: Theme.border-width;
+        border-color: Theme.card-edge;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            // Header
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 12px;
+                padding-top: 14px;
+                padding-bottom: 10px;
+                spacing: 8px;
+                if Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { ThemeEditor.close(); } }
+                Label {
+                    text: @tr("Theme editor");
+                    font-size: 18px;
+                    font-weight: Theme.rtl ? 700 : 800;
+                    horizontal-stretch: 1;
+                }
+                if !Theme.rtl: IconButton { icon: Icons.close; label: @tr("Close"); clicked => { ThemeEditor.close(); } }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 16px;
+                    spacing: 12px;
+
+                    // Name + Light/Dark base
+                    VerticalLayout {
+                        spacing: 6px;
+                        Label { text: @tr("Name"); color: Theme.text-2; font-size: 12px; font-weight: 600; }
+                        TextField {
+                            text <=> ThemeEditor.name;
+                            placeholder: @tr("e.g. Matcha Study");
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Label { text: @tr("Base"); color: Theme.text-2; font-size: 12px; font-weight: 600; }
+                        Segmented {
+                            options: [@tr("Light"), @tr("Dark")];
+                            selected: ThemeEditor.base-dark ? 1 : 0;
+                            picked(i) => { ThemeEditor.set-base-dark(i == 1); }
+                        }
+                    }
+
+                    // 6 core colour tokens (2x3 grid)
+                    VerticalLayout {
+                        spacing: 6px;
+                        Label { text: @tr("Colours"); color: Theme.text-2; font-size: 12px; font-weight: 600; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TokenTile { horizontal-stretch: 1; label: @tr("Window"); swatch: ThemeEditor.bg; selected: ThemeEditor.selected-token == 0; clicked => { ThemeEditor.select-token(0); } }
+                            TokenTile { horizontal-stretch: 1; label: @tr("Sidebar"); swatch: ThemeEditor.sidebar; selected: ThemeEditor.selected-token == 1; clicked => { ThemeEditor.select-token(1); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TokenTile { horizontal-stretch: 1; label: @tr("Cards"); swatch: ThemeEditor.surface; selected: ThemeEditor.selected-token == 2; clicked => { ThemeEditor.select-token(2); } }
+                            TokenTile { horizontal-stretch: 1; label: @tr("Text"); swatch: ThemeEditor.text; selected: ThemeEditor.selected-token == 3; clicked => { ThemeEditor.select-token(3); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            TokenTile { horizontal-stretch: 1; label: @tr("Accent"); swatch: ThemeEditor.accent; selected: ThemeEditor.selected-token == 4; clicked => { ThemeEditor.select-token(4); } }
+                            TokenTile { horizontal-stretch: 1; label: @tr("Now"); swatch: ThemeEditor.now; selected: ThemeEditor.selected-token == 5; clicked => { ThemeEditor.select-token(5); } }
+                        }
+                    }
+
+                    // Visual HSL picker + curated swatches + optional hex
+                    Rectangle {
+                        border-radius: Theme.radius-small;
+                        background: Theme.bg;
+                        border-width: Theme.border-width;
+                        border-color: Theme.line;
+                        min-height: picker-body.preferred-height;
+                        picker-body := VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+
+                            LiveSlider {
+                                label: "H";
+                                value: ThemeEditor.hue;
+                                maximum: 359;
+                                enabled: !root.h-locked;
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%)
+                                    : @linear-gradient(90deg, #ff3b30 0%, #ffcc00 17%, #34c759 33%, #00c7be 50%, #007aff 67%, #af52de 83%, #ff3b30 100%);
+                                changed-value(v) => { ThemeEditor.set-hsl(v, ThemeEditor.sat, ThemeEditor.lit); }
+                            }
+                            LiveSlider {
+                                label: "S";
+                                value: ThemeEditor.sat;
+                                maximum: 100;
+                                enabled: !root.s-locked;
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #808080 0%, ThemeEditor.hue-color 100%)
+                                    : @linear-gradient(90deg, #808080 0%, ThemeEditor.hue-color 100%);
+                                changed-value(v) => { ThemeEditor.set-hsl(ThemeEditor.hue, v, ThemeEditor.lit); }
+                            }
+                            LiveSlider {
+                                label: "L";
+                                value: ThemeEditor.lit;
+                                maximum: 100;
+                                track-brush: Theme.rtl
+                                    ? @linear-gradient(270deg, #000000 0%, ThemeEditor.mid-color 50%, #ffffff 100%)
+                                    : @linear-gradient(90deg, #000000 0%, ThemeEditor.mid-color 50%, #ffffff 100%);
+                                changed-value(v) => { ThemeEditor.set-hsl(ThemeEditor.hue, ThemeEditor.sat, v); }
+                            }
+                            if root.h-locked: Label {
+                                text: root.s-locked
+                                    ? @tr("Pure black or white — adjust L to unlock H and S.")
+                                    : @tr("Greyscale — adjust S to unlock H.");
+                                color: Theme.muted;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+
+                            // Quick swatches (two balanced rows of 6)
+                            VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for sw in root.swatches-1: Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        border-radius: Theme.retro ? 0px : 5px;
+                                        background: sw == "#F5F4F0" ? #F5F4F0
+                                            : sw == "#FFFFFF" ? #FFFFFF
+                                            : sw == "#141416" ? #141416
+                                            : sw == "#0F0F11" ? #0F0F11
+                                            : sw == "#18181B" ? #18181B : #E8F0E5;
+                                        border-width: 1px;
+                                        border-color: Theme.line-strong;
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { ThemeEditor.pick-swatch(sw); }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for sw in root.swatches-2: Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        border-radius: Theme.retro ? 0px : 5px;
+                                        background: sw == "#1B3B2B" ? #1B3B2B
+                                            : sw == "#0067C0" ? #0067C0
+                                            : sw == "#7C3AED" ? #7C3AED
+                                            : sw == "#D93D24" ? #D93D24
+                                            : sw == "#D97706" ? #D97706 : #C30052;
+                                        border-width: 1px;
+                                        border-color: Theme.line-strong;
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { ThemeEditor.pick-swatch(sw); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Optional Hex input
+                            HorizontalLayout {
+                                spacing: 8px;
+                                if !Theme.rtl: Mono { text: "Hex"; color: Theme.text-2; font-size: 11.5px; vertical-alignment: center; }
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    mono: true;
+                                    align: left;
+                                    text <=> ThemeEditor.hex;
+                                    placeholder: "#F5F4F0";
+                                    edited => { ThemeEditor.hex-edited(self.text); }
+                                }
+                                if Theme.rtl: Mono { text: "Hex"; color: Theme.text-2; font-size: 11.5px; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    // Non-blocking contrast readout + 1-click "Fix contrast" nudge
+                    Rectangle {
+                        border-radius: Theme.radius-small;
+                        background: ThemeEditor.low-contrast ? Theme.warn-fill : Theme.surface-2;
+                        border-width: Theme.border-width;
+                        border-color: ThemeEditor.low-contrast ? Theme.warn-ink.with-alpha(0.35) : Theme.line;
+                        min-height: cr-row.preferred-height;
+                        cr-row := HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            if Theme.rtl && ThemeEditor.low-contrast: Button {
+                                height: 28px;
+                                side-padding: 10px;
+                                font-size: 11.5px;
+                                primary: true;
+                                text: @tr("Fix contrast");
+                                clicked => { ThemeEditor.fix-contrast(); }
+                            }
+                            Label {
+                                text: ThemeEditor.low-contrast
+                                    ? @tr("Low contrast ({})", ThemeEditor.contrast-text)
+                                    : @tr("Text contrast: {}", ThemeEditor.contrast-text);
+                                color: ThemeEditor.low-contrast ? Theme.warn-ink : Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                            }
+                            if !Theme.rtl && ThemeEditor.low-contrast: Button {
+                                height: 28px;
+                                side-padding: 10px;
+                                font-size: 11.5px;
+                                primary: true;
+                                text: @tr("Fix contrast");
+                                clicked => { ThemeEditor.fix-contrast(); }
+                            }
+                        }
+                    }
+
+                    // Secondary actions: Duplicate / Delete / Folder
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: Theme.rtl ? end : start;
+                        Button { height: 32px; side-padding: 10px; font-size: 12px; text: @tr("Reset"); clicked => { ThemeEditor.reset(); } }
+                        if ThemeEditor.editing-slug != "": Button { height: 32px; side-padding: 10px; font-size: 12px; text: @tr("Duplicate"); clicked => { ThemeEditor.duplicate(); } }
+                        if ThemeEditor.editing-slug != "": Button { danger: true; height: 32px; side-padding: 10px; font-size: 12px; text: @tr("Delete"); clicked => { ThemeEditor.delete-current(); } }
+                    }
+                }
+            }
+
+            // Footer
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                if Theme.rtl: Button { primary: true; height: 36px; font-size: 13px; text: @tr("Save"); clicked => { ThemeEditor.save(); } }
+                if Theme.rtl: Button { height: 36px; font-size: 12.5px; icon: Icons.folder; text: @tr("Folder"); clicked => { ThemeEditor.open-folder(); } }
+                if !Theme.rtl: Button { height: 36px; font-size: 12.5px; icon: Icons.folder; text: @tr("Folder"); clicked => { ThemeEditor.open-folder(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !Theme.rtl: Button { primary: true; height: 36px; font-size: 13px; text: @tr("Save"); clicked => { ThemeEditor.save(); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,263 @@
+// Bottom toast messages ("Deleted CS 201 · Undo") with a draining border.
+// Extracted from `editor.slint` (#113) and reads `ToastState` (#110).
+
+import { Theme } from "theme.slint";
+import { App, Days, ToastKind, ToastState } from "state.slint";
+import { Spring } from "widgets.slint";
+
+component UndoButton inherits VerticalLayout {
+    callback hovering(bool);
+    property <bool> over: ta.has-hover;
+    changed over => { root.hovering(over); }
+    alignment: center;
+    Rectangle {
+        height: 30px;
+        width: lbl.preferred-width + 22px;
+        border-radius: Theme.radius-block;
+        background: ta.pressed ? Theme.toast-action.darker(0.1) : Theme.toast-action;
+        opacity: ta.has-hover ? 0.9 : 1;
+        animate opacity { duration: Theme.fast; }
+        lbl := Text {
+            text: @tr("Undo");
+            color: Theme.toast-action-fg;
+            font-size: 12.5px;
+            font-weight: 700;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { App.undo(); }
+        }
+    }
+}
+
+component QuietButton inherits VerticalLayout {
+    in property <string> text;
+    callback clicked;
+    callback hovering(bool);
+    property <bool> over: ta.has-hover;
+    changed over => { root.hovering(over); }
+    alignment: center;
+    Rectangle {
+        height: 30px;
+        width: lbl.preferred-width + 18px;
+        border-radius: Theme.radius-block;
+        background: ta.has-hover ? Theme.toast-fg.with-alpha(0.14) : transparent;
+        border-width: 1px;
+        border-color: Theme.toast-fg.with-alpha(0.28);
+        animate background { duration: Theme.fast; }
+        lbl := Text {
+            text: root.text;
+            color: Theme.toast-fg;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+component DrainingBorder inherits Rectangle {
+    in property <float> left;
+    in property <color> line-color;
+    property <float> w: root.width / 1px;
+    property <float> h: root.height / 1px;
+    property <float> inset: 3.25;
+
+    Rectangle {
+        x: root.inset * 1px - 1.25px;
+        y: root.inset * 1px - 1.25px;
+        width: parent.width - 2 * self.x;
+        height: parent.height - 2 * self.y;
+        border-radius: Theme.retro ? 0px : 10.25px;
+        border-width: 2.5px;
+        border-color: root.line-color.with-alpha(0.14);
+    }
+    if root.left > 0.002: Path {
+        x: -1.25px;
+        y: -1.25px;
+        width: parent.width + 2.5px;
+        height: parent.height + 2.5px;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fill: transparent;
+        stroke: root.line-color;
+        stroke-width: 2.5px;
+        stroke-line-cap: round;
+        commands: ToastState.border-path(root.w, root.h, root.left, Theme.rtl);
+    }
+}
+
+export component Toast inherits Rectangle {
+    property <bool> active: ToastState.kind != ToastKind.none;
+    pop := Spring { target: root.active ? 1 : 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d; precision: 0.002; }
+    property <float> shown: pop.value;
+    property <int> seen-variant: ToastState.variant;
+    changed seen-variant => {
+        if active {
+            bump.kick(-1.2);
+        }
+    }
+    bump := Spring { target: 0; stiffness: Theme.bounce-k; damping: Theme.bounce-d - 4; precision: 0.002; }
+
+    property <duration> life: 6s;
+    property <float> left: 1;
+    property <duration> last;
+    property <duration> frame: root.active ? animation-tick() : 0ms;
+    changed frame => {
+        if !active {
+            return;
+        }
+        let passed = clamp((frame - last) / 1ms, 0, 100) * 1ms;
+        last = frame;
+        if hovered || App.covered || left <= 0 {
+            return;
+        }
+        left = max(0, left - passed / life);
+        if left <= 0 {
+            ToastState.dismiss();
+        }
+    }
+
+    property <bool> hovered: hover.has-hover || on-button;
+    property <bool> on-button;
+    property <int> seen-count: ToastState.count;
+    changed seen-count => {
+        left = 1;
+        on-button = false;
+        last = animation-tick();
+    }
+
+    property <ToastKind> kind: ToastKind.none;
+    property <ToastKind> watched: ToastState.kind;
+    changed watched => {
+        if watched != ToastKind.none {
+            kind = watched;
+        }
+    }
+    property <int> v: ToastState.variant;
+    property <string> s: ToastState.subject;
+    property <string> quiet: kind == ToastKind.clash ? @tr("Keep both") : ToastState.edit ? @tr("Edit") : "";
+    function quiet-clicked() {
+        if kind == ToastKind.clash {
+            ToastState.keep-both();
+        } else {
+            ToastState.edit-added-event();
+        }
+    }
+
+    property <string> message: kind == ToastKind.deleted
+        ? [@tr("Deleted {}", s), @tr("{} is gone from your schedule", s), @tr("Removed {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.todo-deleted
+        ? [@tr("Deleted {}", s), @tr("{} is off your checklist", s), @tr("Crossed {} off for good", s)][Math.mod(v, 3)]
+        : kind == ToastKind.moved
+        ? [@tr("Moved {}", s), @tr("{} has a new time", s), @tr("Done! {} moved", s)][Math.mod(v, 3)]
+        : kind == ToastKind.added
+        ? [@tr("Added {}", s), @tr("{} is on your schedule now", s), @tr("Welcome aboard, {}!", s)][Math.mod(v, 3)]
+        : kind == ToastKind.saved
+        ? [@tr("Saved {}", s), @tr("{} updated", s), @tr("All set, {} is saved", s)][Math.mod(v, 3)]
+        : kind == ToastKind.semester-deleted ? @tr("Deleted {}", s)
+        : kind == ToastKind.sample-loaded ? @tr("Sample schedule loaded")
+        : kind == ToastKind.cleared ? @tr("Schedule cleared")
+        : kind == ToastKind.hidden
+        ? [@tr("{} is hidden. Show it again from the course list.", s), @tr("{} is taking a break", s), @tr("Hid {} for now", s)][Math.mod(v, 3)]
+        : kind == ToastKind.shown
+        ? [@tr("{} is back", s), @tr("Welcome back, {}!", s), @tr("{} is on the timetable again", s)][Math.mod(v, 3)]
+        : kind == ToastKind.cancelled
+        ? [@tr("{} is off this week. Enjoy!", s), @tr("No {} this time. Free time unlocked!", s), @tr("Cancelled {} for this week", s)][Math.mod(v, 3)]
+        : kind == ToastKind.cancelled-day
+        ? [@tr("{}'s {} class is off. Enjoy!", s, Days.long(ToastState.day)), @tr("No {} on {} this week. Free time unlocked!", s, Days.long(ToastState.day)),
+           @tr("{} is off on {}. The rest of the week stays as usual.", s, Days.long(ToastState.day))][Math.mod(v, 3)]
+        : kind == ToastKind.event-added
+        ? [@tr("{} is on the calendar", s), @tr("Noted: {}. I'll remind you.", s), @tr("Added {}. Good luck!", s)][Math.mod(v, 3)]
+        : kind == ToastKind.event-saved
+        ? [@tr("Saved {}", s), @tr("{} updated", s), @tr("All set, {} is saved", s)][Math.mod(v, 3)]
+        : kind == ToastKind.event-deleted
+        ? [@tr("Deleted {}", s), @tr("{} is off the calendar", s), @tr("Removed {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.past
+        ? [@tr("That day is already gone."), @tr("You can't plan the past. Trust me, I tried."), @tr("Too late for that one. Pick a day ahead.")][Math.mod(v, 3)]
+        : kind == ToastKind.ticked
+        ? [@tr("One less thing to worry about. Nice!"), @tr("Ticked! Feels good, doesn't it?"), @tr("Done and dusted."), @tr("Look at you, getting things done.")][Math.mod(v, 4)]
+        : kind == ToastKind.online
+        ? [@tr("{} is online this week. Pajamas allowed.", s), @tr("{} goes online this week", s), @tr("No walking to {} this week", s)][Math.mod(v, 3)]
+        : kind == ToastKind.in-person
+        ? [@tr("{} is back in its room this week", s), @tr("{} in person this week. Shoes on!", s)][Math.mod(v, 2)]
+        : kind == ToastKind.file-loaded ? @tr("I saw your changes in schedule.toml and loaded them.")
+        : kind == ToastKind.week-hidden
+        ? @tr("{} class isn't in this study week, so it's hidden" | "{} classes aren't in this study week, so they're hidden" % ToastState.n, App.format-number(ToastState.n))
+        : kind == ToastKind.reloaded
+        ? [@tr("Reloaded. {} course." | "Reloaded. {} courses." % App.course-count, App.format-number(App.course-count)), @tr("Fresh from the file: {} course" | "Fresh from the file: {} courses" % App.course-count, App.format-number(App.course-count))][Math.mod(v, 2)]
+        : kind == ToastKind.undone-back
+        ? [@tr("Brought back {}", s), @tr("{} is back, like it never left", s), @tr("Phew. {} is back.", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone-gone
+        ? [@tr("Took {} off again", s), @tr("Okay, no {} then", s), @tr("Never mind {}. It's gone again.", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone-changed
+        ? [@tr("{} is back to how it was", s), @tr("Took back the change to {}", s), @tr("{}, just like before", s)][Math.mod(v, 3)]
+        : kind == ToastKind.undone
+        ? [@tr("Undone."), @tr("Undone. Where were we?"), @tr("One step back.")][Math.mod(v, 3)]
+        : kind == ToastKind.redone-back
+        ? [@tr("Redid: {} is back", s), @tr("Brought {} back again", s), @tr("Restored {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone-gone
+        ? [@tr("Redid: {} removed", s), @tr("Took {} off again", s), @tr("Okay, {} is gone again", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone-changed
+        ? [@tr("Redid the change to {}", s), @tr("Reapplied {}", s), @tr("Back to the newer {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.redone
+        ? [@tr("Redone."), @tr("One step forward."), @tr("Back where we were.")][Math.mod(v, 3)]
+        : kind == ToastKind.restored
+        ? [@tr("{} is back on", s), @tr("{} is happening after all", s), @tr("Back on the timetable: {}", s)][Math.mod(v, 3)]
+        : kind == ToastKind.retro-unlocked
+        ? [@tr("Retro Pixel unlocked! Welcome to 1989."), @tr("Secret unlocked: Retro Pixel is now in Settings!"), @tr("Konami code accepted! Retro Pixel unlocked.")][Math.mod(v, 3)]
+        : kind == ToastKind.theme-saved
+        ? [@tr("Saved theme {}", s), @tr("Theme {} is ready", s)][Math.mod(v, 2)]
+        : kind == ToastKind.theme-deleted
+        ? [@tr("Deleted theme {}", s), @tr("Removed theme {}", s)][Math.mod(v, 2)]
+        : kind == ToastKind.clash && ToastState.subject-2 == s
+        ? [@tr("Two {} classes at the same time now", s), @tr("{} is double-booked with itself", s),
+           @tr("Heads up: {} overlaps its own class", s)][Math.mod(v, 3)]
+        : kind == ToastKind.clash
+        ? [@tr("{} now overlaps {}", s, ToastState.subject-2), @tr("Heads up: {} clashes with {}", s, ToastState.subject-2),
+           @tr("Double-booked! {} and {} overlap", s, ToastState.subject-2)][Math.mod(v, 3)]
+        : "";
+
+    visible: active || shown > 0.01;
+
+    // #56: cap width to the window so Undo and Keep both never get pushed off screen.
+    box := Rectangle {
+        width: min(row.preferred-width, max(260px, root.width - 32px));
+        height: 44px;
+        x: (root.width - self.width) / 2;
+        y: root.height - 24px - self.height + (1 - root.shown) * 40px + bump.value * 8px;
+        opacity: clamp(root.shown, 0, 1);
+        border-radius: Theme.retro ? 0px : 12px;
+        background: Theme.toast-bg;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 14px;
+        drop-shadow-color: Theme.shadow;
+        animate background { duration: Theme.medium; }
+
+        hover := TouchArea { }
+
+        DrainingBorder { left: root.left; line-color: Theme.toast-fg; }
+
+        row := HorizontalLayout {
+            padding-left: Theme.rtl && (ToastState.can-undo || root.quiet != "") ? 7px : 16px;
+            padding-right: !Theme.rtl && (ToastState.can-undo || root.quiet != "") ? 7px : 16px;
+            spacing: root.quiet != "" ? 8px : 12px;
+            if Theme.rtl && ToastState.can-undo: UndoButton { hovering(on) => { root.on-button = on; } }
+            if Theme.rtl && root.quiet != "": QuietButton { text: root.quiet; clicked => { root.quiet-clicked(); } hovering(on) => { root.on-button = on; } }
+            Text {
+                text: root.message;
+                color: Theme.toast-fg;
+                font-size: 13.5px;
+                font-weight: 500;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+            if !Theme.rtl && root.quiet != "": QuietButton { text: root.quiet; clicked => { root.quiet-clicked(); } hovering(on) => { root.on-button = on; } }
+            if !Theme.rtl && ToastState.can-undo: UndoButton { hovering(on) => { root.on-button = on; } }
+        }
+    }
+}

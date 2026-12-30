@@ -74,27 +74,29 @@ component TodayTag inherits VerticalLayout {
 }
 
 // The next event (holidays aside) from the running semester, from a week before: "CS 201 midterm in 3 days".
+// #56: capped at 260 px so long event titles never squeeze the weekday heading.
 component Countdown inherits VerticalLayout {
     property <EventView> e: App.countdown-event;
     alignment: end;
     Rectangle {
         height: 30px;
-        width: row.preferred-width;
-        border-radius: 8px;
+        width: min(row.preferred-width, 260px);
+        border-radius: Theme.radius-block;
         background: ta.has-hover ? Theme.surface.mix(Theme.text, 0.96) : Theme.surface;
-        border-width: 1px;
+        border-width: Theme.border-width;
         border-color: Theme.card-edge;
+        clip: true;
         accessible-role: button;
         accessible-label: e.code + " " + Words.countdown(e);
         row := HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;
             spacing: 8px;
-            if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
-            if Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            if !Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: Theme.retro ? 0px : 2px; background: Theme.dot(root.e.color); } }
+            if Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
             if root.e.code != "": Text { text: root.e.code; color: Theme.text; font-family: Theme.mono; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-            if !Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-            if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 2px; background: Theme.dot(root.e.color); } }
+            if !Theme.rtl: Text { text: Words.countdown(root.e); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+            if Theme.rtl: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: Theme.retro ? 0px : 2px; background: Theme.dot(root.e.color); } }
         }
         ta := TouchArea {
             mouse-cursor: pointer;

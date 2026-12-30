@@ -141,9 +141,10 @@ impl Controller {
         self.load_file(false);
     }
 
-    /// Loads the schedule file when it was edited outside the app. Runs every few seconds, but
-    /// not while something is open that points into the schedule.
+    /// Loads the schedule file (and custom `.toml` themes) when edited outside the app.
+    /// Runs every few seconds, but not while something is open that points into the schedule.
     pub fn check_file(&self) {
+        self.reload_themes_if_changed();
         let busy = self.ui.upgrade().is_none_or(|ui| {
             let app = ui.global::<App>();
             app.get_covered() || app.get_picked() >= 0 || app.get_show_welcome() || app.get_language_moment()

@@ -27,6 +27,7 @@
 
 mod mistake;
 mod settings;
+mod themes;
 
 use std::{
     cell::RefCell,
@@ -43,8 +44,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub use mistake::Mistake;
 pub use settings::{
-    AttendanceSettings, ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, TimeFormat,
+    AttendanceSettings, ReminderSettings, ReminderSound, ReminderStyle, Settings, ThemeMode, ThemeStyle, TimeFormat,
 };
+pub use themes::{CustomTheme, LoadedTheme, ThemeBase, ThemeTokens, slugify};
 
 /// Format version of `schedule.toml` written by this build.
 pub const SCHEDULE_VERSION: u32 = 4;
@@ -188,6 +190,77 @@ impl Store {
 
     pub fn settings_path(&self) -> PathBuf {
         self.dir.join(SETTINGS_FILE)
+    }
+
+    pub fn themes_dir(&self) -> PathBuf {
+        self.dir.join("themes")
+    }
+
+    /// Loads every valid `.toml` theme from `<data-dir>/themes/`, sorted by display name.
+    /// Broken or unreadable theme files are skipped without touching them.
+    pub fn load_themes(&self) -> Vec<LoadedTheme> {
+        let dir = self.themes_dir();
+        let Ok(entries) = fs::read_dir(&dir) else { return Vec::new() };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()).is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let Ok(mut theme) = toml::from_str::<CustomTheme>(&text) else { continue };
+            if theme.name.trim().is_empty() {
+                theme.name = stem.to_owned();
+            }
+            out.push(LoadedTheme { slug: stem.to_owned(), theme });
+        }
+        out.sort_by(|a, b| a.theme.name.to_lowercase().cmp(&b.theme.name.to_lowercase()).then(a.slug.cmp(&b.slug)));
+        out
+    }
+
+    /// Saves a custom theme atomically into `<data-dir>/themes/<slug>.toml`.
+    pub fn save_theme(&self, slug: &str, theme: &CustomTheme) -> Result<String, StorageError> {
+        let slug = slugify(slug);
+        let dir = self.themes_dir();
+        fs::create_dir_all(&dir).map_err(|source| StorageError::Io { path: dir.clone(), source })?;
+        let path = dir.join(format!("{slug}.toml"));
+        let body = toml::to_string_pretty(theme)?;
+        write_safely(&path, body.as_bytes()).map_err(|source| StorageError::Io { path, source })?;
+        Ok(slug)
+    }
+
+    /// Removes `<data-dir>/themes/<slug>.toml` if it exists.
+    pub fn delete_theme(&self, slug: &str) -> Result<(), StorageError> {
+        let slug = slugify(slug);
+        let path = self.themes_dir().join(format!("{slug}.toml"));
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(StorageError::Io { path, source }),
+        }
+    }
+
+    /// Lightweight fingerprint of `<data-dir>/themes/` so the app auto-reloads hand-edited themes.
+    pub fn themes_stamp(&self) -> u64 {
+        let dir = self.themes_dir();
+        let Ok(entries) = fs::read_dir(&dir) else { return 0 };
+        let mut items: Vec<(String, u64, Option<SystemTime>)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                if path.extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("toml")) {
+                    return None;
+                }
+                let name = path.file_name()?.to_string_lossy().into_owned();
+                let meta = fs::metadata(&path).ok()?;
+                Some((name, meta.len(), meta.modified().ok()))
+            })
+            .collect();
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut hasher = DefaultHasher::new();
+        items.hash(&mut hasher);
+        hasher.finish()
     }
 
     pub fn load_settings(&self) -> Loaded<Settings> {
@@ -879,6 +952,59 @@ due = "someday"
             panic!("{:?}", loaded.notices)
         };
         assert_eq!(name, "schedule.backup.toml");
+        fs::remove_dir_all(store.dir()).unwrap();
+    }
+
+    #[test]
+    fn custom_themes_save_load_dual_mode_and_delete() {
+        let store = temp_store("custom-themes");
+        assert!(store.load_themes().is_empty());
+        let initial_stamp = store.themes_stamp();
+
+        let matcha = CustomTheme {
+            name: "Matcha Study!".into(),
+            base: ThemeBase::Light,
+            colors: ThemeTokens {
+                bg: Some("#E8F0E5".into()),
+                surface: Some("#F6FAF4".into()),
+                text: Some("#173021".into()),
+                accent: Some("#1B5E3A".into()),
+                ..Default::default()
+            },
+            light: None,
+            dark: None,
+        };
+        let slug = store.save_theme(&matcha.name, &matcha).unwrap();
+        assert_eq!(slug, "matcha-study");
+        assert_ne!(store.themes_stamp(), initial_stamp);
+
+        // Dual-mode hand-edited theme in the themes folder.
+        let dual_toml = r##"
+name = "Paper Dual"
+base = "light"
+
+[light]
+bg = "#FAFAFA"
+
+[dark]
+bg = "#101018"
+"##;
+        fs::write(store.themes_dir().join("paper-dual.toml"), dual_toml).unwrap();
+
+        let loaded = store.load_themes();
+        assert_eq!(loaded.len(), 2);
+        let dual = loaded.iter().find(|t| t.slug == "paper-dual").expect("dual theme");
+        assert!(!dual.theme.resolves_dark(false));
+        assert!(dual.theme.resolves_dark(true));
+        assert_eq!(dual.theme.tokens_for(false).bg.as_deref(), Some("#FAFAFA"));
+        assert_eq!(dual.theme.tokens_for(true).bg.as_deref(), Some("#101018"));
+
+        // Invalid TOML is skipped without breaking valid themes.
+        fs::write(store.themes_dir().join("broken.toml"), "not = [valid").unwrap();
+        assert_eq!(store.load_themes().len(), 2);
+
+        store.delete_theme(&slug).unwrap();
+        assert_eq!(store.load_themes().len(), 1);
         fs::remove_dir_all(store.dir()).unwrap();
     }
 }

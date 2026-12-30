@@ -529,11 +529,12 @@ component ClassBlock inherits Rectangle {
         transform-rotation: tilt.value * 1deg;
         width: parent.width;
         height: parent.height + follow-len.value / 60 * root.hour-h;
-        border-radius: root.wide ? 10px : Theme.radius-block;
+        border-radius: root.wide ? (Theme.retro ? 0px : 10px) : Theme.radius-block;
         background: root.paper;
-        // Flat: no outline, except a ring for the class happening now, while dragging, or on a clash.
-        border-width: root.mode != 0 || root.live ? 2px : root.block.clash && !root.plan ? 1.5px : 0px;
-        border-color: root.drag-clash ? Theme.danger : root.mode != 0 || root.live ? Theme.accent : Theme.danger;
+        // Flat: no outline, except a ring for the class happening now, while dragging, on a clash,
+        // or in High Contrast / Retro Pixel themes (Theme.block-border).
+        border-width: root.mode != 0 || root.live ? 2px : root.block.clash && !root.plan ? 1.5px : root.plan ? 0px : Theme.block-border;
+        border-color: root.drag-clash ? Theme.danger : root.mode != 0 || root.live ? Theme.accent : root.block.clash && !root.plan ? Theme.danger : root.ink;
         // Always there, only its colour fades: a shadow that grows pushes the text about.
         drop-shadow-blur: root.mode != 0 ? 22px : root.live ? 20px : 12px;
         drop-shadow-offset-y: root.mode != 0 ? 10px : root.live ? 8px : 4px;
@@ -602,12 +603,12 @@ component ClassBlock inherits Rectangle {
                 max-height: root.name-lines * (root.tier == 3 ? 17px : 15px) + 1px;
                 horizontal-alignment: root.start-align;
             }
-            // The teacher, when the block has the height for it.
+            // The teacher, when the block has the height for it (#57: 92% ink keeps >= 4.5:1).
             if root.tier >= 2 && !root.tiny && root.course.instructor != "" && !root.overnight && (!root.spill || root.h >= 84px): Rectangle { height: 3px; }
             if root.tier >= 2 && !root.tiny && root.course.instructor != "" && !root.overnight && (!root.spill || root.h >= 84px): Text {
                 text: root.course.instructor;
                 color: root.ink;
-                opacity: 0.8;
+                opacity: 0.92;
                 font-size: 11px;
                 overflow: elide;
                 horizontal-alignment: root.start-align;
@@ -1099,6 +1100,41 @@ component ScrollHelper {
     }
 }
 
+// Shared hour lines and hour labels for Week and Day views (#113).
+component HourGridLines inherits Rectangle {
+    in property <int> hours;
+    in property <int> first-hour;
+    in property <length> pad;
+    in property <length> hour-h;
+    in property <length> label-w;
+    in property <length> line-x;
+    in property <length> line-w;
+    in property <bool> now-in-range;
+    in property <length> now-y;
+
+    for h in root.hours + 1: Rectangle {
+        x: root.line-x;
+        y: root.pad + h * root.hour-h;
+        width: root.line-w;
+        height: 1px;
+        background: Theme.line;
+    }
+
+    for h in root.hours + 1: Text {
+        x: Theme.rtl ? root.width - root.label-w + 10px : 0;
+        y: root.pad + h * root.hour-h - 8px;
+        width: root.label-w - 10px;
+        height: 16px;
+        text: App.hour-labels.length >= 24 ? App.hour-labels[Math.mod(root.first-hour + h, 24)] : "";
+        color: Theme.muted;
+        font-family: Theme.mono;
+        font-size: 10.5px;
+        horizontal-alignment: Theme.rtl ? left : right;
+        vertical-alignment: center;
+        opacity: root.now-in-range && abs(root.now-y - (root.pad + h * root.hour-h)) < 14px ? 0 : 1;
+    }
+}
+
 // Nothing the whole week, or on the day in the Day view: a holiday or no semester.
 component DayOffNote inherits Rectangle {
     in property <int> off;
@@ -1107,8 +1143,8 @@ component DayOffNote inherits Rectangle {
     Rectangle {
         width: min(parent.width - 40px, lines.preferred-width);
         height: lines.preferred-height;
-        border-radius: 12px;
-        background: Theme.bg;   // covers the hour lines behind the text
+        border-radius: Theme.radius;
+        background: Theme.surface;   // covers the hour lines behind the text
         lines := VerticalLayout {
             padding: 14px;
             padding-left: 26px;
@@ -1121,6 +1157,11 @@ component DayOffNote inherits Rectangle {
 }
 
 export component Timetable inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: Theme.border-width;
+    border-color: Theme.card-edge;
+    clip: true;
     // The lines about days off: fresh ones for every week.
     property <int> off-v;
     property <int> shift: App.week-shift;
@@ -1377,12 +1418,18 @@ export component Timetable inherits Rectangle {
             label-w: root.label-w;
         }
 
-        for h in root.hours + 1: Rectangle {
-            x: Theme.rtl ? 0 : root.label-w;
-            y: root.pad + h * root.hour-h;
-            width: root.width - root.label-w;
-            height: 1px;
-            background: Theme.line;
+        HourGridLines {
+            width: parent.width;
+            height: max(parent.content-height, root.body-h);
+            hours: root.hours;
+            first-hour: root.eff-first;
+            pad: root.pad;
+            hour-h: root.hour-h;
+            label-w: root.label-w;
+            line-x: Theme.rtl ? 0 : root.label-w;
+            line-w: root.width - root.label-w;
+            now-in-range: root.now-in-range;
+            now-y: root.time-y(App.now-line);
         }
 
         for c in root.columns: Rectangle {
@@ -1400,21 +1447,6 @@ export component Timetable inherits Rectangle {
             gap: 4px;
         }
 
-        for h in root.hours + 1: Text {
-            x: Theme.rtl ? root.width - root.label-w + 10px : 0;
-            y: root.pad + h * root.hour-h - 8px;
-            width: root.label-w - 10px;
-            height: 16px;
-            text: App.hour-labels.length >= 24 ? App.hour-labels[Math.mod(root.eff-first + h, 24)] : "";
-            color: Theme.muted;
-            font-family: Theme.mono;
-            font-size: 10.5px;
-            horizontal-alignment: Theme.rtl ? left : right;
-            vertical-alignment: center;
-            // Hide the hour label under the "now" pill.
-            opacity: root.now-in-range && abs(root.time-y(App.now-line) - (root.pad + h * root.hour-h)) < 14px ? 0 : 1;
-        }
-
         // Days off: what's going on, in the middle of the empty column.
         for day[c] in App.days: Rectangle {
             visible: day.off > 0 && App.week-off == 0 && day.blocks.length == 0;
@@ -1423,7 +1455,7 @@ export component Timetable inherits Rectangle {
             width: root.col-w - 10px;
             height: note.preferred-height;
             // Covers the hour lines behind the text.
-            background: day.state == 0 ? Theme.today-col : Theme.bg;
+            background: day.state == 0 ? Theme.today-col : Theme.surface;
             note := VerticalLayout {
             padding: 6px;
             spacing: 3px;
@@ -1513,6 +1545,11 @@ export component Timetable inherits Rectangle {
 
 // One day: wide blocks with room for the details. Shows the "now" line on today.
 export component DayTimetable inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: Theme.border-width;
+    border-color: Theme.card-edge;
+    clip: true;
     property <int> slot: App.day-slot;
     property <int> column: App.day-column;   // -1 on a day that isn't a study day
     property <DayInfo> day: App.window[slot];
@@ -1710,26 +1747,18 @@ export component DayTimetable inherits Rectangle {
             label-w: root.label-w;
         }
 
-        for h in root.hours + 1: Rectangle {
-            x: root.col-x;
-            y: root.pad + h * root.hour-h;
-            width: root.col-w;
-            height: 1px;
-            background: Theme.line;
-        }
-
-        for h in root.hours + 1: Text {
-            x: Theme.rtl ? root.width - root.label-w + 10px : 0;
-            y: root.pad + h * root.hour-h - 8px;
-            width: root.label-w - 10px;
-            height: 16px;
-            text: App.hour-labels.length >= 24 ? App.hour-labels[Math.mod(root.eff-first + h, 24)] : "";
-            color: Theme.muted;
-            font-family: Theme.mono;
-            font-size: 10.5px;
-            horizontal-alignment: Theme.rtl ? left : right;
-            vertical-alignment: center;
-            opacity: root.now-in-range && abs(root.time-y(App.now-line) - (root.pad + h * root.hour-h)) < 14px ? 0 : 1;
+        HourGridLines {
+            width: parent.width;
+            height: max(parent.content-height, root.body-h);
+            hours: root.hours;
+            first-hour: root.eff-first;
+            pad: root.pad;
+            hour-h: root.hour-h;
+            label-w: root.label-w;
+            line-x: root.col-x;
+            line-w: root.col-w;
+            now-in-range: root.now-in-range;
+            now-y: root.time-y(App.now-line);
         }
 
         for i[k] in root.todays: ClassBlock {

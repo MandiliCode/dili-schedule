@@ -11,10 +11,15 @@ import "fonts/SchibstedGrotesk-ExtraBold.ttf";
 import "fonts/IBMPlexMono-Regular.ttf";
 import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
+import "fonts/PixelifySans-Regular.ttf";
+import "fonts/PixelifySans-Medium.ttf";
+import "fonts/PixelifySans-SemiBold.ttf";
+import "fonts/PixelifySans-Bold.ttf";
 
-import { Theme, ThemeChoice } from "theme.slint";
-import { App, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView, UnconfirmedView, SessionView, AttendanceCourseView } from "state.slint";
+import { Theme, ThemeChoice, ThemeStyleChoice } from "theme.slint";
+import { App, CalendarState, ToastState, ReminderState, ThemeState, WindowState, CustomThemeView, Days, Messages, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, SoundEffect, Words, EventView, CalendarCell, CalendarDay, AgendaItem, TodoView, UnconfirmedView, SessionView, AttendanceCourseView } from "state.slint";
 import { TopBar, OtherSemesterBar, WarningBanner, DatesTip, EmptyState } from "parts.slint";
+import { TitleBar } from "titlebar.slint";
 import { MonthView } from "calendar.slint";
 import { EventEditor, EventEditorView, EventProblem } from "event.slint";
 import { DatePicker, DatePickerView, DateCell } from "dates.slint";
@@ -26,8 +31,11 @@ import { NavBar } from "navbar.slint";
 import { CoursePopup } from "popup.slint";
 import { ActionMenu, ActionMenuView } from "menu.slint";
 import { AppTray } from "tray.slint";
-import { CourseEditor, NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, Toast, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, MeetingDraft, EditorProblem, LinkDialog, LinkDialogView } from "editor.slint";
-import { HueRing, EmojiPicker } from "dialog.slint";
+import { CourseEditor, Editor, MeetingDraft, EditorProblem } from "editor.slint";
+import { NameDialogView, HideDialogView, ConfirmDialogView, HueRingView, EmojiPickerView, LinkDialogView } from "dialogs.slint";
+import { Toast } from "toast.slint";
+import { HueRing, EmojiPicker, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, LinkDialog } from "dialog.slint";
+import { ThemeEditor, ThemeEditorDrawer } from "theme_editor.slint";
 import { Dev } from "devtools.slint";
 import { Timetable, DayTimetable } from "timetable.slint";
 import { TimePicker, TimePickerView } from "picker.slint";
@@ -39,22 +47,30 @@ import { Tween, Spring } from "widgets.slint";
 
 // Exported so the Rust side can use them.
 export { AppTray }
-export { App, Days, Messages, Theme, ThemeChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog, UnconfirmedView, SessionView, AttendanceCourseView }
+export { App, CalendarState, ToastState, ReminderState, ThemeState, WindowState, ThemeEditor, CustomThemeView, Days, Messages, Theme, ThemeChoice, ThemeStyleChoice, CourseView, MeetingView, BlockView, StatusView, StatusKind, LanguageView, SemesterView, ToastKind, DayInfo, Editor, NameDialog, NameProblem, HideDialog, Confirm, ConfirmKind, TimePicker, MeetingDraft, EditorProblem, Words, EventView, CalendarCell, CalendarDay, AgendaItem, EventEditor, EventProblem, DatePicker, DateCell, Dev, TodoView, TodoEditor, TodoProblem, PlanEditor, PlanProblem, PlanDate, LinkDialog, UnconfirmedView, SessionView, AttendanceCourseView }
 
-// The divider next to the sidebar: drag it to resize the sidebar (260–420 px),
-// double-click it to go back to the default width.
+// The subtle resize grip beside the floating sidebar card (290–420 px, #95);
+// double-click to go back to the default width (312 px).
 component SidebarHandle inherits Rectangle {
     in property <length> limit: 420px;
     property <length> start-width;
     property <length> start-x;
     property <bool> dragging;
-    width: 1px;
-    background: ta.has-hover || dragging ? Theme.line-strong.mix(Theme.text, 0.6) : Theme.divider;
-    animate background { duration: Theme.fast; }
+    width: 10px;
+    background: transparent;
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: ta.has-hover || root.dragging ? 44px : 24px;
+        border-radius: 1.5px;
+        background: ta.has-hover || root.dragging ? Theme.accent : Theme.divider;
+        opacity: ta.has-hover || root.dragging ? 0.85 : 0.45;
+        animate height, opacity, background { duration: Theme.fast; }
+    }
 
     ta := TouchArea {
-        x: -4px;
-        width: 9px;
         mouse-cursor: ew-resize;
         changed pressed => {
             if !self.pressed && root.dragging {
@@ -82,9 +98,8 @@ component SidebarHandle inherits Rectangle {
         }
         moved => {
             if root.dragging {
-                // Measured in window coordinates: the handle itself moves while dragging.
                 let delta = (self.absolute-position.x + self.mouse-x - root.start-x) * (Theme.rtl ? -1 : 1);
-                App.sidebar-width = clamp(root.start-width + delta, 260px, max(260px, min(420px, root.limit)));
+                App.sidebar-width = clamp(root.start-width + delta, 290px, max(290px, min(420px, root.limit)));
             }
         }
         double-clicked => {
@@ -102,11 +117,16 @@ export component AppWindow inherits Window {
     min-width: 780px;
     min-height: 600px;
     default-font-family: Theme.font-family;
-    background: Theme.bg;
-    animate background { duration: Theme.medium; }
+    background: Theme.window-bg;
 
-    // Little sounds: switching between Week and Day (however it's done), and a course's
-    // details popping up.
+    // Notify Rust whenever Windows switches light/dark mode while on System.
+    property <bool> sys-dark: Theme.system-dark;
+    changed sys-dark => { Theme.system-changed(); }
+
+    // Custom blended Windows 11 title bar height (0 on non-Windows).
+    property <length> chrome-h: WindowState.custom-chrome ? 34px : 0px;
+
+    // Little sounds: switching between Week and Day, and a course's details popping up.
     property <bool> sound-view-day: App.view-day;
     changed sound-view-day => {
         App.play-effect(sound-view-day ? SoundEffect.view-day : SoundEffect.view-week);
@@ -121,7 +141,7 @@ export component AppWindow inherits Window {
     property <bool> in-settings: App.settings-open;
     changed in-settings => {
         if in-settings {
-            // Away from a text box behind it, which would go on taking what's typed.
+            ThemeEditor.open = false;
             keys.focus();
             App.settings-opened();
         }
@@ -129,11 +149,10 @@ export component AppWindow inherits Window {
 
     // Narrow windows fold the sidebar away; even narrower ones show the Day view.
     property <length> nav-w: 64px;
-    property <length> side-w: App.sidebar-width;
-    // The timetable never gets narrower than this; below it the sidebar folds away.
+    property <length> side-w: max(290px, App.sidebar-width);
     property <length> min-table: 640px;
     function update-width() {
-        App.narrow = root.width < root.side-w + root.nav-w + 1px + root.min-table;
+        App.narrow = root.width < root.side-w + root.nav-w + 22px + root.min-table;
         App.compact = root.width < 860px;
         if !App.narrow {
             App.sidebar-open = false;
@@ -142,6 +161,21 @@ export component AppWindow inherits Window {
     init => { update-width(); }
     changed width => { update-width(); }
     changed side-w => { update-width(); }
+
+    // #108: single helper that hands keyboard focus back to whichever editor is open (or main window).
+    function keys-back() {
+        if Editor.open {
+            course-editor.focus-keys();
+        } else if EventEditor.open {
+            event-editor.focus-keys();
+        } else if PlanEditor.open {
+            plan-editor.focus-keys();
+        } else if NameDialog.open {
+            semester-window.focus-keys();
+        } else if !App.show-welcome {
+            keys.focus();
+        }
+    }
 
     // The drop-in of a just-added course plays once.
     Timer {
@@ -155,35 +189,48 @@ export component AppWindow inherits Window {
         clicked => { App.picked = -1; }
     }
 
-    // Keyboard: Escape closes the popup or toggles Settings, Ctrl+Z undoes, Ctrl+N adds a course.
     property <bool> tab-cooling;
     Timer {
         interval: 500ms;
         running: root.tab-cooling;
         triggered => { root.tab-cooling = false; }
     }
-    // Something is open on top: a window, a picker, a question or a menu. The keyboard stays in
-    // it, instead of reaching what's behind (Tab would walk there, and Ctrl+Z undo).
     property <bool> covered: dialog-open || Confirm.open || TimePicker.open || DatePicker.open || HueRing.open || EmojiPicker.open || ActionMenu.open;
     changed covered => { App.covered = covered; }
+
     keys := FocusScope {
         enabled: !root.covered;
         init => { self.focus(); }
         key-pressed(event) => {
-            // The language card can't be skipped, and what's open on top comes first.
             if App.language-moment || root.covered {
                 return accept;
             }
-            // While dragging a class, Esc cancels it and other shortcuts stay out of the way.
             if App.block-pressed {
                 if event.text == Key.Escape {
                     App.drag-cancel += 1;
                 }
                 return accept;
             }
-            // The welcome tour hides what these would change.
             if event.modifiers.control && App.show-welcome {
                 return accept;
+            }
+            // Konami code listener (↑ ↑ ↓ ↓ ← → ← → B A) unlocks Retro Pixel permanently.
+            if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !App.show-welcome {
+                if event.text == Key.UpArrow {
+                    ThemeState.konami-key("up");
+                } else if event.text == Key.DownArrow {
+                    ThemeState.konami-key("down");
+                } else if event.text == Key.LeftArrow {
+                    ThemeState.konami-key("left");
+                } else if event.text == Key.RightArrow {
+                    ThemeState.konami-key("right");
+                } else if event.text == "b" || event.text == "B" || event.text == "لا" {
+                    ThemeState.konami-key("b");
+                } else if event.text == "a" || event.text == "A" || event.text == "ش" {
+                    ThemeState.konami-key("a");
+                } else {
+                    ThemeState.konami-key("");
+                }
             }
             if event.modifiers.control && (event.text == "y" || event.text == "Y"
                 || (event.modifiers.shift && (event.text == "z" || event.text == "Z"))) {
@@ -204,8 +251,7 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
-            if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !App.show-welcome && !App.settings-open {
-                // Tab switches between the Week and Day views, at most once every half second.
+            if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !App.show-welcome && !App.settings-open && !ThemeEditor.open {
                 if event.text == Key.Tab && !event.modifiers.shift {
                     if !root.tab-cooling {
                         root.tab-cooling = true;
@@ -220,23 +266,19 @@ export component AppWindow inherits Window {
                     }
                     return accept;
                 }
-                // Day view: the arrow keys, or A / D, step through the days. They follow the
-                // screen (right = the day to the right), so in Arabic right goes back in time.
-                // On an Arabic keyboard A and D are ش and ي.
                 let left = event.text == Key.LeftArrow || event.text == "a" || event.text == "A" || event.text == "ش";
                 let right = event.text == Key.RightArrow || event.text == "d" || event.text == "D" || event.text == "ي";
-                // On the calendar the arrows move the chosen date; Enter opens it.
                 if App.calendar-open {
                     if left || right {
-                        App.move-date(right != Theme.rtl ? 1 : -1);
+                        CalendarState.move-date(right != Theme.rtl ? 1 : -1);
                         return accept;
                     }
                     if event.text == Key.UpArrow || event.text == Key.DownArrow {
-                        App.move-date(event.text == Key.DownArrow ? 7 : -7);
+                        CalendarState.move-date(event.text == Key.DownArrow ? 7 : -7);
                         return accept;
                     }
                     if event.text == Key.Return {
-                        App.open-picked-date();
+                        CalendarState.open-picked-date();
                         return accept;
                     }
                 }
@@ -246,9 +288,10 @@ export component AppWindow inherits Window {
                     return accept;
                 }
             }
-            // Escape: close the course popup if one is open, otherwise show or hide Settings.
             if event.text == Key.Escape {
-                if App.picked >= 0 {
+                if ThemeEditor.open {
+                    ThemeEditor.close();
+                } else if App.picked >= 0 {
                     App.picked = -1;
                 } else if App.sidebar-open {
                     App.sidebar-open = false;
@@ -261,37 +304,40 @@ export component AppWindow inherits Window {
         }
     }
 
-    // English: sidebar | timetable | nav bar.  Arabic: timetable | sidebar | nav bar.
-    // The docked sidebar folds away (and back) on a spring when the window gets narrow:
-    // it slides out under its own edge while the timetable widens to fill the room.
+    // Option A (Floating Sidebar Card): English = [Sidebar card] | [Timetable] | [NavBar],
+    // Arabic = [Timetable] | [Sidebar card] | [NavBar], all cleanly below the 34 px title strip.
     fold := Spring { target: App.narrow ? 0 : 1; stiffness: Theme.soft-k; damping: Theme.soft-d; precision: 0.001; }
     property <float> folded-share: clamp(fold.value, 0, 1);
-    property <length> docked-w: root.side-w * root.folded-share;
+    property <length> docked-w: (root.side-w + 12px) * root.folded-share;
 
     HorizontalLayout {
+        y: root.chrome-h;
+        width: root.width;
+        height: root.height - root.chrome-h;
+
         if !Theme.rtl && root.docked-w > 0.5px: Rectangle {
             width: root.docked-w;
             clip: true;
             Sidebar {
                 width: root.side-w;
-                // Anchored to the moving edge, so it slides out to the left.
+                height: parent.height - 14px;
+                y: 2px;
                 x: parent.width - self.width;
                 opacity: clamp(root.folded-share * 1.6, 0, 1);
             }
         }
         if !Theme.rtl && root.docked-w > 0.5px: SidebarHandle {
-            limit: root.width - root.nav-w - 1px - root.min-table;
+            limit: root.width - root.nav-w - 22px - root.min-table;
             opacity: root.folded-share;
         }
 
         VerticalLayout {
             horizontal-stretch: 1;
-            padding-top: 22px;
-            padding-bottom: 20px;
-            // The same in both views, so the Week and Day tables are equally wide.
-            padding-left: 28px;
-            padding-right: 28px;
-            spacing: 14px;
+            padding-top: WindowState.custom-chrome ? 4px : 20px;
+            padding-bottom: 14px;
+            padding-left: Theme.rtl ? 20px : 14px;
+            padding-right: Theme.rtl ? 14px : 18px;
+            spacing: 12px;
 
             if App.timetable-open: TopBar { }
             if App.viewing-other && App.timetable-open: OtherSemesterBar { }
@@ -300,12 +346,11 @@ export component AppWindow inherits Window {
             if App.calendar-open: MonthView { vertical-stretch: 1; }
             if App.checklist-open: ChecklistPage { vertical-stretch: 1; }
             if App.attendance-open: AttendancePage { vertical-stretch: 1; }
-            // Week ↔ Day: the old view fades out while the new one fades in with a slight zoom.
             if App.timetable-open && App.courses.length > 0: views := Rectangle {
                 vertical-stretch: 1;
                 min-height: 260px;
                 property <bool> day: App.show-day;
-                property <bool> leaving-day;   // which view is fading out
+                property <bool> leaving-day;
                 changed day => {
                     leaving-day = !day;
                     swap.start();
@@ -331,7 +376,7 @@ export component AppWindow inherits Window {
         }
 
         if Theme.rtl && root.docked-w > 0.5px: SidebarHandle {
-            limit: root.width - root.nav-w - 1px - root.min-table;
+            limit: root.width - root.nav-w - 22px - root.min-table;
             opacity: root.folded-share;
         }
         if Theme.rtl && root.docked-w > 0.5px: Rectangle {
@@ -339,20 +384,22 @@ export component AppWindow inherits Window {
             clip: true;
             Sidebar {
                 width: root.side-w;
-                // Slides towards the nav bar.
+                height: parent.height - 14px;
+                y: 2px;
                 x: 0;
                 opacity: clamp(root.folded-share * 1.6, 0, 1);
             }
         }
-        Rectangle { width: 1px; background: Theme.divider; }
         NavBar { width: root.nav-w; }
     }
 
-    // Narrow windows: the sidebar slides in over the timetable (from its own side).
+    // Narrow windows: the floating sidebar slides in over the timetable.
     if App.narrow: Rectangle {
         slide := Spring { target: App.sidebar-open ? 1 : 0; stiffness: Theme.soft-k + 60; damping: Theme.soft-d; precision: 0.001; }
         property <float> shown: slide.value;
-        width: root.width - root.nav-w - 1px;
+        y: root.chrome-h;
+        height: root.height - root.chrome-h;
+        width: root.width - root.nav-w;
         x: 0;
         visible: App.sidebar-open || self.shown > 0.01;
         clip: true;
@@ -363,7 +410,9 @@ export component AppWindow inherits Window {
         }
         Sidebar {
             width: root.side-w;
-            x: Theme.rtl ? parent.width - self.width + (1 - parent.shown) * (self.width + 20px) : -(1 - parent.shown) * (self.width + 20px);
+            height: parent.height - 16px;
+            y: 4px;
+            x: Theme.rtl ? parent.width - self.width - 8px + (1 - parent.shown) * (self.width + 20px) : 8px - (1 - parent.shown) * (self.width + 20px);
             drop-shadow-blur: 30px;
             drop-shadow-color: Theme.shadow;
         }
@@ -374,116 +423,99 @@ export component AppWindow inherits Window {
         height: root.height;
     }
 
-    // Under the messages and dialogs its actions bring up.
     ActionMenuView {
         width: root.width;
         height: root.height;
     }
 
-    // Settings slides out next to the nav bar, which stays usable.
+    // Settings slides out next to the nav bar, below the custom title bar.
     SettingsSheet {
         x: 0;
-        width: root.width - root.nav-w - 1px;
-        height: root.height;
+        y: root.chrome-h;
+        width: root.width - root.nav-w;
+        height: root.height - root.chrome-h;
+    }
+
+    // Live right-side Theme Editor drawer (no dark scrim over the timetable).
+    ThemeEditorDrawer {
+        x: 0;
+        y: root.chrome-h;
+        width: root.width - root.nav-w;
+        height: root.height - root.chrome-h;
     }
 
     Toast {
+        y: root.chrome-h;
         width: root.width - root.nav-w;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
-    // A class started or ended (never takes a click).
     ClassMoment {
+        y: root.chrome-h;
         width: root.width - root.nav-w;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     course-editor := CourseEditor {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     event-editor := EventEditorView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     plan-editor := PlanEditorView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     LinkDialogView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     semester-window := NameDialogView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
     TimePickerView {
         width: root.width;
         height: root.height;
-        closed => {
-            if Editor.open {
-                course-editor.focus-keys();
-            } else if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else {
-                keys.focus();
-            }
-        }
+        closed => { root.keys-back(); }
     }
 
     HueRingView {
         width: root.width;
         height: root.height;
-        closed => {
-            if Editor.open {
-                course-editor.focus-keys();
-            } else if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else {
-                keys.focus();
-            }
-        }
+        closed => { root.keys-back(); }
     }
 
     EmojiPickerView {
         width: root.width;
         height: root.height;
-        closed => {
-            if Editor.open {
-                course-editor.focus-keys();
-            } else if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else {
-                keys.focus();
-            }
-        }
+        closed => { root.keys-back(); }
     }
 
     HideDialogView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
-    // Give the keyboard back to the main window when a dialog closes.
     property <bool> dialog-open: Editor.open || EventEditor.open || PlanEditor.open || LinkDialog.open || NameDialog.open || HideDialog.open;
     changed dialog-open => {
         if !dialog-open {
             keys.focus();
         }
     }
-    // The checklist's text box gives the keyboard back; so does leaving the page.
     property <int> focus-window: App.focus-window;
     changed focus-window => { keys.focus(); }
     property <bool> on-timetable: App.timetable-open;
@@ -506,46 +538,35 @@ export component AppWindow inherits Window {
     }
 
     Welcome {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
     }
 
-    // Above the welcome tour too, so the tour's study-week dates can open it.
     DatePickerView {
         width: root.width;
         height: root.height;
-        closed => {
-            if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else if NameDialog.open {
-                semester-window.focus-keys();
-            } else if !App.show-welcome {
-                keys.focus();
-            }
-        }
+        closed => { root.keys-back(); }
     }
 
-    // Above everything else, the welcome tour included.
     ConfirmDialogView {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
-        closed => {
-            if Editor.open {
-                course-editor.focus-keys();
-            } else if EventEditor.open {
-                event-editor.focus-keys();
-            } else if PlanEditor.open {
-                plan-editor.focus-keys();
-            } else if !App.show-welcome {
-                keys.focus();
-            }
-        }
+        height: root.height - root.chrome-h;
+        closed => { root.keys-back(); }
     }
 
     LanguageMoment {
+        y: root.chrome-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.chrome-h;
+    }
+
+    // Always on top so you can drag, minimize, maximize, or close even while Settings or a dialog is open.
+    TitleBar {
+        x: 0;
+        y: 0;
+        width: root.width;
+        dimmed: App.settings-open || (App.narrow && App.sidebar-open) || root.dialog-open || Confirm.open || App.show-welcome;
     }
 }

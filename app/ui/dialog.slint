@@ -2,6 +2,7 @@
 // notices, and the small floating cards that open from a button.
 
 import { Theme } from "theme.slint";
+import { App } from "state.slint";
 import { Icon, Icons, KeyHint, Label, Spring } from "widgets.slint";
 
 export component Notice inherits Rectangle {
@@ -84,9 +85,9 @@ export component Dialog inherits Rectangle {
         y: max(20px, (root.height - max(self.height, root.steady-height)) / 2) + (1 - root.shown) * 22px;
         opacity: clamp(root.shown, 0, 1);
         transform-scale: 0.95 + 0.05 * root.shown;
-        border-radius: 18px;
+        border-radius: Theme.retro ? 0px : Theme.radius + 4px;
         background: Theme.surface;
-        border-width: 1px;
+        border-width: Theme.border-width;
         border-color: Theme.card-edge;
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 30px;
@@ -210,7 +211,7 @@ export component SaveButton inherits Rectangle {
     callback clicked;
     height: 38px;
     width: row.preferred-width + 36px;
-    border-radius: 9px;
+    border-radius: Theme.radius-small;
     background: ta.pressed ? Theme.accent.mix(Theme.bg, 0.85) : ta.has-hover ? Theme.accent.mix(Theme.bg, 0.92) : Theme.accent;
     accessible-role: button;
     accessible-label: @tr("Save");
@@ -274,9 +275,9 @@ export component FloatingCard inherits Rectangle {
             : root.anchor-y + root.anchor-h + 8px + (1 - root.shown) * 8px;
         opacity: clamp(root.shown, 0, 1);
         transform-scale: 0.92 + 0.08 * root.shown;
-        border-radius: 14px;
+        border-radius: Theme.radius;
         background: Theme.surface;
-        border-width: 1px;
+        border-width: Theme.border-width;
         border-color: Theme.card-edge;
         drop-shadow-blur: 36px;
         drop-shadow-offset-y: 14px;
@@ -334,6 +335,126 @@ export global EmojiPicker {
         anchor-y = y;
         anchor-w = w;
         anchor-h = h;
+        open = true;
+    }
+}
+
+// What stopped a semester from being saved.
+export enum NameProblem { none, missing-dates, end-before-start, overlap }
+
+export global NameDialog {
+    in-out property <bool> open;
+    in-out property <bool> renaming;     // false = new semester
+    in-out property <bool> asking-dates; // opened at start for a semester saved without dates
+    in-out property <string> name;
+    in-out property <bool> copy-courses;
+    in property <string> start;
+    in property <string> end;
+    in property <NameProblem> problem;
+    in property <string> overlap-name;
+    in-out property <int> variant;
+    callback opened();
+    callback confirm();
+
+    public function show(rename: bool, current-name: string) {
+        renaming = rename;
+        asking-dates = false;
+        name = current-name;
+        copy-courses = false;
+        variant = App.phrase("semester-dates");
+        opened();
+        open = true;
+    }
+    public function show-missing-dates(current-name: string) {
+        renaming = true;
+        asking-dates = true;
+        name = current-name;
+        copy-courses = false;
+        variant = App.phrase("semester-dates");
+        opened();
+        open = true;
+    }
+}
+
+// "Are you sure?" before deleting a semester/course, replacing/clearing the schedule,
+// saving 0 credit hours, or leaving an unsaved editor.
+export enum ConfirmKind { none, delete-semester, delete-course, load-sample, clear, zero-hours, unsaved }
+
+export global Confirm {
+    in-out property <bool> open;
+    in-out property <ConfirmKind> kind;
+    in-out property <string> subject;
+    in-out property <int> index;
+    in-out property <int> variant;
+    callback cancelled();
+    callback answer-yes();
+    callback answer-discard();
+
+    public function ask(what: ConfirmKind, about: string, i: int) {
+        kind = what;
+        subject = about;
+        index = i;
+        variant = App.phrase(what == ConfirmKind.delete-semester ? "confirm-semester"
+            : what == ConfirmKind.delete-course ? "confirm-course"
+            : what == ConfirmKind.load-sample ? "confirm-sample"
+            : what == ConfirmKind.clear ? "confirm-clear"
+            : what == ConfirmKind.unsaved ? "confirm-unsaved"
+            : "confirm-zero");
+        open = true;
+    }
+    public function yes() {
+        if !open {
+            return;
+        }
+        open = false;
+        answer-yes();
+    }
+    public function discard() {
+        if !open {
+            return;
+        }
+        open = false;
+        answer-discard();
+    }
+}
+
+// "Hide CS 201 for now?" with an optional reason.
+export global HideDialog {
+    in-out property <bool> open;
+    in-out property <int> course;
+    in-out property <string> code;
+    in-out property <int> choice: -1;   // 0 finished, 1 dropped, 2 on a break, 3 own words, -1 none
+    in-out property <string> custom;
+
+    public function show(index: int, course-code: string) {
+        course = index;
+        code = course-code;
+        choice = -1;
+        custom = "";
+        open = true;
+    }
+    public function confirm() {
+        if !open {
+            return;
+        }
+        App.hide-course(course, choice == 0 ? "finished" : choice == 1 ? "dropped" : choice == 2 ? "break" : choice == 3 ? custom : "");
+        open = false;
+    }
+}
+
+// A class went online and the course has no link yet: paste it once, or skip it.
+export global LinkDialog {
+    in-out property <bool> open;
+    in-out property <string> code;
+    in-out property <string> link;
+    in-out property <bool> bad;
+    in-out property <int> v;
+    callback save();
+    public function show(course-code: string) {
+        code = course-code;
+        link = "";
+        bad = false;
+        v = App.phrase("ask-link");
         open = true;
     }
 }

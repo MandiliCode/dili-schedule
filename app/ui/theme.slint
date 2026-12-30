@@ -1,83 +1,96 @@
 // Colors, sizes and fonts. Every screen reads from here, so changing a value
-// restyles the whole app. Full theme files (Mica, OLED Black, …) build on this in v0.9.
+// restyles the whole app. Built-in themes (Paper & Ink, Mica, OLED Black, High Contrast,
+// Retro Pixel), Windows accent colour, and custom `.toml` themes are resolved in Rust
+// (`app/src/themes.rs`) and pushed into this global.
 
 import { Palette } from "std-widgets.slint";
 
 export enum ThemeChoice { system, light, dark }
 
+export enum ThemeStyleChoice { default, mica, oled, high-contrast, retro, custom }
+
 export global Theme {
     in-out property <ThemeChoice> choice: ThemeChoice.system;
-    out property <bool> dark: choice == ThemeChoice.system ? Palette.color-scheme == ColorScheme.dark : choice == ThemeChoice.dark;
+    in-out property <ThemeStyleChoice> style: ThemeStyleChoice.default;
+
+    // Tracks Windows' light/dark preference so AppWindow can notify Rust when it flips.
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+    callback system-changed();
+
+    // Resolved mode & style flags (pushed from Rust; safe defaults for headless previews).
+    in property <bool> dark: choice == ThemeChoice.system ? system-dark : choice == ThemeChoice.dark;
+    in property <bool> mica: false;
+    in property <bool> retro: false;
+    in property <bool> high-contrast: false;
+    in property <bool> oled: false;
 
     // Right-to-left layout (Arabic).
     in property <bool> rtl: false;
     in property <string> font-family: "";
+    in property <string> mono: "IBM Plex Mono";
 
-    // "Paper & ink" (v0.4): creamy paper and near-black ink in light mode,
-    // near-black paper and pale ink in dark mode. Values come from the design canvas.
-
-    // Surfaces
-    out property <color> bg: dark ? #0F0F11 : #F5F4F0;          // window
-    out property <color> sidebar: dark ? #131316 : #F5F4F0;
-    out property <color> divider: dark ? #1F1F23 : #E2DFD8;     // between sidebar, timetable and nav bar
-    out property <color> surface: dark ? #18181B : #FFFFFF;     // cards, popup, dialogs
-    out property <color> card-edge: dark ? #232327 : #E2DFD8;   // dark: border; light: 1px line under the card
-    out property <color> surface-2: dark ? #1F1F24 : #F2F0EB;   // small filled controls (close button, time chips)
-    out property <color> track: dark ? #1C1C20 : #E8E6E0;       // segmented control track
-    out property <color> thumb: dark ? #2C2C31 : #FFFFFF;       // segmented control thumb
-    out property <color> field: dark ? #141417 : #FAF9F7;       // text boxes
+    // Surfaces (defaults match Paper & Ink Light/Dark with #57 contrast fixes).
+    in property <color> bg: dark ? #0F0F11 : #F5F4F0;
+    in property <color> window-bg: bg;
+    in property <color> sidebar: dark ? #151518 : #FFFFFF;
+    in property <color> divider: dark ? #222227 : #E2DFD8;
+    in property <color> surface: dark ? #18181B : #FFFFFF;
+    in property <color> card-edge: dark ? #25252A : #E2DFD8;
+    in property <color> surface-2: dark ? #202025 : #F2F0EB;
+    in property <color> track: dark ? #1C1C20 : #E8E6E0;
+    in property <color> thumb: dark ? #2C2C31 : #FFFFFF;
+    in property <color> field: dark ? #131316 : #FAF9F7;
 
     // Text
-    out property <color> text: dark ? #ECEBE6 : #141416;
-    out property <color> text-2: dark ? #9B9890 : #5E5C57;
-    out property <color> muted: dark ? #8C897F : #6F6C66;
-    out property <color> faint: dark ? #77746C : #8A877F;
+    in property <color> text: dark ? #ECEBE6 : #141416;
+    in property <color> text-2: dark ? #A6A39B : #56544F;
+    in property <color> muted: dark ? #949188 : #696660;
+    in property <color> faint: dark ? #7C7971 : #7C7971;
 
     // Lines
-    out property <color> line: dark ? #232327 : #E3E0D9;        // hour lines, light separators
-    out property <color> line-strong: dark ? #2A2A2F : #DDD9D1; // borders of fields and buttons
-    out property <color> col-line: dark ? #1D1D21 : #E8E5DF;    // between day columns
-    out property <color> today-col: dark ? #151518 : #EFEDE7;
-    out property <color> progress-track: dark ? #26262B : #EFEDE8;
+    in property <color> line: dark ? #232327 : #E3E0D9;
+    in property <color> line-strong: dark ? #34343B : #D6D2C9;
+    in property <color> col-line: dark ? #1D1D21 : #E8E5DF;
+    in property <color> today-col: dark ? #151518 : #EFEDE7;
+    in property <color> progress-track: dark ? #26262B : #EFEDE8;
 
-    // Ink: buttons, selected states, toggles. `on-accent` is the text on top of it.
-    out property <color> accent: dark ? #ECEBE6 : #141416;
-    out property <color> on-accent: dark ? #0F0F11 : #F5F4F0;
-    out property <color> accent-fill: dark ? #232328 : #EAE8E2;  // soft selected background
-    out property <color> hover: dark ? #ffffff0d : #1414160a;
-    out property <color> pressed: dark ? #ffffff17 : #14141614;
+    // Ink / Windows accent: buttons, selected states, toggles.
+    in property <color> accent: dark ? #ECEBE6 : #141416;
+    in property <color> on-accent: dark ? #0F0F11 : #F5F4F0;
+    in property <color> accent-fill: dark ? #232328 : #EAE8E2;
+    in property <color> hover: dark ? #ffffff0d : #1414160a;
+    in property <color> pressed: dark ? #ffffff17 : #14141614;
 
-    // Signal: the "now" line, time pill and live dot.
-    out property <color> now: dark ? #FF5B3D : #E0442A;
-    out property <color> on-now: dark ? #0F0F11 : #FFFFFF;
-    out property <color> danger: dark ? #F2786C : #B3261E;
+    // Signal: the "now" line, time pill and live dot (`now-text` meets >= 4.5:1 for small text).
+    in property <color> now: dark ? #FF5B3D : #D93D24;
+    in property <color> now-text: dark ? #FF6A4D : #C23720;
+    in property <color> on-now: dark ? #0F0F11 : #FFFFFF;
+    in property <color> danger: dark ? #F2786C : #B3261E;
 
-    out property <color> warn-fill: dark ? #3F2D05 : #F5E3B5;
-    out property <color> warn-ink: dark ? #F0C35A : #694700;
-    out property <color> scrim: dark ? #000000a0 : #14141655;
-    out property <color> shadow: dark ? #00000080 : #1414161f;
+    in property <color> warn-fill: dark ? #3F2D05 : #F5E3B5;
+    in property <color> warn-ink: dark ? #F0C35A : #694700;
+    in property <color> scrim: dark ? #000000a0 : #14141655;
+    in property <color> shadow: dark ? #00000080 : #1414161f;
 
-    // Floating messages (toasts, tooltips): ink with cream text in light mode,
-    // light with ink text in dark mode. The action button uses the opposite colors.
-    out property <color> toast-bg: dark ? #ECEBE6 : #141416;
-    out property <color> toast-fg: dark ? #141416 : #F5F4F0;
-    out property <color> toast-action: dark ? #141416 : #F5F4F0;
-    out property <color> toast-action-fg: dark ? #ECEBE6 : #141416;
+    // Floating messages (toasts, tooltips).
+    in property <color> toast-bg: dark ? #ECEBE6 : #141416;
+    in property <color> toast-fg: dark ? #141416 : #F5F4F0;
+    in property <color> toast-action: dark ? #141416 : #F5F4F0;
+    in property <color> toast-action-fg: dark ? #ECEBE6 : #141416;
 
-    // Fonts. `font-family` (set from Rust) is Schibsted Grotesk, or IBM Plex Sans Arabic for Arabic.
-    out property <string> mono: "IBM Plex Mono";
     // Letter-spacing for small uppercase labels. Arabic gets none: it breaks the joined letters.
     out property <length> caps-spacing: rtl ? 0px : 1.3px;
 
-    // Course colors, in the same order as `CourseColor::ALL` in the core crate:
-    // gray, violet, aqua, orange, magenta, blue, yellow, green, red.
-    // fill = block background, ink = text on it, dot = small color squares (course list, swatches).
-    out property <[color]> fill-light: [#E8E6E0, #D3CBFD, #B0E5D2, #FAC5A9, #F8C0D5, #BDD9F8, #F6D681, #CAE4A8, #FBC3BC];
-    out property <[color]> fill-dark: [#26262A, #332879, #004538, #5C230C, #591534, #0F3870, #4B3500, #1E400B, #5C1614];
-    out property <[color]> ink-light: [#45433F, #3A2F86, #0E5541, #85310F, #7A2343, #1B4675, #694700, #335A15, #8A1F17];
-    out property <[color]> ink-dark: [#D4D2CB, #CFC8FF, #86DDBC, #F7AA86, #F4A5C4, #A3C8F7, #F0C35A, #AEDC93, #F7A59D];
-    out property <[color]> dot-light: [#B9B6AE, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #9CC983, #E0665C];
-    out property <[color]> dot-dark: [#8C897F, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #8CC870, #E0665C];
+    // Course colors, in `CourseColor::ALL` order (pushed from Rust for the active theme).
+    in property <[color]> course-fill: dark
+        ? [#26262A, #332879, #004538, #5C230C, #591534, #0F3870, #4B3500, #1E400B, #5C1614]
+        : [#E8E6E0, #D3CBFD, #B0E5D2, #FAC5A9, #F8C0D5, #BDD9F8, #F6D681, #CAE4A8, #FBC3BC];
+    in property <[color]> course-ink: dark
+        ? [#D4D2CB, #CFC8FF, #86DDBC, #F7AA86, #F4A5C4, #A3C8F7, #F0C35A, #AEDC93, #F7A59D]
+        : [#45433F, #3A2F86, #0E5541, #85310F, #7A2343, #1B4675, #694700, #335A15, #8A1F17];
+    in property <[color]> course-dot: dark
+        ? [#8C897F, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #8CC870, #E0665C]
+        : [#B9B6AE, #8E80E8, #4DB892, #E08458, #DB7099, #6E9FD8, #E3B341, #9CC983, #E0665C];
 
     // Custom colours from the hue ring (made in Rust, always readable). Index 9 is the
     // course editor's draft; each course with a custom colour has its own index after it.
@@ -91,70 +104,55 @@ export global Theme {
         if i >= 9 {
             return dark ? extra-fill-dark[i - 9] : extra-fill-light[i - 9];
         }
-        return dark ? fill-dark[i] : fill-light[i];
+        return course-fill[i];
     }
 
     public pure function ink(i: int) -> color {
         if i >= 9 {
             return dark ? extra-ink-dark[i - 9] : extra-ink-light[i - 9];
         }
-        return dark ? ink-dark[i] : ink-light[i];
+        return course-ink[i];
     }
 
     public pure function dot(i: int) -> color {
         if i >= 9 {
             return extra-dot[i - 9];
         }
-        return dark ? dot-dark[i] : dot-light[i];
+        return course-dot[i];
     }
 
-    // Shapes and motion
-    out property <length> radius: 14px;        // cards
-    out property <length> radius-small: 9px;   // buttons, fields
-    out property <length> radius-block: 7px;   // class blocks, tooltips
+    // Dynamic shapes (Retro Pixel sets 0 px radii and 2 px crisp borders; High Contrast uses 2 px borders).
+    in property <length> radius: 14px;        // cards, dialogs
+    in property <length> radius-small: 9px;   // buttons, fields, chips
+    in property <length> radius-block: 7px;   // class blocks, tooltips
+    in property <length> border-width: 1px;   // cards, inputs, panels
+    in property <length> block-border: 0px;   // class blocks (2px in High Contrast & Retro Pixel)
+
     out property <duration> fast: 150ms;
     out property <duration> medium: 260ms;
     out property <duration> slow: 450ms;
-    // Windows' "Animation effects" setting (set from Rust). When it's off, nothing slides,
-    // zooms or bounces: changes only fade quickly.
+    // Windows' "Animation effects" setting (set from Rust).
     in property <bool> motion: true;
-    // Movement, or none when animations are off.
     out property <duration> move: motion ? medium : 0ms;
 
-    // Springs (see `Spring` in widgets.slint): things follow the hand with a bit of weight
-    // and settle with a soft bounce instead of sliding at a fixed speed.
-    // quick: hover and press. bounce: things popping into place. soft: panels and slides.
-    // wobble: tilts that swing back and forth before they settle.
+    // Springs (see `Spring` in widgets.slint).
     out property <float> quick-k: 560;
     out property <float> quick-d: 30;
     out property <float> bounce-k: 340;
     out property <float> bounce-d: 17;
-    // Windows and cards going away: quick (0.16 s) and without a bounce, which would show them,
-    // and let them take clicks, once more.
     out property <float> leave-k: 900;
     out property <float> leave-d: 60;
     out property <float> soft-k: 210;
     out property <float> soft-d: 24;
     out property <float> wobble-k: 380;
     out property <float> wobble-d: 8;
-    // smooth: no overshoot at all (critically damped), for small offsets like the 2 px hover
-    // lift, where a bounce makes text lines snap to pixels at different moments.
     out property <float> smooth-k: 500;
     out property <float> smooth-d: 45;
-    // How much a pressed control shrinks (it springs back on release).
     out property <float> press-scale: 0.95;
 
-    // A single tap waits this long before opening the course popup, so a double-click
-    // only opens the editor. Shorter than Windows' double-click time (500 ms): a slower
-    // second click still closes the popup and opens the editor.
     out property <duration> tap-delay: 170ms;
-    // The language-change card: how long it stays (shorter without animations).
     out property <duration> language-moment: motion ? 2000ms : 600ms;
-
-    // Hold-to-drag: the ring appears after `hold-ring`, dragging starts after `hold-drag`.
-    // Releasing before the ring appears counts as a tap.
     out property <duration> hold-ring: 300ms;
     out property <duration> hold-drag: 1000ms;
-    // Hovering a class this long shows the "hold to move" tooltip.
     out property <duration> tooltip-delay: 900ms;
 }

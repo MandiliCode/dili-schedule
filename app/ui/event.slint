@@ -208,7 +208,7 @@ export component EventEditorView inherits Dialog {
             spacing: 12px;
             if Theme.rtl: Field { label: @tr("Emoji"); width: 37px; HorizontalLayout { alignment: end; EmojiButton { } } }
             Field {
-                label: @tr("Color");
+                label: @tr("Colour");
                 horizontal-stretch: 1;
                 ColorPicker {
                     selected: EventEditor.color;
@@ -302,14 +302,16 @@ export component EventEditorView inherits Dialog {
         }
     }
 
-    // Below the middle, so they're in sight in a low window too.
+    // #97: reserve consistent space below the body so Save doesn't jump when a problem shows.
     notices := VerticalLayout {
         property <bool> any: EventEditor.problem != EventProblem.none;
+        min-height: 44px;
+        alignment: center;
         padding-left: 24px;
         padding-right: 24px;
-        padding-top: any ? 12px : 0px;
-        padding-bottom: any ? 4px : 0px;
-        spacing: 16px;
+        padding-top: 6px;
+        padding-bottom: 2px;
+        spacing: 12px;
         if EventEditor.problem == EventProblem.no-course: Notice { text: @tr("Pick the course it's for."); }
         if EventEditor.problem == EventProblem.past: Notice {
             text: [@tr("That moment is already gone. My time machine is at the workshop."),

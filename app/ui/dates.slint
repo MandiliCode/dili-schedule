@@ -51,9 +51,9 @@ export component DateField inherits Rectangle {
     property <bool> active: DatePicker.open && DatePicker.target == target;
     height: 40px;
     min-width: 120px;
-    border-radius: 9px;
+    border-radius: Theme.radius-small;
     background: active ? Theme.surface : ta.has-hover ? Theme.field.mix(Theme.text, 0.96) : Theme.field;
-    border-width: active ? 1.5px : 1px;
+    border-width: active ? max(1.5px, Theme.border-width) : Theme.border-width;
     border-color: active ? Theme.accent : Theme.line-strong;
     animate border-color, background { duration: Theme.fast; }
     accessible-role: button;

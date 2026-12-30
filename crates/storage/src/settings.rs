@@ -9,6 +9,18 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     pub theme: ThemeMode,
+    /// Built-in or custom visual theme (Paper & Ink, Mica, OLED Black, High Contrast, Retro Pixel, or Custom).
+    pub theme_style: ThemeStyle,
+    /// File stem inside `<data-dir>/themes/` when `theme_style == ThemeStyle::Custom`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_theme: Option<String>,
+    /// Use Windows' accent colour for interactive controls (keeps the vermilion "Now" line).
+    pub use_windows_accent: bool,
+    /// Mica / frosted glass transparency strength, 0–100 (default 60).
+    pub mica_transparency: u8,
+    /// Retro Pixel theme was permanently unlocked via the Konami code.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub retro_unlocked: bool,
     pub time_format: TimeFormat,
     /// Show ٠١٢٣ instead of 0123 when the language is Arabic.
     pub arabic_digits: bool,
@@ -53,6 +65,11 @@ impl Default for Settings {
         Settings {
             language: None,
             theme: ThemeMode::System,
+            theme_style: ThemeStyle::Default,
+            custom_theme: None,
+            use_windows_accent: false,
+            mica_transparency: 60,
+            retro_unlocked: false,
             time_format: TimeFormat::Auto,
             arabic_digits: false,
             onboarded: false,
@@ -209,6 +226,18 @@ pub enum ThemeMode {
     System,
     Light,
     Dark,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThemeStyle {
+    #[default]
+    Default,
+    Mica,
+    Oled,
+    HighContrast,
+    Retro,
+    Custom,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

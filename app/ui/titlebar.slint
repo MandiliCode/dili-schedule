@@ -1,0 +1,124 @@
+// Clean blended Windows 11 custom title bar (~34 px tall).
+// No app icon or title text; minimize, maximize/restore, and close stay top-right in every language.
+// Native dragging, edge resize, double-click maximize, and Snap Layouts on Maximize hover
+// are handled by the Win32 subclass in `crates/platform/src/win.rs`.
+
+import { Theme } from "theme.slint";
+import { WindowState } from "state.slint";
+
+component CaptionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger;
+    in property <bool> external-hover;
+    callback clicked();
+
+    width: 46px;
+    height: 34px;
+    out property <bool> hot: ta.has-hover || external-hover;
+    background: danger
+        ? (ta.pressed ? #B22217 : hot ? #C42B1C : transparent)
+        : (ta.pressed ? Theme.pressed : hot ? Theme.hover : transparent);
+    animate background { duration: 100ms; }
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+
+    ta := TouchArea {
+        mouse-cursor: default;
+        clicked => { root.clicked(); }
+    }
+
+    @children
+}
+
+export component TitleBar inherits Rectangle {
+    in property <bool> dimmed;
+    height: WindowState.custom-chrome ? 34px : 0px;
+    visible: WindowState.custom-chrome;
+    background: transparent;
+
+    // Dim the title bar smoothly alongside Settings or modal dialogs so light themes don't leave a bright strip.
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.scrim;
+        opacity: root.dimmed ? 1 : 0;
+        animate opacity { duration: Theme.fast; }
+    }
+
+    // Caption buttons always pinned top-right, even in Arabic (RTL).
+    HorizontalLayout {
+        x: root.width - 138px;
+        y: 0;
+        width: 138px;
+        height: 34px;
+        spacing: 0px;
+
+        // Minimize (—)
+        CaptionButton {
+            label: @tr("Minimize");
+            clicked => { WindowState.minimize(); }
+            Rectangle {
+                width: 10px;
+                height: 1.2px;
+                background: Theme.text;
+            }
+        }
+
+        // Maximize / Restore (□) — HTMAXBUTTON in Win32 shows Windows 11 Snap Layouts on hover.
+        CaptionButton {
+            label: WindowState.maximized ? @tr("Restore") : @tr("Maximize");
+            external-hover: WindowState.max-hovered;
+            clicked => { WindowState.toggle-maximize(); }
+            if !WindowState.maximized: Rectangle {
+                width: 10px;
+                height: 10px;
+                border-width: 1.2px;
+                border-color: Theme.text;
+                background: transparent;
+            }
+            if WindowState.maximized: Rectangle {
+                width: 11px;
+                height: 11px;
+                // Back square (top-right offset)
+                Path {
+                    width: 11px;
+                    height: 11px;
+                    viewbox-width: 11;
+                    viewbox-height: 11;
+                    fill: transparent;
+                    stroke: Theme.text;
+                    stroke-width: 1.2px;
+                    commands: "M 3 3 L 3 1 L 10 1 L 10 8 L 8 8";
+                }
+                // Front square
+                Rectangle {
+                    x: 0.5px;
+                    y: 2.5px;
+                    width: 8px;
+                    height: 8px;
+                    border-width: 1.2px;
+                    border-color: Theme.text;
+                    background: transparent;
+                }
+            }
+        }
+
+        // Close (×)
+        close-btn := CaptionButton {
+            label: @tr("Close");
+            danger: true;
+            clicked => { WindowState.close-window(); }
+            Path {
+                width: 10px;
+                height: 10px;
+                viewbox-width: 10;
+                viewbox-height: 10;
+                fill: transparent;
+                stroke: close-btn.hot ? #FFFFFF : Theme.text;
+                stroke-width: 1.25px;
+                commands: "M 1 1 L 9 9 M 9 1 L 1 9";
+            }
+        }
+    }
+}

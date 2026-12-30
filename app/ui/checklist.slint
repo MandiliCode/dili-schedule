@@ -71,7 +71,9 @@ component Ticking {
 // The text of a line, crossed out as far as `strike` says.
 component TodoText inherits Text {
     in property <float> strike;
-    overflow: elide;
+    in property <bool> wrap-text: false;
+    wrap: wrap-text ? word-wrap : no-wrap;
+    overflow: wrap-text ? clip : elide;
     vertical-alignment: center;
     horizontal-alignment: Theme.rtl ? right : left;
     if root.strike > 0: Rectangle {
@@ -106,13 +108,14 @@ component TodoRow inherits Rectangle {
     property <bool> late: t.group == 0 && !tick.on;
     property <color> due-ink: late ? Theme.danger : Theme.text-2;
     property <string> due: Words.todo-when(t);
-    height: 46px + (t.first ? 17px : 0px);
+    property <length> row-h: max(46px, row-lay.preferred-height + 14px);
+    height: row-h + (t.first ? 17px : 0px);
 
     // A new group: a line above, and its name at the start.
     if root.t.first: Rectangle { x: 0; y: 8px; height: 1px; background: Theme.line; }
     if root.t.first: Caps {
         x: Theme.rtl ? parent.width - self.width : 0;
-        y: parent.height - 46px;
+        y: parent.height - root.row-h;
         width: 116px;
         height: 46px;
         text: Words.caps(Words.todo-group(root.t.group));
@@ -121,10 +124,10 @@ component TodoRow inherits Rectangle {
 
     line := Rectangle {
         x: Theme.rtl ? 0 : 116px;
-        y: parent.height - 46px;
+        y: parent.height - root.row-h;
         width: parent.width - 116px;
-        height: 46px;
-        border-radius: 9px;
+        height: root.row-h;
+        border-radius: Theme.radius-small;
         background: ta.has-hover ? Theme.hover : transparent;
         animate background { duration: Theme.fast; }
 
@@ -138,28 +141,29 @@ component TodoRow inherits Rectangle {
                 }
             }
         }
-        HorizontalLayout {
+        row-lay := HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;
+            padding-top: 7px;
+            padding-bottom: 7px;
             spacing: 12px;
             if !Theme.rtl: VerticalLayout { alignment: center; TickBox { on: tick.on; late: root.late; label: root.t.text; clicked => { tick.toggle(); } } }
             if Theme.rtl && root.due != "": Text { text: root.due; color: root.due-ink; opacity: tick.on ? 0.5 : 1; font-size: 13px; font-weight: root.late ? 600 : 500; vertical-alignment: center; }
             if Theme.rtl && (root.t.repeat == 1 || root.t.repeat == 2): VerticalLayout { alignment: center; Icon { commands: root.t.repeat == 2 ? Icons.repeat : Icons.until-rtl; color: root.due-ink; width: 14px; height: 14px; } }
-            if Theme.rtl: Rectangle { horizontal-stretch: 1; min-width: 0px; }
             if Theme.rtl && root.t.code != "": CodeTag { code: root.t.code; tag-color: root.t.color; opacity: tick.on ? 0.5 : 1; }
             TodoText {
                 text: root.t.text;
                 strike: tick.strike;
+                wrap-text: true;
                 color: Theme.text;
                 opacity: tick.on ? 0.5 : 1;
                 font-size: 14.5px;
                 font-weight: 600;
-                horizontal-stretch: 0;
+                horizontal-stretch: 1;
                 min-width: 60px;
                 animate opacity { duration: Theme.medium; }
             }
             if !Theme.rtl && root.t.code != "": CodeTag { code: root.t.code; tag-color: root.t.color; opacity: tick.on ? 0.5 : 1; }
-            if !Theme.rtl: Rectangle { horizontal-stretch: 1; min-width: 0px; }
             if !Theme.rtl && (root.t.repeat == 1 || root.t.repeat == 2): VerticalLayout { alignment: center; Icon { commands: root.t.repeat == 2 ? Icons.repeat : Icons.until; color: root.due-ink; width: 14px; height: 14px; } }
             if !Theme.rtl && root.due != "": Text { text: root.due; color: root.due-ink; opacity: tick.on ? 0.5 : 1; font-size: 13px; font-weight: root.late ? 600 : 500; vertical-alignment: center; }
             if Theme.rtl: VerticalLayout { alignment: center; TickBox { on: tick.on; late: root.late; label: root.t.text; clicked => { tick.toggle(); } } }

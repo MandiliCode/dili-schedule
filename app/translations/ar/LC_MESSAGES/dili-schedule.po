@@ -489,6 +489,27 @@ msgstr "‏نافذة تواريخ الفصل"
 msgid "Another copy banner"
 msgstr "‏شريط نسخة ثانية"
 
+msgid "Themes"
+msgstr "‏الثيمات"
+
+msgid "Lock Retro Pixel"
+msgstr "‏قفل ثيم ريترو بكسل"
+
+msgid "Unlock Retro Pixel"
+msgstr "‏فتح ثيم ريترو بكسل"
+
+msgid "High Contrast: On"
+msgstr "‏التباين العالي: شغّال"
+
+msgid "Simulate High Contrast"
+msgstr "‏محاكاة التباين العالي"
+
+msgid "Accent preview: On"
+msgstr "‏معاينة لون النظام: شغّال"
+
+msgid "Preview accent"
+msgstr "‏معاينة لون النظام"
+
 msgid "Break something"
 msgstr "‏خرّب شي"
 
@@ -515,213 +536,6 @@ msgstr "‏هذا ما يشبه رابط. انسخ العنوان كامل وا�
 
 msgid "Skip for now"
 msgstr "‏بعدين"
-
-msgid "Undo"
-msgstr "‏تراجع"
-
-msgid "Remove this class time"
-msgstr "‏احذف هذا الموعد"
-
-msgid "Room (optional)"
-msgstr "‏القاعة (اختياري)"
-
-msgid "Online every week"
-msgstr "‏أونلاين كل أسبوع"
-
-msgid "This class's own link (optional)"
-msgstr "‏رابط خاص بهالموعد (اختياري)"
-
-msgid "{} min"
-msgstr "‏٠ دقايق"
-
-msgid "Add a class time"
-msgstr "‏أضف موعد ثاني"
-
-msgid "Other time"
-msgstr "‏وقت ثاني"
-
-msgid "Credit hours"
-msgstr "‏الساعات"
-
-msgid "Emoji"
-msgstr "‏إيموجي"
-
-msgid "New course"
-msgstr "‏مادة جديدة"
-
-msgid "Edit course"
-msgstr "‏تعديل المادة"
-
-msgid "Code"
-msgstr "‏الرمز"
-
-msgid "Course name"
-msgstr "‏اسم المادة"
-
-msgid "e.g. Data Structures"
-msgstr "‏مثلًا: هياكل البيانات"
-
-msgid "Another course already uses {}. Fine for a lecture and lab — they share exams and attendance."
-msgstr "‏فيه مادة ثانية بنفس الرمز {}. عادي لو محاضرة ومعمل — يتشاركون الاختبارات والحضور."
-
-msgid "Name in other languages"
-msgstr "‏الاسم بلغات ثانية"
-
-msgid "Optional: the main name is used if empty"
-msgstr "‏اختياري: لو تركته فاضي يُستخدم الاسم الأساسي"
-
-msgid "Color"
-msgstr "‏اللون"
-
-msgid "{} already wears this colour. Twinning?"
-msgstr "‏{} لابس نفس اللون. توأم؟"
-
-msgid "Same colour as {}. Hope they get along."
-msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
-
-msgid "{} called dibs on this colour, but go ahead."
-msgstr "‏{} حاجز هذا اللون، بس براحتك."
-
-msgid "Matching outfits with {}? Cute."
-msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
-
-msgid "Class times"
-msgstr "‏مواعيد المحاضرات"
-
-msgid "Online course"
-msgstr "‏مادة أونلاين"
-
-msgid "Every class shows a Join button."
-msgstr "‏كل محاضرة يطلع فيها زر الدخول."
-
-msgid "Off: turn single classes online from their card."
-msgstr "‏مطفي: تقدر تخلي محاضرة وحدة أونلاين من بطاقتها."
-
-msgid "Link to the class (Teams, Zoom, Blackboard…)"
-msgstr "‏رابط المحاضرة (Teams أو Zoom أو Blackboard…)"
-
-msgid "A different link for each class time"
-msgstr "‏رابط مختلف لكل موعد"
-
-msgid "Reminders"
-msgstr "‏التنبيهات"
-
-msgid "Default ({} min)"
-msgstr "‏الافتراضي ({} دقيقة)"
-
-msgid "Custom"
-msgstr "‏مخصص"
-
-msgid "Attendance limit"
-msgstr "‏حد الغياب"
-
-msgid "Default ({}%)"
-msgstr "‏الافتراضي ({}%)"
-
-msgid "Default ({})"
-msgstr "‏الافتراضي ({})"
-
-msgid "Default (Off)"
-msgstr "‏الافتراضي (مطفّي)"
-
-msgid "Percent"
-msgstr "‏نسبة %"
-
-msgid "Count"
-msgstr "‏عدد"
-
-msgid "Max absence percentage"
-msgstr "‏أعلى نسبة غياب"
-
-msgid "Max allowed absences"
-msgstr "‏أعلى عدد غيابات"
-
-msgid "CRN"
-msgstr "‏الرقم المرجعي"
-
-msgid "Optional"
-msgstr "‏اختياري"
-
-msgid "Section"
-msgstr "‏الشعبة"
-
-msgid "Instructor"
-msgstr "‏الدكتور"
-
-msgid "{} HOURS?! Is this a course or a full-time job?"
-msgstr "‏{} ساعات؟! هذي مادة ولا دوام كامل؟"
-
-msgid "{} hours. For ONE course. Blink twice if you need help."
-msgstr "‏{} ساعات. لمادة وحدة. ارمش مرتين إذا تبي مساعدة."
-
-msgid "WAIT. {} hours?! Does the teacher even know?"
-msgstr "‏لحظة لحظة. {} ساعات؟! الدكتور يدري طيب؟"
-
-msgid "{} hours?! I had to sit down for a second."
-msgstr "‏{} ساعات؟! خلّني أجلس شوي أستوعب."
-
-msgid "{} credit hours? Bro, do you sleep or not?"
-msgstr "‏{} ساعة؟ يا شيخ، تنام ولا لا؟"
-
-msgid "{} hours… are you planning to move into the university?"
-msgstr "‏{} ساعة… ناوي تسكن في الجامعة؟"
-
-msgid "{} credit hours. Your bed is going to miss you."
-msgstr "‏{} ساعة. سريرك بيشتاق لك."
-
-msgid "{} hours? Respect. Also, drink some water."
-msgstr "‏{} ساعة؟ احترامي. بس اشرب موية."
-
-msgid "Bro, {} hours? What will you even study?!"
-msgstr "‏يا رجال، {} ساعات؟ وش بتدرس فيها؟!"
-
-msgid "{} hours?! My egg sandwich is cheaper than that."
-msgstr "‏{} ساعات؟! ساندويتش البيض أرخص من كذا."
-
-msgid "{} hours for one course. Is it a course or a lifestyle?"
-msgstr "‏{} ساعات لمادة وحدة. مادة ولا أسلوب حياة؟"
-
-msgid "{} hours… hope the teacher is nice."
-msgstr "‏{} ساعات… الله يرزقك بدكتور طيب."
-
-msgid "Class at {}? Who planned this, a vampire?"
-msgstr "‏محاضرة الساعة {}؟ مين اللي رتبها، مصاص دماء؟"
-
-msgid "{}? Bring a pillow, just in case."
-msgstr "‏الساعة {}؟ خذ معك مخدة احتياط."
-
-msgid "A class at {}? Is this a class or a late night out?"
-msgstr "‏محاضرة الساعة {}؟ هذي محاضرة ولا سهرة؟"
-
-msgid "A class at {}? Sleepover at the teacher's?"
-msgstr "‏محاضرة الساعة {}؟ بتناموا مع الدكتور؟"
-
-msgid "Overlaps with {} on {} at {}"
-msgstr "‏تتعارض مع {} يوم {} الساعة {}"
-
-msgid "(and {} more)"
-msgstr "‏(و{} غيرها)"
-
-msgid "Give the course a code, like CS 201."
-msgstr "‏اكتب رمز المادة، مثل CS 201."
-
-msgid "Give the course a name."
-msgstr "‏اكتب اسم المادة."
-
-msgid "Pick at least one day for each class time."
-msgstr "‏اختر يوم واحد على الأقل لكل موعد."
-
-msgid "Check the times. Write them like 8:00, 13:30 or 1:30 PM."
-msgstr "‏تأكد من الأوقات. اكتبها مثل 8:00 أو 13:30 أو 1:30 م."
-
-msgid "This class ends the minute it starts. Give it some time."
-msgstr "‏المحاضرة تخلص بنفس الدقيقة اللي تبدأ فيها. عطها وقت شوي."
-
-msgid "Write reminder times as minutes, like 30, 10."
-msgstr "‏اكتب أوقات التنبيه بالدقايق، مثل 30، 10."
-
-msgid "Credit hours must be a whole number."
-msgstr "‏الساعات لازم تكون رقم صحيح."
 
 msgid "Set your semester dates"
 msgstr "‏حدّد تواريخ الفصل"
@@ -921,269 +735,209 @@ msgstr "‏خلّه"
 msgid "Discard"
 msgstr "‏لا تحفظ"
 
-msgid "Keep both"
-msgstr "‏خلّ الثنتين"
+msgid "Remove this class time"
+msgstr "‏احذف هذا الموعد"
 
-msgid "Edit"
-msgstr "‏تعديل"
+msgid "Room (optional)"
+msgstr "‏القاعة (اختياري)"
 
-msgid "Deleted {}"
-msgstr "‏تم حذف {}"
+msgid "Online every week"
+msgstr "‏أونلاين كل أسبوع"
 
-msgid "{} is gone from your schedule"
-msgstr "‏{} انشالت من جدولك"
+msgid "This class's own link (optional)"
+msgstr "‏رابط خاص بهالموعد (اختياري)"
 
-msgid "Removed {}"
-msgstr "‏شلنا {} من الجدول"
+msgid "{} min"
+msgstr "‏٠ دقايق"
 
-msgid "{} is off your checklist"
-msgstr "‏{} انشالت من قائمتك"
+msgid "Add a class time"
+msgstr "‏أضف موعد ثاني"
 
-msgid "Crossed {} off for good"
-msgstr "‏شطبنا {} نهائياً"
+msgid "Other time"
+msgstr "‏وقت ثاني"
 
-msgid "Moved {}"
-msgstr "‏تم نقل {}"
+msgid "Credit hours"
+msgstr "‏الساعات"
 
-msgid "{} has a new time"
-msgstr "‏{} صار لها وقت جديد"
+msgid "Emoji"
+msgstr "‏إيموجي"
 
-msgid "Done! {} moved"
-msgstr "‏تم! نقلنا {}"
+msgid "New course"
+msgstr "‏مادة جديدة"
 
-msgid "Added {}"
-msgstr "‏تمت إضافة {}"
+msgid "Edit course"
+msgstr "‏تعديل المادة"
 
-msgid "{} is on your schedule now"
-msgstr "‏{} صارت في جدولك"
+msgid "Code"
+msgstr "‏الرمز"
 
-msgid "Welcome aboard, {}!"
-msgstr "‏يا هلا بـ {}!"
+msgid "Course name"
+msgstr "‏اسم المادة"
 
-msgid "Saved {}"
-msgstr "‏تم حفظ {}"
+msgid "e.g. Data Structures"
+msgstr "‏مثلًا: هياكل البيانات"
 
-msgid "{} updated"
-msgstr "‏تحدّثت {}"
+msgid "Another course already uses {}. Fine for a lecture and lab — they share exams and attendance."
+msgstr "‏فيه مادة ثانية بنفس الرمز {}. عادي لو محاضرة ومعمل — يتشاركون الاختبارات والحضور."
 
-msgid "All set, {} is saved"
-msgstr "‏تمام، {} انحفظت"
+msgid "Name in other languages"
+msgstr "‏الاسم بلغات ثانية"
 
-msgid "Sample schedule loaded"
-msgstr "‏تم تحميل الجدول التجريبي"
+msgid "Optional: the main name is used if empty"
+msgstr "‏اختياري: لو تركته فاضي يُستخدم الاسم الأساسي"
 
-msgid "Schedule cleared"
-msgstr "‏تم مسح الجدول"
+msgid "Colour"
+msgstr "‏اللون"
 
-msgid "{} is hidden. Show it again from the course list."
-msgstr "‏أخفينا {}. ترجّعها من قائمة المواد متى ما بغيت."
+msgid "{} already wears this colour. Twinning?"
+msgstr "‏{} لابس نفس اللون. توأم؟"
 
-msgid "{} is taking a break"
-msgstr "‏{} أخذت استراحة"
+msgid "Same colour as {}. Hope they get along."
+msgstr "‏نفس لون {}. إن شاء الله يتفاهمون."
 
-msgid "Hid {} for now"
-msgstr "‏أخفينا {} مؤقتًا"
+msgid "{} called dibs on this colour, but go ahead."
+msgstr "‏{} حاجز هذا اللون، بس براحتك."
 
-msgid "{} is back"
-msgstr "‏رجعت {}"
+msgid "Matching outfits with {}? Cute."
+msgstr "‏لابسين نفس الطقم مع {}؟ حلوين."
 
-msgid "Welcome back, {}!"
-msgstr "‏حيّ الله {} من جديد!"
+msgid "Class times"
+msgstr "‏مواعيد المحاضرات"
 
-msgid "{} is on the timetable again"
-msgstr "‏{} رجعت للجدول"
+msgid "Online course"
+msgstr "‏مادة أونلاين"
 
-msgid "{} is off this week. Enjoy!"
-msgstr "‏{} ملغية هالأسبوع. استانس!"
+msgid "Every class shows a Join button."
+msgstr "‏كل محاضرة يطلع فيها زر الدخول."
 
-msgid "No {} this time. Free time unlocked!"
-msgstr "‏ما فيه {} هالمرة. وقت فاضي!"
+msgid "Off: turn single classes online from their card."
+msgstr "‏مطفي: تقدر تخلي محاضرة وحدة أونلاين من بطاقتها."
 
-msgid "Cancelled {} for this week"
-msgstr "‏ألغينا {} هالأسبوع"
+msgid "Link to the class (Teams, Zoom, Blackboard…)"
+msgstr "‏رابط المحاضرة (Teams أو Zoom أو Blackboard…)"
 
-msgid "{}'s {} class is off. Enjoy!"
-msgstr "‏محاضرة {} يوم {} ملغية. استانس!"
+msgid "A different link for each class time"
+msgstr "‏رابط مختلف لكل موعد"
 
-msgid "No {} on {} this week. Free time unlocked!"
-msgstr "‏ما فيه {} يوم {} هالأسبوع. وقت فراغ مفتوح!"
+msgid "Reminders"
+msgstr "‏التنبيهات"
 
-msgid "{} is off on {}. The rest of the week stays as usual."
-msgstr "‏{} ملغية يوم {}. باقي الأسبوع مثل ما هو."
+msgid "Default ({} min)"
+msgstr "‏الافتراضي ({} دقيقة)"
 
-msgid "{} is on the calendar"
-msgstr "‏{} صار في التقويم"
+msgid "Custom"
+msgstr "‏مخصص"
 
-msgid "Noted: {}. I'll remind you."
-msgstr "‏سجّلت {}. وبذكّرك فيه."
+msgid "Attendance limit"
+msgstr "‏حد الغياب"
 
-msgid "Added {}. Good luck!"
-msgstr "‏أضفت {}. بالتوفيق!"
+msgid "Default ({}%)"
+msgstr "‏الافتراضي ({}%)"
 
-msgid "{} is off the calendar"
-msgstr "‏شلت {} من التقويم"
+msgid "Default ({})"
+msgstr "‏الافتراضي ({})"
 
-msgid "That day is already gone."
-msgstr "‏هاليوم راح خلاص."
+msgid "Default (Off)"
+msgstr "‏الافتراضي (مطفّي)"
 
-msgid "You can't plan the past. Trust me, I tried."
-msgstr "‏ما تقدر تخطط للماضي. صدقني، جربت."
+msgid "Percent"
+msgstr "‏نسبة %"
 
-msgid "Too late for that one. Pick a day ahead."
-msgstr "‏فات الأوان. اختر يوم جاي."
+msgid "Count"
+msgstr "‏عدد"
 
-msgid "One less thing to worry about. Nice!"
-msgstr "‏همّ وراح. كفو!"
+msgid "Max absence percentage"
+msgstr "‏أعلى نسبة غياب"
 
-msgid "Ticked! Feels good, doesn't it?"
-msgstr "‏خلصت! شعور حلو، صح؟"
+msgid "Max allowed absences"
+msgstr "‏أعلى عدد غيابات"
 
-msgid "Done and dusted."
-msgstr "‏خلصت وانتهينا منها."
+msgid "CRN"
+msgstr "‏الرقم المرجعي"
 
-msgid "Look at you, getting things done."
-msgstr "‏ما شاء الله، شغلك ماشي."
+msgid "Optional"
+msgstr "‏اختياري"
 
-msgid "{} is online this week. Pajamas allowed."
-msgstr "‏{} أونلاين هالأسبوع. البجامة مسموحة."
+msgid "Section"
+msgstr "‏الشعبة"
 
-msgid "{} goes online this week"
-msgstr "‏{} صارت أونلاين هالأسبوع"
+msgid "Instructor"
+msgstr "‏الدكتور"
 
-msgid "No walking to {} this week"
-msgstr "‏ما فيه مشي لـ {} هالأسبوع"
+msgid "{} HOURS?! Is this a course or a full-time job?"
+msgstr "‏{} ساعات؟! هذي مادة ولا دوام كامل؟"
 
-msgid "{} is back in its room this week"
-msgstr "‏{} رجعت لقاعتها هالأسبوع"
+msgid "{} hours. For ONE course. Blink twice if you need help."
+msgstr "‏{} ساعات. لمادة وحدة. ارمش مرتين إذا تبي مساعدة."
 
-msgid "{} in person this week. Shoes on!"
-msgstr "‏{} حضوري هالأسبوع. البس جزمتك!"
+msgid "WAIT. {} hours?! Does the teacher even know?"
+msgstr "‏لحظة لحظة. {} ساعات؟! الدكتور يدري طيب؟"
 
-msgid "I saw your changes in schedule.toml and loaded them."
-msgstr "‏شفت تعديلاتك في ملف schedule.toml وحطيتها في الجدول."
+msgid "{} hours?! I had to sit down for a second."
+msgstr "‏{} ساعات؟! خلّني أجلس شوي أستوعب."
 
-msgid "{} class isn't in this study week, so it's hidden"
-msgid_plural "{} classes aren't in this study week, so they're hidden"
-msgstr[0] "‏ما فيه محاضرات برا أيام الدراسة"
-msgstr[1] "‏محاضرة واحدة برا أيام الدراسة، فاخفيناها"
-msgstr[2] "‏محاضرتين برا أيام الدراسة، فاخفيناهم"
-msgstr[3] "‏{} محاضرات برا أيام الدراسة، فاخفيناهم"
-msgstr[4] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
-msgstr[5] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
+msgid "{} credit hours? Bro, do you sleep or not?"
+msgstr "‏{} ساعة؟ يا شيخ، تنام ولا لا؟"
 
-msgid "Reloaded. {} course."
-msgid_plural "Reloaded. {} courses."
-msgstr[0] "‏تم التحديث. ما فيه مواد."
-msgstr[1] "‏تم التحديث. مادة واحدة."
-msgstr[2] "‏تم التحديث. مادتين."
-msgstr[3] "‏تم التحديث. {} مواد."
-msgstr[4] "‏تم التحديث. {} مادة."
-msgstr[5] "‏تم التحديث. {} مادة."
+msgid "{} hours… are you planning to move into the university?"
+msgstr "‏{} ساعة… ناوي تسكن في الجامعة؟"
 
-msgid "Fresh from the file: {} course"
-msgid_plural "Fresh from the file: {} courses"
-msgstr[0] "‏طازج من الملف: ما فيه مواد"
-msgstr[1] "‏طازج من الملف: مادة واحدة"
-msgstr[2] "‏طازج من الملف: مادتين"
-msgstr[3] "‏طازج من الملف: {} مواد"
-msgstr[4] "‏طازج من الملف: {} مادة"
-msgstr[5] "‏طازج من الملف: {} مادة"
+msgid "{} credit hours. Your bed is going to miss you."
+msgstr "‏{} ساعة. سريرك بيشتاق لك."
 
-msgid "Brought back {}"
-msgstr "‏رجّعت لك {}"
+msgid "{} hours? Respect. Also, drink some water."
+msgstr "‏{} ساعة؟ احترامي. بس اشرب موية."
 
-msgid "{} is back, like it never left"
-msgstr "‏رجّعت {} وكأن ما صار شي"
+msgid "Bro, {} hours? What will you even study?!"
+msgstr "‏يا رجال، {} ساعات؟ وش بتدرس فيها؟!"
 
-msgid "Phew. {} is back."
-msgstr "‏الحمد لله، لقيت {}."
+msgid "{} hours?! My egg sandwich is cheaper than that."
+msgstr "‏{} ساعات؟! ساندويتش البيض أرخص من كذا."
 
-msgid "Took {} off again"
-msgstr "‏شلت {} مرة ثانية"
+msgid "{} hours for one course. Is it a course or a lifestyle?"
+msgstr "‏{} ساعات لمادة وحدة. مادة ولا أسلوب حياة؟"
 
-msgid "Okay, no {} then"
-msgstr "‏خلاص، بدون {}"
+msgid "{} hours… hope the teacher is nice."
+msgstr "‏{} ساعات… الله يرزقك بدكتور طيب."
 
-msgid "Never mind {}. It's gone again."
-msgstr "‏انسَ {}، كأن ما صار شي."
+msgid "Class at {}? Who planned this, a vampire?"
+msgstr "‏محاضرة الساعة {}؟ مين اللي رتبها، مصاص دماء؟"
 
-msgid "{} is back to how it was"
-msgstr "‏رجّعت {} زي أول"
+msgid "{}? Bring a pillow, just in case."
+msgstr "‏الساعة {}؟ خذ معك مخدة احتياط."
 
-msgid "Took back the change to {}"
-msgstr "‏تراجعت عن تعديل {}"
+msgid "A class at {}? Is this a class or a late night out?"
+msgstr "‏محاضرة الساعة {}؟ هذي محاضرة ولا سهرة؟"
 
-msgid "{}, just like before"
-msgstr "‏{} زي أول بالضبط"
+msgid "A class at {}? Sleepover at the teacher's?"
+msgstr "‏محاضرة الساعة {}؟ بتناموا مع الدكتور؟"
 
-msgid "Undone."
-msgstr "‏تراجعنا."
+msgid "Overlaps with {} on {} at {}"
+msgstr "‏تتعارض مع {} يوم {} الساعة {}"
 
-msgid "Undone. Where were we?"
-msgstr "‏تراجعنا. وين كنا؟"
+msgid "(and {} more)"
+msgstr "‏(و{} غيرها)"
 
-msgid "One step back."
-msgstr "‏رجعنا خطوة."
+msgid "Give the course a code, like CS 201."
+msgstr "‏اكتب رمز المادة، مثل CS 201."
 
-msgid "Redid: {} is back"
-msgstr "‏أعدناها: {} رجعت"
+msgid "Give the course a name."
+msgstr "‏اكتب اسم المادة."
 
-msgid "Brought {} back again"
-msgstr "‏رجّعنا {} مرة ثانية"
+msgid "Pick at least one day for each class time."
+msgstr "‏اختر يوم واحد على الأقل لكل موعد."
 
-msgid "Restored {}"
-msgstr "‏استرجعنا {}"
+msgid "Check the times. Write them like 8:00, 13:30 or 1:30 PM."
+msgstr "‏تأكد من الأوقات. اكتبها مثل 8:00 أو 13:30 أو 1:30 م."
 
-msgid "Redid: {} removed"
-msgstr "‏أعدناها: {} انشالت"
+msgid "This class ends the minute it starts. Give it some time."
+msgstr "‏المحاضرة تخلص بنفس الدقيقة اللي تبدأ فيها. عطها وقت شوي."
 
-msgid "Okay, {} is gone again"
-msgstr "‏خلاص، {} راحت مرة ثانية"
+msgid "Write reminder times as minutes, like 30, 10."
+msgstr "‏اكتب أوقات التنبيه بالدقايق، مثل 30، 10."
 
-msgid "Redid the change to {}"
-msgstr "‏أعدنا التعديل على {}"
-
-msgid "Reapplied {}"
-msgstr "‏رجّعنا تعديل {}"
-
-msgid "Back to the newer {}"
-msgstr "‏رجعنا للنسخة الأحدث من {}"
-
-msgid "Redone."
-msgstr "‏أعدناها."
-
-msgid "One step forward."
-msgstr "‏خطوة لقدام."
-
-msgid "Back where we were."
-msgstr "‏رجعنا لمكاننا."
-
-msgid "{} is back on"
-msgstr "‏{} رجعت"
-
-msgid "{} is happening after all"
-msgstr "‏{} راجعة على موعدها"
-
-msgid "Back on the timetable: {}"
-msgstr "‏رجعت للجدول: {}"
-
-msgid "Two {} classes at the same time now"
-msgstr "‏صار عندك محاضرتين {} بنفس الوقت"
-
-msgid "{} is double-booked with itself"
-msgstr "‏{} متعارضة مع نفسها"
-
-msgid "Heads up: {} overlaps its own class"
-msgstr "‏انتبه: {} تتعارض مع محاضرة ثانية لها"
-
-msgid "{} now overlaps {}"
-msgstr "‏{} الحين متداخلة مع {}"
-
-msgid "Heads up: {} clashes with {}"
-msgstr "‏انتبه: {} متعارضة مع {}"
-
-msgid "Double-booked! {} and {} overlap"
-msgstr "‏حجز مزدوج! {} و {} متداخلين"
+msgid "Credit hours must be a whole number."
+msgstr "‏الساعات لازم تكون رقم صحيح."
 
 msgid "New event"
 msgstr "‏موعد جديد"
@@ -1239,6 +993,9 @@ msgstr "‏اختر المادة أول."
 msgid "That moment is already gone. My time machine is at the workshop."
 msgstr "‏هالوقت راح خلاص. آلة الزمن حقتي في الورشة."
 
+msgid "You can't plan the past. Trust me, I tried."
+msgstr "‏ما تقدر تخطط للماضي. صدقني، جربت."
+
 msgid "That already happened. Pick a time that's still ahead."
 msgstr "‏هذا صار وانتهى. اختر وقت لسا ما جا."
 
@@ -1274,6 +1031,9 @@ msgstr "‏أونلاين هالأسبوع"
 
 msgid "Not done yet"
 msgstr "‏ما خلصت للحين"
+
+msgid "Edit"
+msgstr "‏تعديل"
 
 msgid "Learning a new language… be right back!"
 msgstr "‏لحظة، قاعدين نتعلّم عربي… راجعين لك!"
@@ -1551,8 +1311,47 @@ msgstr "‏الأرقام الهندية (٠١٢٣)"
 msgid "Theme"
 msgstr "‏المظهر"
 
-msgid "More themes are coming in version 0.9."
-msgstr "‏ثيمات أكثر جاية في الإصدار 0.9."
+msgid "Default"
+msgstr "‏الافتراضي"
+
+msgid "Mica"
+msgstr "‏ميكا"
+
+msgid "OLED Black"
+msgstr "‏أسود OLED"
+
+msgid "High Contrast"
+msgstr "‏تباين عالي"
+
+msgid "Retro Pixel"
+msgstr "‏ريترو بكسل"
+
+msgid "OLED Black is dark-only."
+msgstr "‏ثيم أسود OLED داكن بس."
+
+msgid "Following Windows High Contrast."
+msgstr "‏ماشي مع التباين العالي في ويندوز."
+
+msgid "Use Windows accent colour"
+msgstr "‏استخدام لون ويندوز المميز"
+
+msgid "Accent colour stays off in High Contrast."
+msgstr "‏اللون المميز يتطفّى تلقائياً مع التباين العالي."
+
+msgid "Tints buttons and tabs to match Windows while keeping the red Now line."
+msgstr "‏يلوّن الأزرار والتبويبات بلون ويندوز ويخلّي خط الوقت الأحمر زي ما هو."
+
+msgid "Custom themes"
+msgstr "‏ثيماتك الخاصة"
+
+msgid "Themes folder"
+msgstr "‏مجلد الثيمات"
+
+msgid "New theme"
+msgstr "‏ثيم جديد"
+
+msgid "Edit colours live in the drawer, or drop .toml theme files into the themes folder."
+msgstr "‏عدّل الألوان مباشرة هنا، أو حط ملفات .toml في مجلد الثيمات."
 
 msgid "Class start and end moments"
 msgstr "‏لحظات بداية ونهاية المحاضرة"
@@ -1743,8 +1542,8 @@ msgstr "‏مجاني ومفتوح المصدر (رخصة MIT)"
 msgid "Report a problem"
 msgstr "‏بلّغ عن مشكلة"
 
-msgid "Fonts: Schibsted Grotesk, IBM Plex Mono and IBM Plex Sans Arabic (SIL Open Font License)"
-msgstr "‏الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Arabic (رخصة SIL Open Font)"
+msgid "Fonts: Schibsted Grotesk, IBM Plex Mono, IBM Plex Sans Arabic and Pixelify Sans (SIL Open Font License)"
+msgstr "‏الخطوط: Schibsted Grotesk و IBM Plex Mono و IBM Plex Sans Arabic و Pixelify Sans (رخصة الخطوط المفتوحة SIL)"
 
 msgid "Emoji: Fluent Emoji by Microsoft (MIT License)"
 msgstr "‏الإيموجي: Fluent Emoji من Microsoft (رخصة MIT)"
@@ -2400,6 +2199,51 @@ msgstr "‏الحين: {} · تخلص الساعة {}"
 msgid "Next: {} · {} at {}"
 msgstr "‏الجاية: {} · {} الساعة {}"
 
+msgid "Theme editor"
+msgstr "‏محرر الثيمات"
+
+msgid "e.g. Matcha Study"
+msgstr "‏مثلاً: جلسة ماتشا"
+
+msgid "Base"
+msgstr "‏الأساس"
+
+msgid "Colours"
+msgstr "‏الألوان"
+
+msgid "Window"
+msgstr "‏النافذة"
+
+msgid "Sidebar"
+msgstr "‏الشريط الجانبي"
+
+msgid "Cards"
+msgstr "‏البطاقات"
+
+msgid "Text"
+msgstr "‏النص"
+
+msgid "Accent"
+msgstr "‏اللون المميز"
+
+msgid "Now"
+msgstr "‏الحين"
+
+msgid "Fix contrast"
+msgstr "‏عدّل التباين"
+
+msgid "Low contrast ({})"
+msgstr "‏التباين ضعيف ({})"
+
+msgid "Text contrast: {}"
+msgstr "‏تباين النص: {}"
+
+msgid "Reset"
+msgstr "‏إرجاع"
+
+msgid "Duplicate"
+msgstr "‏نسخ"
+
 msgid "{}m"
 msgstr "‏{} د"
 
@@ -2412,9 +2256,6 @@ msgstr "‏ملغية"
 msgid "Tap for details · hold to move"
 msgstr "‏اضغط للتفاصيل · اضغط مطوّل للنقل"
 
-msgid "Now"
-msgstr "‏الحين"
-
 msgid "Weekend"
 msgstr "‏ويكند"
 
@@ -2426,6 +2267,297 @@ msgstr "‏ما فيه شي. وقتك لك."
 
 msgid "Double-click anywhere to add a plan."
 msgstr "‏اضغط مرتين في أي مكان عشان تضيف خطة."
+
+msgid "Minimize"
+msgstr "‏تصغير"
+
+msgid "Restore"
+msgstr "‏استعادة"
+
+msgid "Maximize"
+msgstr "‏تكبير"
+
+msgid "Undo"
+msgstr "‏تراجع"
+
+msgid "Keep both"
+msgstr "‏خلّ الثنتين"
+
+msgid "Deleted {}"
+msgstr "‏تم حذف {}"
+
+msgid "{} is gone from your schedule"
+msgstr "‏{} انشالت من جدولك"
+
+msgid "Removed {}"
+msgstr "‏شلنا {} من الجدول"
+
+msgid "{} is off your checklist"
+msgstr "‏{} انشالت من قائمتك"
+
+msgid "Crossed {} off for good"
+msgstr "‏شطبنا {} نهائياً"
+
+msgid "Moved {}"
+msgstr "‏تم نقل {}"
+
+msgid "{} has a new time"
+msgstr "‏{} صار لها وقت جديد"
+
+msgid "Done! {} moved"
+msgstr "‏تم! نقلنا {}"
+
+msgid "Added {}"
+msgstr "‏تمت إضافة {}"
+
+msgid "{} is on your schedule now"
+msgstr "‏{} صارت في جدولك"
+
+msgid "Welcome aboard, {}!"
+msgstr "‏يا هلا بـ {}!"
+
+msgid "Saved {}"
+msgstr "‏تم حفظ {}"
+
+msgid "{} updated"
+msgstr "‏تحدّثت {}"
+
+msgid "All set, {} is saved"
+msgstr "‏تمام، {} انحفظت"
+
+msgid "Sample schedule loaded"
+msgstr "‏تم تحميل الجدول التجريبي"
+
+msgid "Schedule cleared"
+msgstr "‏تم مسح الجدول"
+
+msgid "{} is hidden. Show it again from the course list."
+msgstr "‏أخفينا {}. ترجّعها من قائمة المواد متى ما بغيت."
+
+msgid "{} is taking a break"
+msgstr "‏{} أخذت استراحة"
+
+msgid "Hid {} for now"
+msgstr "‏أخفينا {} مؤقتًا"
+
+msgid "{} is back"
+msgstr "‏رجعت {}"
+
+msgid "Welcome back, {}!"
+msgstr "‏حيّ الله {} من جديد!"
+
+msgid "{} is on the timetable again"
+msgstr "‏{} رجعت للجدول"
+
+msgid "{} is off this week. Enjoy!"
+msgstr "‏{} ملغية هالأسبوع. استانس!"
+
+msgid "No {} this time. Free time unlocked!"
+msgstr "‏ما فيه {} هالمرة. وقت فاضي!"
+
+msgid "Cancelled {} for this week"
+msgstr "‏ألغينا {} هالأسبوع"
+
+msgid "{}'s {} class is off. Enjoy!"
+msgstr "‏محاضرة {} يوم {} ملغية. استانس!"
+
+msgid "No {} on {} this week. Free time unlocked!"
+msgstr "‏ما فيه {} يوم {} هالأسبوع. وقت فراغ مفتوح!"
+
+msgid "{} is off on {}. The rest of the week stays as usual."
+msgstr "‏{} ملغية يوم {}. باقي الأسبوع مثل ما هو."
+
+msgid "{} is on the calendar"
+msgstr "‏{} صار في التقويم"
+
+msgid "Noted: {}. I'll remind you."
+msgstr "‏سجّلت {}. وبذكّرك فيه."
+
+msgid "Added {}. Good luck!"
+msgstr "‏أضفت {}. بالتوفيق!"
+
+msgid "{} is off the calendar"
+msgstr "‏شلت {} من التقويم"
+
+msgid "That day is already gone."
+msgstr "‏هاليوم راح خلاص."
+
+msgid "Too late for that one. Pick a day ahead."
+msgstr "‏فات الأوان. اختر يوم جاي."
+
+msgid "One less thing to worry about. Nice!"
+msgstr "‏همّ وراح. كفو!"
+
+msgid "Ticked! Feels good, doesn't it?"
+msgstr "‏خلصت! شعور حلو، صح؟"
+
+msgid "Done and dusted."
+msgstr "‏خلصت وانتهينا منها."
+
+msgid "Look at you, getting things done."
+msgstr "‏ما شاء الله، شغلك ماشي."
+
+msgid "{} is online this week. Pajamas allowed."
+msgstr "‏{} أونلاين هالأسبوع. البجامة مسموحة."
+
+msgid "{} goes online this week"
+msgstr "‏{} صارت أونلاين هالأسبوع"
+
+msgid "No walking to {} this week"
+msgstr "‏ما فيه مشي لـ {} هالأسبوع"
+
+msgid "{} is back in its room this week"
+msgstr "‏{} رجعت لقاعتها هالأسبوع"
+
+msgid "{} in person this week. Shoes on!"
+msgstr "‏{} حضوري هالأسبوع. البس جزمتك!"
+
+msgid "I saw your changes in schedule.toml and loaded them."
+msgstr "‏شفت تعديلاتك في ملف schedule.toml وحطيتها في الجدول."
+
+msgid "{} class isn't in this study week, so it's hidden"
+msgid_plural "{} classes aren't in this study week, so they're hidden"
+msgstr[0] "‏ما فيه محاضرات برا أيام الدراسة"
+msgstr[1] "‏محاضرة واحدة برا أيام الدراسة، فاخفيناها"
+msgstr[2] "‏محاضرتين برا أيام الدراسة، فاخفيناهم"
+msgstr[3] "‏{} محاضرات برا أيام الدراسة، فاخفيناهم"
+msgstr[4] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
+msgstr[5] "‏{} محاضرة برا أيام الدراسة، فاخفيناهم"
+
+msgid "Reloaded. {} course."
+msgid_plural "Reloaded. {} courses."
+msgstr[0] "‏تم التحديث. ما فيه مواد."
+msgstr[1] "‏تم التحديث. مادة واحدة."
+msgstr[2] "‏تم التحديث. مادتين."
+msgstr[3] "‏تم التحديث. {} مواد."
+msgstr[4] "‏تم التحديث. {} مادة."
+msgstr[5] "‏تم التحديث. {} مادة."
+
+msgid "Fresh from the file: {} course"
+msgid_plural "Fresh from the file: {} courses"
+msgstr[0] "‏طازج من الملف: ما فيه مواد"
+msgstr[1] "‏طازج من الملف: مادة واحدة"
+msgstr[2] "‏طازج من الملف: مادتين"
+msgstr[3] "‏طازج من الملف: {} مواد"
+msgstr[4] "‏طازج من الملف: {} مادة"
+msgstr[5] "‏طازج من الملف: {} مادة"
+
+msgid "Brought back {}"
+msgstr "‏رجّعت لك {}"
+
+msgid "{} is back, like it never left"
+msgstr "‏رجّعت {} وكأن ما صار شي"
+
+msgid "Phew. {} is back."
+msgstr "‏الحمد لله، لقيت {}."
+
+msgid "Took {} off again"
+msgstr "‏شلت {} مرة ثانية"
+
+msgid "Okay, no {} then"
+msgstr "‏خلاص، بدون {}"
+
+msgid "Never mind {}. It's gone again."
+msgstr "‏انسَ {}، كأن ما صار شي."
+
+msgid "{} is back to how it was"
+msgstr "‏رجّعت {} زي أول"
+
+msgid "Took back the change to {}"
+msgstr "‏تراجعت عن تعديل {}"
+
+msgid "{}, just like before"
+msgstr "‏{} زي أول بالضبط"
+
+msgid "Undone."
+msgstr "‏تراجعنا."
+
+msgid "Undone. Where were we?"
+msgstr "‏تراجعنا. وين كنا؟"
+
+msgid "One step back."
+msgstr "‏رجعنا خطوة."
+
+msgid "Redid: {} is back"
+msgstr "‏أعدناها: {} رجعت"
+
+msgid "Brought {} back again"
+msgstr "‏رجّعنا {} مرة ثانية"
+
+msgid "Restored {}"
+msgstr "‏استرجعنا {}"
+
+msgid "Redid: {} removed"
+msgstr "‏أعدناها: {} انشالت"
+
+msgid "Okay, {} is gone again"
+msgstr "‏خلاص، {} راحت مرة ثانية"
+
+msgid "Redid the change to {}"
+msgstr "‏أعدنا التعديل على {}"
+
+msgid "Reapplied {}"
+msgstr "‏رجّعنا تعديل {}"
+
+msgid "Back to the newer {}"
+msgstr "‏رجعنا للنسخة الأحدث من {}"
+
+msgid "Redone."
+msgstr "‏أعدناها."
+
+msgid "One step forward."
+msgstr "‏خطوة لقدام."
+
+msgid "Back where we were."
+msgstr "‏رجعنا لمكاننا."
+
+msgid "{} is back on"
+msgstr "‏{} رجعت"
+
+msgid "{} is happening after all"
+msgstr "‏{} راجعة على موعدها"
+
+msgid "Back on the timetable: {}"
+msgstr "‏رجعت للجدول: {}"
+
+msgid "Retro Pixel unlocked! Welcome to 1989."
+msgstr "‏انفتح ثيم ريترو بكسل! حياك في ١٩٨٩."
+
+msgid "Secret unlocked: Retro Pixel is now in Settings!"
+msgstr "‏اكتشفت السر: ثيم ريترو بكسل صار في الإعدادات!"
+
+msgid "Konami code accepted! Retro Pixel unlocked."
+msgstr "‏ضبط كود كونامي! انفتح ثيم ريترو بكسل."
+
+msgid "Saved theme {}"
+msgstr "‏انحفظ ثيم {}"
+
+msgid "Theme {} is ready"
+msgstr "‏ثيم {} جاهز الحين"
+
+msgid "Deleted theme {}"
+msgstr "‏انحذف ثيم {}"
+
+msgid "Removed theme {}"
+msgstr "‏انشال ثيم {}"
+
+msgid "Two {} classes at the same time now"
+msgstr "‏صار عندك محاضرتين {} بنفس الوقت"
+
+msgid "{} is double-booked with itself"
+msgstr "‏{} متعارضة مع نفسها"
+
+msgid "Heads up: {} overlaps its own class"
+msgstr "‏انتبه: {} تتعارض مع محاضرة ثانية لها"
+
+msgid "{} now overlaps {}"
+msgstr "‏{} الحين متداخلة مع {}"
+
+msgid "Heads up: {} clashes with {}"
+msgstr "‏انتبه: {} متعارضة مع {}"
+
+msgid "Double-booked! {} and {} overlap"
+msgstr "‏حجز مزدوج! {} و {} متداخلين"
 
 msgid "Open Dili Schedule"
 msgstr "‏افتح Dili Schedule"
@@ -2564,3 +2696,18 @@ msgstr "‏اضغط Tab عشان تتنقل بين الأسبوع واليوم �
 
 msgid "Made a mistake? Press Undo, or Ctrl+Z."
 msgstr "‏غلطت؟ اضغط «تراجع» أو Ctrl+Z."
+
+msgid "Pure black or white — adjust L to unlock H and S."
+msgstr "‏أسود أو أبيض خالص — حرّك L عشان تفتح H و S."
+
+msgid "Greyscale — adjust S to unlock H."
+msgstr "‏رمادي — حرّك S عشان تفتح H."
+
+msgid "Transparency"
+msgstr "‏الشفافية"
+
+msgid "Windows transparency effects are off, so Mica looks solid."
+msgstr "‏تأثيرات الشفافية في ويندوز مطفية، فبيطلع ثيم ميكا بدون شفافية."
+
+msgid "Open Windows colour settings"
+msgstr "‏افتح إعدادات ألوان ويندوز"

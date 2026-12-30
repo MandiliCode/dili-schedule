@@ -2,7 +2,7 @@
 // and the side panel for the chosen date.
 
 import { Theme } from "theme.slint";
-import { App, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
+import { App, CalendarState, Days, Words, EventView, CalendarCell, CalendarDay, CourseView } from "state.slint";
 import { ActionMenu } from "menu.slint";
 import { Icon, Icons, Button, Caps, Mono, Tween, Spring, DashedOutline } from "widgets.slint";
 import { StepButton } from "parts.slint";
@@ -267,16 +267,16 @@ component MonthButtons inherits HorizontalLayout {
         StepButton {
             icon: Icons.back;
             label: Theme.rtl ? @tr("Next month") : @tr("Previous month");
-            clicked => { App.step-month(Theme.rtl ? 1 : -1); }
+            clicked => { CalendarState.step-month(Theme.rtl ? 1 : -1); }
         }
     }
-    VerticalLayout { alignment: center; Button { text: @tr("Today"); height: 36px; font-size: 13px; clicked => { App.calendar-today(); } } }
+    VerticalLayout { alignment: center; Button { text: @tr("Today"); height: 36px; font-size: 13px; clicked => { CalendarState.today(); } } }
     VerticalLayout {
         alignment: center;
         StepButton {
             icon: Icons.forward;
             label: Theme.rtl ? @tr("Previous month") : @tr("Next month");
-            clicked => { App.step-month(Theme.rtl ? -1 : 1); }
+            clicked => { CalendarState.step-month(Theme.rtl ? -1 : 1); }
         }
     }
 }
@@ -291,9 +291,9 @@ export component MonthView inherits VerticalLayout {
         if Theme.rtl: Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
             alignment: end;
-            Text { text: App.month-year; color: Theme.muted; font-size: 13px; font-weight: 500; horizontal-alignment: Theme.rtl ? right : left; }
+            Text { text: CalendarState.month-year; color: Theme.muted; font-size: 13px; font-weight: 500; horizontal-alignment: Theme.rtl ? right : left; }
             Text {
-                text: App.month-name;
+                text: CalendarState.month-name;
                 color: Theme.text;
                 font-size: Theme.rtl ? 32px : 34px;
                 font-weight: Theme.rtl ? 600 : 800;
@@ -310,18 +310,18 @@ export component MonthView inherits VerticalLayout {
         min-height: 300px;
         property <length> head: 28px;
         property <length> col-w: self.width / 7;
-        property <int> rows: max(1, ceil(App.month-cells.length / 7));
+        property <int> rows: max(1, ceil(CalendarState.month-cells.length / 7));
         property <length> row-h: (self.height - head) / rows;
         pure function col-x(c: int) -> length {
             return (Theme.rtl ? 6 - c : c) * col-w;
         }
         // Turning the page: the new month slides in from the side you're heading to.
-        property <int> turn: App.month-turn;
+        property <int> turn: CalendarState.month-turn;
         changed turn => { page.start(); }
         page := Tween { length: 250ms; }
-        property <length> slide: Theme.motion ? (1 - page.eased) * 24px * (App.month-forward != Theme.rtl ? 1 : -1) : 0px;
+        property <length> slide: Theme.motion ? (1 - page.eased) * 24px * (CalendarState.month-forward != Theme.rtl ? 1 : -1) : 0px;
 
-        for day[c] in App.month-weekdays: Caps {
+        for day[c] in CalendarState.month-weekdays: Caps {
             x: grid.col-x(c);
             y: 0;
             width: grid.col-w;
@@ -342,7 +342,7 @@ export component MonthView inherits VerticalLayout {
             height: parent.height - grid.head;
             background: Theme.col-line;
         }
-        for c[i] in App.month-cells: MonthDay {
+        for c[i] in CalendarState.month-cells: MonthDay {
             x: grid.col-x(Math.mod(i, 7)) + grid.slide;
             y: grid.head + floor(i / 7) * grid.row-h;
             width: grid.col-w;
@@ -350,16 +350,16 @@ export component MonthView inherits VerticalLayout {
             z: self.picked ? 1 : 0;
             opacity: page.eased;
             c: c;
-            picked: App.month-picked == i;
+            picked: CalendarState.month-picked == i;
             first-column: Math.mod(i, 7) == 0;
-            chosen => { App.pick-date(i); }
+            chosen => { CalendarState.pick-date(i); }
             add => {
-                App.pick-date(i);
+                CalendarState.pick-date(i);
                 App.new-event();
             }
             opened => {
-                App.pick-date(i);
-                App.open-picked-date();
+                CalendarState.pick-date(i);
+                CalendarState.open-picked-date();
             }
         }
     }
@@ -404,7 +404,7 @@ component EventCard inherits Rectangle {
                 color: root.ink;
                 font-size: 15px;
                 font-weight: 700;
-                overflow: elide;
+                wrap: word-wrap;
                 horizontal-stretch: 1;
                 horizontal-alignment: root.align;
             }
@@ -481,7 +481,7 @@ component ClassRow inherits Rectangle {
 }
 
 export component CalendarSide inherits VerticalLayout {
-    property <CalendarDay> d: App.picked-day;
+    property <CalendarDay> d: CalendarState.picked-day;
     // A fresh line every time another date is chosen.
     property <int> v;
     property <string> chosen: d.title;
@@ -544,6 +544,6 @@ export component CalendarSide inherits VerticalLayout {
     }
 
     VerticalLayout {
-        Button { text: @tr("Open in the timetable"); height: 42px; font-size: 13.5px; clicked => { App.open-picked-date(); } }
+        Button { text: @tr("Open in the timetable"); height: 42px; font-size: 13.5px; clicked => { CalendarState.open-picked-date(); } }
     }
 }

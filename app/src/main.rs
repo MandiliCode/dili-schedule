@@ -13,6 +13,7 @@ mod plans;
 mod reminders;
 mod sound;
 mod system;
+mod themes;
 mod todos;
 mod undo;
 mod view;
@@ -76,6 +77,10 @@ struct Options {
     semester: bool,
     /// Play a class moment for course 0 after a moment: start, end or last (screenshots).
     moment: Option<String>,
+    /// Override theme style/mode for screenshots (e.g. `mica-dark`, `oled`, `hc-light`, `retro-dark`).
+    theme: Option<String>,
+    /// Open the live Theme Editor drawer (screenshots).
+    theme_editor: bool,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -108,6 +113,8 @@ fn parse_options() -> Result<Options, String> {
             "--reduce-motion" => o.reduce_motion = true,
             "--confirm" => o.confirm = Some(value()?),
             "--moment" => o.moment = Some(value()?),
+            "--theme" => o.theme = Some(value()?),
+            "--theme-editor" => o.theme_editor = true,
             "--hide-course" => o.hide_course = Some(value()?.parse().map_err(|_| "bad --hide-course")?),
             "--hide-dialog" => o.hide_dialog = Some(value()?.parse().map_err(|_| "bad --hide-dialog")?),
             "--size" => {
@@ -171,6 +178,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let unusable = settings.unusable || semesters.unusable;
     let warnings = settings.notices.into_iter().chain(semesters.notices).map(Warning::File).collect();
 
+    #[cfg(windows)]
+    let _ =
+        slint::BackendSelector::new().with_winit_window_attributes_hook(|attrs| attrs.with_transparent(true)).select();
+
     let ui = AppWindow::new()?;
     let controller = Controller::new(
         &ui,
@@ -194,6 +205,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if options.open_settings {
         app.set_settings_open(true);
+    }
+    if let Some(theme) = &options.theme {
+        controller.set_cli_theme(theme)?;
+    }
+    if options.theme_editor {
+        controller.open_theme_editor(None);
     }
     if let Some(course) = options.open_course {
         // Point the popup at the middle of the timetable (as if opened from the course list).
@@ -321,6 +338,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
 
+    // Keep the custom Windows 11 title bar's maximize/restore icon and Snap Layout hover synced.
+    let window_timer = slint::Timer::default();
+    window_timer.start(slint::TimerMode::Repeated, Duration::from_millis(120), {
+        let (c, ui) = (controller.clone(), ui.as_weak());
+        move || {
+            if ui.upgrade().is_some_and(|ui| ui.window().is_visible()) {
+                c.sync_window_state();
+            }
+        }
+    });
+
     #[cfg(feature = "dev-screenshot")]
     let _shot = options.screenshot.clone().map(|path| screenshot::after_delay(&ui, path));
     #[cfg(not(feature = "dev-screenshot"))]
@@ -358,6 +386,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !options.background || tray.is_none() || unusable {
         ui.show()?;
         controller.after_show();
+        // On Windows, winit creates the native HWND once the event loop starts.
+        // Await it here (and drop the Arc immediately so hiding to tray still works)
+        // so the custom title bar subclass and DWM Mica apply on the very first frame.
+        #[cfg(windows)]
+        {
+            use slint::winit_030::WinitWindowAccessor;
+            let ui_weak = ui.as_weak();
+            let c = controller.clone();
+            let _ = slint::spawn_local(async move {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let _ = ui.window().winit_window().await;
+                    c.ensure_window_chrome();
+                }
+            });
+        }
     }
     slint::run_event_loop_until_quit()?;
     drop(tray);

@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+Built-in and custom themes, Windows accent colour, a clean blended Windows 11 title bar with a floating sidebar card, and contrast & layout polish throughout.
+
+### Added
+- **Built-in themes** in **Settings → Language and look**, orthogonal to Light / Dark / System mode:
+  - **Default** (Paper & Ink), **Mica** (real Windows 11 DWM Mica translucent shell with crisp opaque cards), **OLED Black** (true `#000000` dark-only), **High Contrast** (≥ 7:1 contrast, 2 px card & block borders, auto-enabled when Windows High Contrast is active on System mode), and **Retro Pixel** (sharp 0 px corners, 2 px borders, handheld Light & arcade CRT Dark palettes, bundled **Pixelify Sans** for Latin/numbers while keeping **IBM Plex Sans Arabic** joined in Arabic).
+- **Konami code Easter egg** (`↑ ↑ ↓ ↓ ← → ← → B A`): permanently unlocks **Retro Pixel** in Settings with a celebration toast.
+- **Windows accent colour (opt-in).** Tints buttons, active tabs, toggles, and Today badges to match Windows while keeping the vermilion **Now** line intact (automatically bypassed in High Contrast).
+- **Custom `.toml` themes & live Theme Editor drawer.** Opens on the right with no dark scrim over the timetable so edits preview live across the whole app. Edit 6 core colours (`bg`, `sidebar`, `surface`, `text`, `accent`, `now`) with HSL sliders, 12 curated swatches, optional hex input, a non-blocking contrast readout with 1-click **"Fix contrast"**, Reset / Duplicate / Delete, a **"Themes folder"** button, and automatic reload on hand edits (including optional dual `[light]` / `[dark]` tables).
+- **Custom Windows 11 title bar & Floating Sidebar Card.** Thin 34 px clean blended top strip (no icon or title text; `— □ ×` stay top-right in every language) with native drag, edge resize, double-click maximize, and Windows 11 Snap Layouts on Maximize hover. The sidebar now sits in a clean floating card beside the timetable sheet.
+- **Dev options → Themes:** Lock/Unlock Retro Pixel, Simulate High Contrast, and Preview accent.
+
+### Changed
+- **Minimum sidebar width** raised from 260 px to 290 px so controls stay comfortable and uncluttered.
+- **Dialog padding & spelling consistency:** standardized modal dialogs to 24 px padding and unified UK English `"Colour"` across all editors.
+- **UI architecture cleanup:** split `CalendarState`, `ToastState`, `ReminderState`, `ThemeState`, and `WindowState` globals out of `App`, extracted `toast.slint` and `dialogs.slint`, shared timetable hour-grid lines, and consolidated keyboard focus restoration.
+
+### Fixed
+- **Short windows (640 px tall):** pinned **Add course** and **+ Plan** at the bottom of the sidebar while scrolling the content above so they stay reachable during live classes.
+- **Long text & worst-case wrapping:** capped the countdown chip width (260 px), constrained toast width with elision so **Undo** and **Keep both** always remain visible, and wrapped long titles/details in class cards, calendar event cards, and checklist rows.
+- **Light-mode contrast (≥ 4.5:1):** darkened muted placeholders, vermilion text (`#C23720`), class-block instructor text (92 % ink), and off-switch tracks.
+- **Layout stability:** reserved the Week/Day `Tab` hint slot and EventEditor notice height so toggling options never shifts buttons underneath.
+
 ## [0.8.1] - 2026-12-30
 
 Smoother timetable dragging, a floating "Now" pill, sidebar quick-add for the checklist, keyboard Redo, and everyday polish across Calendar, Checklist, Arabic and Indonesian.
