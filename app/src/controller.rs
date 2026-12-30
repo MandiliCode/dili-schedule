@@ -1121,8 +1121,16 @@ impl Controller {
             return self.move_plan(plan, from, to, start, end);
         }
         let course = course.max(0) as usize;
-        let code = self.state.borrow().schedule().courses.get(course).map(|c| c.code.clone()).unwrap_or_default();
-        let (from, to) = (dili_core::weekday_of(self.date_at(from)), dili_core::weekday_of(self.date_at(to)));
+        let to_date = self.date_at(to);
+        let code = {
+            let st = self.state.borrow();
+            let s = st.schedule();
+            if s.starts.is_some_and(|start| to_date < start) || s.ends.is_some_and(|end| to_date > end) {
+                return;
+            }
+            s.courses.get(course).map(|c| c.code.clone()).unwrap_or_default()
+        };
+        let (from, to) = (dili_core::weekday_of(self.date_at(from)), dili_core::weekday_of(to_date));
         let before = self.clash_partners(course);
         let changed = self.commit_with_toast(
             |s| s.current_mut().schedule.move_class(course, meeting, from, to, start, end),
@@ -2103,12 +2111,14 @@ impl Controller {
                 .collect::<Vec<_>>()
         };
         let days_key = format!(
-            "{}|{}|{}|{}|{first}-{last}|{today_column}|{}|{shift}|{:?}|{:?}|{:?}",
+            "{}|{}|{}|{}|{first}-{last}|{today_column}|{}|{shift}|{:?}|{:?}|{:?}|{:?}|{:?}",
             st.semesters.active,
             fmt.language.code,
             fmt.arabic_digits,
             fmt.h24,
             now.date,
+            schedule.starts,
+            schedule.ends,
             key(&days),
             key(&window),
             events.iter().map(|e| (&e.title, &e.time, &e.code, e.color, e.kind, e.past)).collect::<Vec<_>>()
@@ -2205,10 +2215,19 @@ impl Controller {
                     app.set_week_range(fmt.day_range(md(first), md(last)).into());
                 }
                 app.set_week(view::model(days.iter().map(|d| d.weekday).collect()));
-                app.set_study_columns(days.iter().filter(|d| !d.weekend).count() as i32);
+                let study_count = days.iter().filter(|d| !d.weekend).count();
+                app.set_study_columns(study_count as i32);
+                let in_semester = |d: jiff::civil::Date| {
+                    schedule.starts.is_none_or(|s| d >= s) && schedule.ends.is_none_or(|e| d <= e)
+                };
+                let mut class_cols = shown.week.iter().take(study_count).enumerate().filter(|(_, d)| in_semester(**d));
+                let class_col_first = class_cols.next().map_or(-1, |(i, _)| i as i32);
+                let class_col_last = class_cols.next_back().map_or(class_col_first, |(i, _)| i as i32);
+                app.set_class_col_first(class_col_first);
+                app.set_class_col_last(class_col_last);
                 app.set_first_hour(first.into());
                 app.set_last_hour(last.into());
-                app.set_hour_labels(view::model(view::hour_labels(first, last, &fmt)));
+                app.set_hour_labels(view::model(view::hour_labels(0, 23, &fmt)));
                 app.set_today_slot(today_slot);
                 app.set_default_slot(default_slot);
                 app.set_window(view::model(window));

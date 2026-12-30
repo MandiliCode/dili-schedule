@@ -726,3 +726,49 @@ fn settings_click_does_not_rebuild_timetable_blocks_and_other_copy_banner() {
         assert!(app.get_view_day());
     });
 }
+
+#[test]
+fn class_cannot_be_moved_outside_semester_dates_while_plans_can() {
+    on_slint_thread(|| {
+        // Sun 27 Dec .. Thu 31 Dec 2026; semester ends Tue 29 Dec (column 2).
+        let tue = jiff::civil::date(2026, 12, 29);
+        let mut sem = base_semesters(tue);
+        sem.semesters[0].schedule.starts = Some(jiff::civil::date(2026, 9, 1));
+        sem.semesters[0].schedule.ends = Some(tue);
+        sem.semesters[0].schedule.courses[0].meetings[0].days = vec![Weekday::Tue];
+        sem.plans = vec![dili_core::Plan {
+            name: "Gym".into(),
+            emoji: None,
+            color: dili_core::CourseColor::Green,
+            hue: None,
+            days: Vec::new(),
+            dates: vec![tue],
+            start: "14:00".parse().unwrap(),
+            end: "15:00".parse().unwrap(),
+            place: None,
+            reminders: None,
+            skipped: Vec::new(),
+        }];
+        let h = Harness::new("semester-drag-bounds", tue.at(10, 0, 0, 0), sem);
+        let app = h.ui.global::<App>();
+
+        // Only Sun (0), Mon (1), Tue (2) are inside the semester; Wed (3) and Thu (4) are after it.
+        assert_eq!((app.get_class_col_first(), app.get_class_col_last()), (0, 2));
+        assert_eq!(app.get_hour_labels().row_count(), 24);
+
+        // Moving the class from Tue (offset 0) to Wed 30 (offset 1, after semester end) is blocked.
+        app.invoke_move_class(0, 0, 0, 1, 9 * 60, 10 * 60);
+        assert_eq!(h.saved_semesters().semesters[0].schedule.courses[0].meetings[0].days, vec![Weekday::Tue]);
+        assert_eq!(app.get_toast(), ToastKind::None);
+
+        // Moving the class to Mon 28 (offset -1, inside semester) works.
+        app.invoke_move_class(0, 0, 0, -1, 9 * 60, 10 * 60);
+        assert_eq!(h.saved_semesters().semesters[0].schedule.courses[0].meetings[0].days, vec![Weekday::Mon]);
+        assert_eq!(app.get_toast(), ToastKind::Moved);
+
+        // Plans belong to the student, so moving a plan to Wed 30 (offset 1) still works.
+        let plan_idx = app.get_course_count();
+        app.invoke_move_class(plan_idx, 0, 0, 1, 14 * 60, 15 * 60);
+        assert_eq!(h.saved_semesters().plans[0].dates, vec![jiff::civil::date(2026, 12, 30)]);
+    });
+}

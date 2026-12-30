@@ -607,7 +607,8 @@ export component SideChecklist inherits VerticalLayout {
         height: 28px;
         quick-spring := Spring { target: root.adding ? 1 : 0; stiffness: Theme.soft-k + 80; damping: Theme.soft-d + 6; precision: 0.002; }
         HorizontalLayout {
-            padding-left: 4px;
+            padding-left: Theme.rtl ? 0px : 4px;
+            padding-right: Theme.rtl ? 4px : 0px;
             spacing: 2px;
             if Theme.rtl: VerticalLayout { alignment: center; SmallButton { icon: root.adding ? Icons.close : Icons.plus; label: root.adding ? @tr("Close") : @tr("Add to the checklist"); clicked => { root.toggle-add(); } } }
             if Theme.rtl && App.todos-open > 0: VerticalLayout { alignment: center; AllLink { } }

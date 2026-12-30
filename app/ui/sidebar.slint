@@ -188,7 +188,8 @@ export component NowCard inherits Rectangle {
     drop-shadow-offset-y: 1px;
     drop-shadow-blur: 0px;
     drop-shadow-color: Theme.dark ? transparent : Theme.card-edge;
-    min-height: lay.preferred-height;
+    height: lay.preferred-height;
+    vertical-stretch: 0;
     accessible-role: button;
     accessible-label: resting ? rest-title : label + " " + st.code + " " + st.name;
 
@@ -299,9 +300,11 @@ export component NowCard inherits Rectangle {
 
         // What comes after this class.
         if root.live: VerticalLayout {
+            vertical-stretch: 0;
             spacing: 10px;
             DashedLine { line-color: Theme.line-strong; }
             if root.st.then-course >= 0: HorizontalLayout {
+                vertical-stretch: 0;
                 spacing: 10px;
                 if Theme.rtl: Mono { text: root.st.then-start; color: Theme.text-2; font-size: 12px; }
                 if Theme.rtl: Rectangle { horizontal-stretch: 1; }

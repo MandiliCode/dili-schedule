@@ -279,6 +279,8 @@ export global App {
     in property <[BlockView]> blocks;
     in property <[int]> week: [0, 1, 2, 3, 4];   // the timetable's columns
     in property <int> study-columns: 5;          // the first ones are study days, then the weekend
+    in property <int> class-col-first: 0;        // first and last study columns inside the semester's dates (-1 if none)
+    in property <int> class-col-last: 4;
     in property <int> first-hour: 8;
     in property <int> last-hour: 16;
     in property <[string]> hour-labels;

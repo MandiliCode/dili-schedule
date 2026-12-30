@@ -164,9 +164,11 @@ component ClassBlock inherits Rectangle {
     in property <int> columns;
     in property <float> day-fade: 1;   // Day view: fading in after changing day
     in property <length> scroll-y;     // flick.content-y, so edge/wheel scrolling updates drag dy
+    in property <int> first-hour;      // grid's effective first hour, so upward expansion doesn't jump drag dy
     in property <length> view-top;     // flick.absolute-position.y
     in property <length> view-h;       // flick.height
-    in property <bool> can-scroll;
+    in property <bool> can-scroll-up;
+    in property <bool> can-scroll-down;
     // One of the student's plans: hollow, with a dashed line around it.
     property <bool> plan: block.plan;
     property <string> place: tiny ? "" : Words.place(block.online, block.room);
@@ -175,6 +177,7 @@ component ClassBlock inherits Rectangle {
     callback menu(length, length);   // right-clicked, at this place in the window
     callback moved(int /* day, from today */, int /* start */, int /* end */);
     callback scroll-by(length /* delta-y */);
+    callback ensure-hour(int /* end-minutes */);
 
     // Pop-in: staggered when the app opens, a quick fade after edits. A course that was
     // just added drops onto its slots one class time after another, with a little bounce.
@@ -317,14 +320,16 @@ component ClassBlock inherits Rectangle {
     property <length> dx;
     property <length> dy;
     property <length> press-scroll-y;
+    property <int> press-first-hour;
     property <length> press-win-y;
     property <length> last-win-y;
-    property <length> drag-dy: mode != 0 ? (last-win-y - press-win-y) - (scroll-y - press-scroll-y) : dy;
+    property <length> scroll-shift: (scroll-y - press-scroll-y) + (press-first-hour - first-hour) * hour-h;
+    property <length> drag-dy: mode != 0 ? (last-win-y - press-win-y) - scroll-shift : dy;
     property <length> rel-y: last-win-y - view-top;
     property <length> edge-zone: 44px;
-    property <length> edge-speed: mode == 0 || !can-scroll ? 0px
-        : rel-y < edge-zone ? (clamp((edge-zone - rel-y) / edge-zone, 0, 1) * 10 + 2) * 1px
-        : rel-y > view-h - edge-zone ? -(clamp((rel-y - (view-h - edge-zone)) / edge-zone, 0, 1) * 10 + 2) * 1px
+    property <length> edge-speed: mode == 0 ? 0px
+        : rel-y < edge-zone && can-scroll-up ? (clamp((edge-zone - rel-y) / edge-zone, 0, 1) * 10 + 2) * 1px
+        : rel-y > view-h - edge-zone && can-scroll-down ? -(clamp((rel-y - (view-h - edge-zone)) / edge-zone, 0, 1) * 10 + 2) * 1px
         : 0px;
     Timer {
         interval: 16ms;
@@ -339,15 +344,23 @@ component ClassBlock inherits Rectangle {
     }
     property <int> length-min: block.end - block.start;
     property <int> shift-min: round(drag-dy / hour-h * 12) * 5;
+    // Classes stay on study days inside the semester's dates; plans go anywhere.
+    property <int> min-col: plan ? 0 : App.class-col-first >= 0 ? min(block.column, App.class-col-first) : block.column;
+    property <int> max-col: plan ? columns - 1 : App.class-col-last >= 0 ? max(block.column, App.class-col-last) : block.column;
     property <int> col-shift: mode != 1 || fixed-column ? 0
-        : clamp(round(dx / col-w) * (Theme.rtl ? -1 : 1), -block.column, (plan ? columns : App.study-columns) - 1 - block.column);
-    // The day it's over, in days from today. Classes stay on study days; plans go anywhere.
+        : clamp(round(dx / col-w) * (Theme.rtl ? -1 : 1), min-col - block.column, max-col - block.column);
+    // The day it's over, in days from today.
     property <int> to-day: fixed-column || block.column < 0 || block.column + col-shift >= App.days.length
         ? block.offset : App.days[block.column + col-shift].offset;
     property <int> new-start: mode != 1 ? block.start : clamp(block.start + shift-min, 0, 24 * 60 - 5);
     property <int> new-end: mode == 1 ? new-start + length-min
         : mode == 2 ? clamp(block.end + shift-min, block.start + 10, block.start + 24 * 60 - 5)
         : block.end;
+    changed new-end => {
+        if mode != 0 {
+            root.ensure-hour(new-end);
+        }
+    }
 
     // While dragging: does the class land on another one? (red outline instead of ink)
     property <bool> drag-clash: mode != 0
@@ -807,7 +820,7 @@ component ClassBlock inherits Rectangle {
             }
         }
         scroll-event(e) => {
-            if root.mode != 0 && root.can-scroll {
+            if root.mode != 0 && (root.can-scroll-up || root.can-scroll-down) {
                 root.scroll-by(e.delta-y);
                 return accept;
             }
@@ -822,6 +835,7 @@ component ClassBlock inherits Rectangle {
                 root.press-x = self.mouse-x;
                 root.press-y = self.mouse-y;
                 root.press-scroll-y = root.scroll-y;
+                root.press-first-hour = root.first-hour;
                 root.press-win-y = self.absolute-position.y + self.mouse-y;
                 root.last-win-y = root.press-win-y;
                 root.dx = 0;
@@ -871,7 +885,7 @@ component ClassBlock inherits Rectangle {
                 }
                 root.last-win-y = self.absolute-position.y + self.mouse-y;
                 root.dx = self.mouse-x - self.pressed-x;
-                root.dy = (root.last-win-y - root.press-win-y) - (root.scroll-y - root.press-scroll-y);
+                root.dy = (root.last-win-y - root.press-win-y) - root.scroll-shift;
                 if root.holding && root.mode == 0 && (abs(root.dx) > 6px || abs(root.dy) > 6px) {
                     if root.ring-shown {
                         root.ring-last = root.ring-progress;
@@ -1115,14 +1129,23 @@ export component Timetable inherits Rectangle {
         off-v = App.phrase("day-off");
         scrolled = false;
     }
-    property <int> hours: max(1, App.last-hour - App.first-hour);
+    // Temporary hour expansion while dragging so blocks can be moved earlier or later
+    // even when the schedule currently fits on screen without scrolling.
+    property <int> drag-first: -1;
+    property <int> drag-last: -1;
+    property <length> drag-tail: 0px;
+    property <int> eff-first: drag-first >= 0 ? drag-first : App.first-hour;
+    property <int> eff-last: drag-last >= 0 ? drag-last : App.last-hour;
+    property <int> max-drag-last: max(App.last-hour, 24);
+    property <int> base-hours: max(1, App.last-hour - App.first-hour);
+    property <int> hours: max(1, eff-last - eff-first);
     property <int> columns: max(1, App.week.length);
     property <length> label-w: 56px;
     // A row of quizzes and exams under the dates, in weeks that have any.
     property <length> header-h: 46px + (App.week-events ? 30px : 0px);
     property <length> pad: 8px;   // room above the first hour line for its label
     property <length> view-h: self.height - header-h;
-    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / hours, 40px, 100px) : 86px;
+    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / base-hours, 40px, 100px) : 86px;
     property <length> body-h: hours * hour-h + 2 * pad;
     property <length> col-w: (self.width - label-w) / columns;
 
@@ -1130,9 +1153,80 @@ export component Timetable inherits Rectangle {
         return Theme.rtl ? self.width - label-w - (c + 1) * col-w : label-w + c * col-w;
     }
     pure function time-y(minutes: int) -> length {
-        return pad + (minutes - App.first-hour * 60) / 60 * hour-h;
+        return pad + (minutes - root.eff-first * 60) / 60 * hour-h;
     }
-    property <bool> now-in-range: App.now-column >= 0 && App.now-line >= App.first-hour * 60 && App.now-line <= App.last-hour * 60;
+    property <bool> now-in-range: App.now-column >= 0 && App.now-line >= root.eff-first * 60 && App.now-line <= root.eff-last * 60;
+
+    property <bool> dragging-block: App.block-pressed;
+    changed dragging-block => {
+        if !dragging-block && (drag-first >= 0 || drag-last >= 0 || drag-tail > 0px) {
+            let old-first = eff-first;
+            drag-first = -1;
+            drag-last = -1;
+            drag-tail = 0px;
+            let new-body = max(1, App.last-hour - App.first-hour) * hour-h + 2 * pad;
+            let shifted = flick.content-y + (App.first-hour - old-first) * hour-h;
+            flick.content-y = clamp(shifted, min(0px, flick.height - new-body), 0px);
+        }
+    }
+
+    function ensure-hour(end-min: int) {
+        let need = min(root.max-drag-last, ceil(end-min / 60));
+        if need > root.eff-last {
+            root.drag-first = root.eff-first;
+            root.drag-last = need;
+        }
+    }
+
+    function scroll-by(dy: length) {
+        if dy == 0px {
+            return;
+        }
+        let cur-first = root.eff-first;
+        let cur-last = root.eff-last;
+        if dy > 0px {
+            let target-y = flick.content-y + dy;
+            if target-y <= 0px {
+                flick.content-y = target-y;
+                return;
+            }
+            if cur-first > 0 {
+                let add = min(cur-first, max(1, ceil(target-y / root.hour-h)));
+                let next-first = cur-first - add;
+                let clamped-y = min(0px, target-y - add * root.hour-h);
+                let need-h = flick.height - clamped-y;
+                let cur-h = (cur-last - next-first) * root.hour-h + 2 * root.pad;
+                let next-last = cur-h < need-h
+                    ? min(root.max-drag-last, max(cur-last, next-first + ceil((need-h - 2 * root.pad) / root.hour-h)))
+                    : cur-last;
+                let final-body = (next-last - next-first) * root.hour-h + 2 * root.pad;
+                root.drag-first = next-first;
+                root.drag-last = next-last;
+                root.drag-tail = max(0px, need-h - max(flick.height, final-body));
+                flick.content-y = clamped-y;
+            } else {
+                flick.content-y = 0px;
+            }
+            return;
+        }
+        let cur-body = (cur-last - cur-first) * root.hour-h + 2 * root.pad;
+        let min-y = min(0px, flick.height - cur-body);
+        let target-y = flick.content-y + dy;
+        if target-y >= min-y {
+            flick.content-y = target-y;
+            return;
+        }
+        if cur-last < root.max-drag-last {
+            let need-h = flick.height - target-y;
+            let next-last = min(root.max-drag-last, max(cur-last + 1, cur-first + ceil((need-h - 2 * root.pad) / root.hour-h)));
+            let next-body = (next-last - cur-first) * root.hour-h + 2 * root.pad;
+            root.drag-first = cur-first;
+            root.drag-last = next-last;
+            flick.content-y = max(min(0px, flick.height - next-body), target-y);
+        } else {
+            flick.content-y = min-y;
+        }
+    }
 
     // Open at the current time (once, shortly after the view appears).
     property <bool> scrolled;
@@ -1246,7 +1340,7 @@ export component Timetable inherits Rectangle {
     flick := Flickable {
         y: root.header-h;
         height: root.view-h;
-        content-height: max(self.height, root.body-h);
+        content-height: max(self.height, root.body-h) + root.drag-tail;
         interactive: root.body-h > self.height && !App.block-pressed;
 
         // Empty grid: a tap closes the popup, a double-click adds a plan at that day and time.
@@ -1258,7 +1352,7 @@ export component Timetable inherits Rectangle {
                     ? (root.width - root.label-w - self.mouse-x) / root.col-w
                     : (self.mouse-x - root.label-w) / root.col-w;
                 if column >= 0 && column < min(root.columns, App.days.length) {
-                    App.new-plan-at(App.days[floor(column)].offset, min(24 * 60 - 30, App.first-hour * 60 + max(0, floor((self.mouse-y - root.pad) / root.hour-h * 2)) * 30));
+                    App.new-plan-at(App.days[floor(column)].offset, min(24 * 60 - 30, root.eff-first * 60 + max(0, floor((self.mouse-y - root.pad) / root.hour-h * 2)) * 30));
                 }
             }
         }
@@ -1277,7 +1371,7 @@ export component Timetable inherits Rectangle {
             height: max(parent.content-height, root.body-h);
             background: Theme.hover;
         }
-        if App.last-hour > 24: Midnight {
+        if root.eff-last > 24: Midnight {
             height: max(parent.content-height, root.body-h);
             at: root.time-y(24 * 60);
             label-w: root.label-w;
@@ -1306,12 +1400,12 @@ export component Timetable inherits Rectangle {
             gap: 4px;
         }
 
-        for label[h] in App.hour-labels: Text {
+        for h in root.hours + 1: Text {
             x: Theme.rtl ? root.width - root.label-w + 10px : 0;
             y: root.pad + h * root.hour-h - 8px;
             width: root.label-w - 10px;
             height: 16px;
-            text: label;
+            text: App.hour-labels.length >= 24 ? App.hour-labels[Math.mod(root.eff-first + h, 24)] : "";
             color: Theme.muted;
             font-family: Theme.mono;
             font-size: 10.5px;
@@ -1356,9 +1450,11 @@ export component Timetable inherits Rectangle {
             area-w: root.width;
             columns: root.columns;
             scroll-y: flick.content-y;
+            first-hour: root.eff-first;
             view-top: flick.absolute-position.y;
             view-h: flick.height;
-            can-scroll: root.body-h > flick.height;
+            can-scroll-up: flick.content-y < 0px || root.eff-first > 0;
+            can-scroll-down: flick.content-y > min(0px, flick.height - root.body-h) || root.eff-last < root.max-drag-last;
             passed: self.since;
             done: !b.hidden && !b.cancelled && b.end <= self.since;
             live: !b.hidden && !b.cancelled && b.start <= self.since && self.since < b.end;
@@ -1369,7 +1465,8 @@ export component Timetable inherits Rectangle {
             double-clicked => { if b.plan { App.edit-plan(b.course); } else { App.edit-class(b.course, b.meeting); } }
             menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(day, start, end) => { App.move-class(b.course, b.meeting, b.offset, day, start, end); }
-            scroll-by(dy) => { flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px); }
+            scroll-by(dy) => { root.scroll-by(dy); }
+            ensure-hour(m) => { root.ensure-hour(m); }
         }
 
         // The live "now" line in today's column, and the time on the hour axis.
@@ -1426,17 +1523,95 @@ export component DayTimetable inherits Rectangle {
     property <bool> show-holiday: slot < App.window.length && day.off == 1 && todays.length > 0;
     property <length> header-h: exams > 0 || show-holiday ? 34px : 0px;
     property <length> view-h: self.height - header-h;
-    property <int> hours: max(1, App.last-hour - App.first-hour);
+    property <int> drag-first: -1;
+    property <int> drag-last: -1;
+    property <length> drag-tail: 0px;
+    property <int> eff-first: drag-first >= 0 ? drag-first : App.first-hour;
+    property <int> eff-last: drag-last >= 0 ? drag-last : App.last-hour;
+    property <int> max-drag-last: max(App.last-hour, 24);
+    property <int> base-hours: max(1, App.last-hour - App.first-hour);
+    property <int> hours: max(1, eff-last - eff-first);
     property <length> label-w: 56px;   // the same as the week, so both tables line up
     property <length> pad: 8px;
-    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / hours, 40px, 96px) : 80px;
+    property <length> hour-h: App.fit-to-window ? clamp((view-h - 2 * pad) / base-hours, 40px, 96px) : 80px;
     property <length> body-h: hours * hour-h + 2 * pad;
     property <length> col-x: Theme.rtl ? 0 : label-w;
     property <length> col-w: self.width - label-w;
     pure function time-y(minutes: int) -> length {
-        return pad + (minutes - App.first-hour * 60) / 60 * hour-h;
+        return pad + (minutes - root.eff-first * 60) / 60 * hour-h;
     }
-    property <bool> now-in-range: column >= 0 && column == App.now-column && App.now-line >= App.first-hour * 60 && App.now-line <= App.last-hour * 60;
+    property <bool> now-in-range: column >= 0 && column == App.now-column && App.now-line >= root.eff-first * 60 && App.now-line <= root.eff-last * 60;
+
+    property <bool> dragging-block: App.block-pressed;
+    changed dragging-block => {
+        if !dragging-block && (drag-first >= 0 || drag-last >= 0 || drag-tail > 0px) {
+            let old-first = eff-first;
+            drag-first = -1;
+            drag-last = -1;
+            drag-tail = 0px;
+            let new-body = max(1, App.last-hour - App.first-hour) * hour-h + 2 * pad;
+            let shifted = flick.content-y + (App.first-hour - old-first) * hour-h;
+            flick.content-y = clamp(shifted, min(0px, flick.height - new-body), 0px);
+        }
+    }
+
+    function ensure-hour(end-min: int) {
+        let need = min(root.max-drag-last, ceil(end-min / 60));
+        if need > root.eff-last {
+            root.drag-first = root.eff-first;
+            root.drag-last = need;
+        }
+    }
+
+    function scroll-by(dy: length) {
+        if dy == 0px {
+            return;
+        }
+        let cur-first = root.eff-first;
+        let cur-last = root.eff-last;
+        if dy > 0px {
+            let target-y = flick.content-y + dy;
+            if target-y <= 0px {
+                flick.content-y = target-y;
+                return;
+            }
+            if cur-first > 0 {
+                let add = min(cur-first, max(1, ceil(target-y / root.hour-h)));
+                let next-first = cur-first - add;
+                let clamped-y = min(0px, target-y - add * root.hour-h);
+                let need-h = flick.height - clamped-y;
+                let cur-h = (cur-last - next-first) * root.hour-h + 2 * root.pad;
+                let next-last = cur-h < need-h
+                    ? min(root.max-drag-last, max(cur-last, next-first + ceil((need-h - 2 * root.pad) / root.hour-h)))
+                    : cur-last;
+                let final-body = (next-last - next-first) * root.hour-h + 2 * root.pad;
+                root.drag-first = next-first;
+                root.drag-last = next-last;
+                root.drag-tail = max(0px, need-h - max(flick.height, final-body));
+                flick.content-y = clamped-y;
+            } else {
+                flick.content-y = 0px;
+            }
+            return;
+        }
+        let cur-body = (cur-last - cur-first) * root.hour-h + 2 * root.pad;
+        let min-y = min(0px, flick.height - cur-body);
+        let target-y = flick.content-y + dy;
+        if target-y >= min-y {
+            flick.content-y = target-y;
+            return;
+        }
+        if cur-last < root.max-drag-last {
+            let need-h = flick.height - target-y;
+            let next-last = min(root.max-drag-last, max(cur-last + 1, cur-first + ceil((need-h - 2 * root.pad) / root.hour-h)));
+            let next-body = (next-last - cur-first) * root.hour-h + 2 * root.pad;
+            root.drag-first = cur-first;
+            root.drag-last = next-last;
+            flick.content-y = max(min(0px, flick.height - next-body), target-y);
+        } else {
+            flick.content-y = min-y;
+        }
+    }
 
     // Changing day: the classes slide in from the side you're heading to (~24 px) and fade in.
     property <int> last-slot;
@@ -1516,7 +1691,7 @@ export component DayTimetable inherits Rectangle {
     flick := Flickable {
         y: root.header-h;
         height: root.view-h;
-        content-height: max(self.height, root.body-h);
+        content-height: max(self.height, root.body-h) + root.drag-tail;
         interactive: root.body-h > self.height && !App.block-pressed;
 
         TouchArea {
@@ -1524,12 +1699,12 @@ export component DayTimetable inherits Rectangle {
             clicked => { App.picked = -1; }
             double-clicked => {
                 if root.slot < App.window.length {
-                    App.new-plan-at(root.day.offset, min(24 * 60 - 30, App.first-hour * 60 + max(0, floor((self.mouse-y - root.pad) / root.hour-h * 2)) * 30));
+                    App.new-plan-at(root.day.offset, min(24 * 60 - 30, root.eff-first * 60 + max(0, floor((self.mouse-y - root.pad) / root.hour-h * 2)) * 30));
                 }
             }
         }
 
-        if App.last-hour > 24: Midnight {
+        if root.eff-last > 24: Midnight {
             height: max(parent.content-height, root.body-h);
             at: root.time-y(24 * 60);
             label-w: root.label-w;
@@ -1543,12 +1718,12 @@ export component DayTimetable inherits Rectangle {
             background: Theme.line;
         }
 
-        for label[h] in App.hour-labels: Text {
+        for h in root.hours + 1: Text {
             x: Theme.rtl ? root.width - root.label-w + 10px : 0;
             y: root.pad + h * root.hour-h - 8px;
             width: root.label-w - 10px;
             height: 16px;
-            text: label;
+            text: App.hour-labels.length >= 24 ? App.hour-labels[Math.mod(root.eff-first + h, 24)] : "";
             color: Theme.muted;
             font-family: Theme.mono;
             font-size: 10.5px;
@@ -1574,9 +1749,11 @@ export component DayTimetable inherits Rectangle {
             hour-h: root.hour-h;
             columns: 1;
             scroll-y: flick.content-y;
+            first-hour: root.eff-first;
             view-top: flick.absolute-position.y;
             view-h: flick.height;
-            can-scroll: root.body-h > flick.height;
+            can-scroll-up: flick.content-y < 0px || root.eff-first > 0;
+            can-scroll-down: flick.content-y > min(0px, flick.height - root.body-h) || root.eff-last < root.max-drag-last;
             passed: root.since;
             done: !self.b.hidden && !self.b.cancelled && self.b.end <= root.since;
             live: !self.b.hidden && !self.b.cancelled && self.b.start <= root.since && root.since < self.b.end;
@@ -1588,7 +1765,8 @@ export component DayTimetable inherits Rectangle {
             double-clicked => { if self.b.plan { App.edit-plan(self.b.course); } else { App.edit-class(self.b.course, self.b.meeting); } }
             menu(x, y) => { ActionMenu.show-class(i, x, y); }
             moved(day, start, end) => { App.move-class(self.b.course, self.b.meeting, self.b.offset, day, start, end); }
-            scroll-by(dy) => { flick.content-y = clamp(flick.content-y + dy, min(0px, flick.height - flick.content-height), 0px); }
+            scroll-by(dy) => { root.scroll-by(dy); }
+            ensure-hour(m) => { root.ensure-hour(m); }
         }
 
         if root.now-in-range: NowLine {
