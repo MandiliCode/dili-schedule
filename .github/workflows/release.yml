@@ -120,7 +120,7 @@ jobs:
           ' CHANGELOG.md > notes.md
           cat docs/release-footer.md >> notes.md
           cat notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true
           tag_name: v${{ needs.preflight.outputs.version }}
